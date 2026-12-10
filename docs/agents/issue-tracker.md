@@ -46,6 +46,6 @@ For a native blocking edge, obtain the blocker's numeric database ID with `gh ap
 - Accepted decisions and plans are revisable, but implementation must never reinterpret them silently.
 - When a discovery changes user-visible behavior, domain vocabulary, authority, persistence ownership, a process boundary, security posture, or another accepted cross-slice contract, stop the affected slice before crossing that boundary.
 - Record the discovery on the implementation issue and open or resume the owning decision ticket. Preserve the accepted history; the correction becomes a new explicit revision rather than an edit that hides the prior decision.
-- Update `PRODUCT.md`, `CONTEXT.md`, an ADR, or a standing decision according to the type of accepted change, then revise the phased plan with the `rpiv-revise` flow.
+- Update `PRODUCT.md`, `GLOSSARY.md`, an ADR, or a standing decision according to the type of accepted change, then revise the phased plan with the `rpiv-revise` flow.
 - Recheck child scopes and native dependencies after the revised plan is accepted. Remove `ready-for-agent` from invalidated work and apply it again only when the ticket is independently executable.
 - Local implementation details that preserve every accepted contract may be decided inside the slice and recorded in its issue or code; they do not require reopening product decisions.

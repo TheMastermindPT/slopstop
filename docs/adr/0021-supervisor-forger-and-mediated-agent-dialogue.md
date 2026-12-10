@@ -9,7 +9,7 @@
 
 ## Note (2026-10-10): former names
 
-This ADR uses "Feature", the former name of **Strand** (decisions log §30; see `CONTEXT.md` Former Names). The two names denote the same concept; this note changes no decision.
+This ADR uses "Feature", the former name of **Strand** (decisions log §30; see `GLOSSARY.md` Former Names). The two names denote the same concept; this note changes no decision.
 
 ## Note (2026-10-10): v1 scope decisions
 
@@ -79,7 +79,7 @@ ADR 0009 leaves numeric defaults to measured Evidence. Until measurements exist,
 
 - Execution owns a new agent-dialogue record family (dialogues, messages, envelopes, closing states, per-dialogue budget slices) and a new Invocation context source kind.
 - The Delegation plan proposal gains declared dialogue pairs and limits; the Run approval view shows them.
-- PRODUCT.md already permits mediated agent dialogue (the parallel-Workers bullet); CONTEXT.md defines Forger, Supervisor, Worker family and agent dialogue.
+- PRODUCT.md already permits mediated agent dialogue (the parallel-Workers bullet); GLOSSARY.md defines Forger, Supervisor, Worker family and agent dialogue.
 - A rename slice later migrates code identifiers from "Waypoint parent" to "Forger".
 - Supervisor coordination budgets need Settings and Project-profile surfaces.
 

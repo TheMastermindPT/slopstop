@@ -185,7 +185,7 @@ Required direct indexes cover replacement events by Project order and prior or r
 ## References
 
 - `PRODUCT.md`
-- `CONTEXT.md`
+- `GLOSSARY.md`
 - `docs/adr/0006-physical-persistence-layout.md`
 - `docs/adr/0010-typed-evidence-ledgers-and-atomic-current-evaluations.md`
 - `docs/adr/0013-effect-reconciliation-and-recovery-journal.md`

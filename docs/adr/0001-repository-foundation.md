@@ -102,7 +102,7 @@ SlopStop starts as an empty private repository but already has confirmed product
 ### Documentation And Visual Foundation
 
 - `AGENTS.md` is canonical cross-agent guidance. Host-specific files remain thin adapters.
-- `PRODUCT.md` stores durable product truth, `CONTEXT.md` stores domain vocabulary, `docs/adr/` stores implementation decisions, `.rpiv/guidance/` stores path-specific architecture, and tracked `.rpiv/artifacts/` preserve durable workflow records.
+- `PRODUCT.md` stores durable product truth, `GLOSSARY.md` stores domain vocabulary, `docs/adr/` stores implementation decisions, `.rpiv/guidance/` stores path-specific architecture, and tracked `.rpiv/artifacts/` preserve durable workflow records.
 - Maintain an executable LikeC4 model of process, package, storage, provider, and telemetry boundaries.
 - Use React with CSS Modules and a small token/reset stylesheet. Add no router or client-state library until a concrete need exists.
 - The foundation shell uses a provisional technical-cartography direction with a living-navigation-instrument motif. It does not establish the final product identity; later visual variants replace it after explicit selection.

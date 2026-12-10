@@ -234,7 +234,7 @@ Add these Application-coordinator records to `slopstop.db` under ADR 0006 Projec
 ## References
 
 - `PRODUCT.md`
-- `CONTEXT.md`
+- `GLOSSARY.md`
 - `AGENTS.md`
 - ADR 0006: Physical Persistence Layout
 - ADR 0007: Supervised Execution Aggregate Ownership

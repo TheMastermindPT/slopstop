@@ -43,7 +43,7 @@ Use exactly this top-level `EffectSubjectKind` discriminated union. No generic o
 
 ### Declared Effect Classes And Resource Keys
 
-ADR 0013 is the single owner of the closed v1 `DeclaredEffectSet` class and `EffectResourceKeyKind` vocabularies. Other ADRs and `CONTEXT.md` may reference these exact tokens but must not redefine, copy, narrow, or extend their lists.
+ADR 0013 is the single owner of the closed v1 `DeclaredEffectSet` class and `EffectResourceKeyKind` vocabularies. Other ADRs and `GLOSSARY.md` may reference these exact tokens but must not redefine, copy, narrow, or extend their lists.
 
 Use exactly this closed `DeclaredEffectSet` class vocabulary:
 

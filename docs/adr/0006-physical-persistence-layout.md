@@ -6,7 +6,7 @@
 
 ## Note (2026-10-10): former names
 
-This ADR uses "Feature", the former name of **Strand** (decisions log §30; see `CONTEXT.md` Former Names). The two names denote the same concept; this note changes no decision.
+This ADR uses "Feature", the former name of **Strand** (decisions log §30; see `GLOSSARY.md` Former Names). The two names denote the same concept; this note changes no decision.
 
 ## Note (2026-10-16): amended by the #99 phase 2 amendment set (Accepted)
 
