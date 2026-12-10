@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TheMastermindPT/odin/schemas/config-1.json",
+  "title": "odin .odin/config.json (version 1)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "runners": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "match": {
+                "type": "string"
+              },
+              "runner": {
+                "enum": ["vitest", "playwright", "pytest", "jest"]
+              },
+              "root": {
+                "type": "string"
+              }
+            },
+            "required": ["match", "runner", "root"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "secrets": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "rule_id": {
+                        "enum": [
+                          "private-key",
+                          "aws-access-key-id",
+                          "github-token",
+                          "slack-token",
+                          "stripe-secret-key",
+                          "anthropic-key",
+                          "openai-key",
+                          "google-api-key",
+                          "npm-auth-token",
+                          "tracked-env-file",
+                          "personal-path",
+                          "private-term",
+                          "spike-marker",
+                          "lockfile-drift",
+                          "vulnerable-dependency"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["path", "rule_id", "reason"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "read_allow": {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["path", "reason"],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "seam_fit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "max_areas": {
+              "type": "integer"
+            },
+            "max_modules": {
+              "type": "integer"
+            },
+            "max_layers": {
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "review": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "cross": {
+              "type": "object",
+              "properties": {
+                "driver": {
+                  "enum": ["auto", "agy"]
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "enum": ["low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "required": ["driver"],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "guidance": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": ["inline", "shadow"]
+            },
+            "stale_after": {
+              "type": "integer"
+            },
+            "root_stale_after": {
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "architecture": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "postgres_stats_env": {
+              "type": "string"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ratchets": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "pattern": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "direction": {
+                    "enum": ["down"]
+                  }
+                },
+                "required": ["id", "pattern", "paths"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "direction": {
+                    "enum": ["down"]
+                  }
+                },
+                "required": ["id", "rule"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "maturity": {
+      "oneOf": [
+        {
+          "enum": ["prototype", "standard", "production"]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": ["version"],
+  "additionalProperties": false
+}

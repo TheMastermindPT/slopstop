@@ -2,7 +2,7 @@
 
 @AGENTS.md
 
-`AGENTS.md` is the canonical cross-agent instruction file. Follow it together with the closest applicable `.rpiv/guidance/` document.
+`AGENTS.md` is the canonical cross-agent instruction file. Follow it together with the closest applicable `.rpiv/guidance/` document. The workflow is Odin (see `AGENTS.md`).
 
 ## Agent skills
 

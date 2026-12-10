@@ -4,8 +4,9 @@
 
 - Read `PRODUCT.md` for durable product truth.
 - Read `CONTEXT.md` before naming domain concepts or tests.
-- Read applicable files under `.rpiv/decisions/` and `docs/adr/` before changing a boundary.
+- Read applicable files under `.odin/decisions/`, `.rpiv/decisions/` and `docs/adr/` before changing a boundary.
 - Durable requirements and research are indexed in `.rpiv/artifacts/README.md`.
+- The development workflow is Odin (`/odin:*` skills and the `odin` CLI); it replaced rpiv on 2026-12-10. New work lives under `.odin/` (team profile: only its config, decisions, ratchets, rules and lessons are committed). `.rpiv/` is the history of earlier work and is not changed.
 - Before CodeScene authentication, API/project lookups, or Code Health gates, read `docs/agents/codescene.md`.
 
 ## Interacting with the user
@@ -38,7 +39,7 @@ Explanations and status updates must be in plain Portuguese (Portugal). The user
 - Product is in active development, not hosted or in production.
 - Lazy-load current documentation through Context7 when touching a library; use Exa search for the web.
 - Playwright is available for browser verification.
-- After each implementation packet or phase, use the CodeScene MCP tools to analyze issues. Resolve issues immediately and refactor until CodeScene reports a score of 10. SonarQube is not used (user decision).
+- After each implementation packet or phase, use the CodeScene MCP tools to analyze issues. The target is advisory: at least 9.0 on changed files with no new smells; it does not block on its own (user decision, 2026-12-10). SonarQube is not used (user decision).
 - Load relevant best-practice skills before drafting designs or blueprints, writing code, or performing reviews. For example, load `typescript-best-practices` for TypeScript work, use the Astro docs MCP server for Astro, and load the relevant Cloudflare, Stripe, or Vitest skills.
 - Prefer `rg` over `grep` in the shell.
 - Write TypeScript comments as TSDoc, and add comments only when they improve understanding.
