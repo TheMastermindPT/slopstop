@@ -15,6 +15,9 @@ const staves = {
   flame: "M15.5 4L7.5 12L15.5 20M16 10L18 12L16 14L14 12Z",
   "loader-circle": "M5 9L12 2L22 12L18 16M16 18L12 22L6 16M4 14L2 12",
   "refresh-cw": "M4.5 9L12 3L19.5 9M19.5 4.5V9H15M19.5 15L12 21L4.5 15M4.5 19.5V15H9",
+  plus: "M12 4.5V19.5M4.5 12H19.5",
+  clock: "M12 2.5L21.5 12L12 21.5L2.5 12ZM12 7.5V12H16",
+  minus: "M6 12H18",
 } as const;
 
 export type RunaIconName = keyof typeof staves;

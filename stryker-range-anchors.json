@@ -61,49 +61,55 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-list.tsx:50-56",
+    "entry": "apps/desktop/src/renderer/projects/choose-project.tsx:14-23",
+    "first": "      <h2 {...workHeading} className={styles[\"title\"]} tabIndex={-1}>",
+    "last": "      </p>"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/projects-list.tsx:54-60",
     "first": "function canOpen(project: Entry): boolean {",
     "last": "}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:101-101",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:112-112",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:114-114",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:125-125",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:126-127",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:137-138",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:334-344",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:333-343",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:46-58",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:47-59",
     "first": "  const idle = flow.screen.kind === \"idle\" && !removing;",
     "last": "      {idle ? ("
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:82-116",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:83-117",
     "first": "  const upgradeProblem =",
-    "last": "          {upgradeProblem}"
+    "last": "      {upgradeProblem}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:122-178",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:121-177",
     "first": "",
     "last": "}"
   },

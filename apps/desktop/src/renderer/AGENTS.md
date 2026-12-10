@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-The React UI of the Projects workspace: `App` holds the harness status and retry, `ProjectsWorkspace` owns the Project list and the open, switch and upgrade session, and the add and removal flows plug in through host objects. This guide covers the top level, `add-repository/`, `remove-from-list/`, `theme/`, `brand/` and `icons/`; `shell/` and `conversation/` have their own guides.
+The React UI of the Projects workspace: `App` holds the harness status and retry, `ProjectsWorkspace` owns the Project list and the open, switch and upgrade session, and the add and removal flows plug in through host objects. This guide covers the top level, `add-repository/`, `remove-from-list/`, `projects/`, `theme/`, `brand/` and `icons/`; `shell/` and `conversation/` have their own guides.
 
 ## Architectural Dependencies
 
@@ -20,6 +20,7 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 - Entry and app state: `main.tsx`, `app.tsx`, `window.d.ts`.
 - Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx`, `workspace-hooks.ts`.
 - Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx`, `add-repository-button.tsx`.
+- `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule and the sidebar's scroll position.
 - `add-repository/`: the multi-step registration flow (hook, outcome mapper, views, `registration-fake.ts`).
 - `remove-from-list/`: the removal flow.
 - Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/seixo.module.css`, legacy `global.css` and `legacy-shell.css`.

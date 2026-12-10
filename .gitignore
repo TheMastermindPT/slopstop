@@ -23,6 +23,7 @@ test-results/
 
 # Application runtime state
 projects/
+!/apps/desktop/src/renderer/projects/
 *.log
 *.db-shm
 *.db-wal

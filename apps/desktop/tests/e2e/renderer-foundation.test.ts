@@ -12,7 +12,7 @@ import {
   workspaceSelector,
 } from "./accessibility.js";
 import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
-import { seedTwoProjects } from "./harness-seed.js";
+import { seedProjectsNamed, seedTwoProjects } from "./harness-seed.js";
 import { temporaryRoot } from "./temporary-root.js";
 
 /** The packaged main-window policy without `frame-ancestors`, which a `<meta>` ignores. */
@@ -322,17 +322,28 @@ const legacyLook = {
 };
 
 /**
- * Focuses the Projects sidebar's Refresh button after a key press, so Chromium treats the focus
- * as keyboard focus; the facts then assert that `:focus-visible` matches.
+ * The button the old look is read on: the removal confirmation's Cancel, which stays in the old
+ * style layer until `sp-s4-removal-sheet` (the Projects sidebar, Refresh included, left it in
+ * `sp-s2-projects-list`).
  */
-async function keyboardFocusRefresh(page: Page) {
+const legacyButton = (page: Page) =>
+  page.locator(workspaceSelector).getByRole("button", { name: "Cancel", exact: true });
+
+/**
+ * Focuses the old-look button after a key press, so Chromium treats the focus as keyboard focus;
+ * the facts then assert that `:focus-visible` matches.
+ */
+async function keyboardFocusLegacyButton(page: Page) {
   await page.keyboard.press("Shift");
-  await page.getByRole("button", { name: "Refresh", exact: true }).focus();
+  await legacyButton(page).focus();
 }
 
+/** Opens the removal confirmation, reads the old look on its Cancel button, then cancels. */
 async function legacyFacts(page: Page) {
-  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
-  const resting = await refresh.evaluate((button) => {
+  await page.getByRole("button", { name: "Remove repository-b from list", exact: true }).click();
+  const cancel = legacyButton(page);
+  await expect(cancel).toBeVisible();
+  const resting = await cancel.evaluate((button) => {
     const body = getComputedStyle(document.body);
     const style = getComputedStyle(button);
     return {
@@ -345,8 +356,8 @@ async function legacyFacts(page: Page) {
       buttonRadius: style.borderTopLeftRadius,
     };
   });
-  await keyboardFocusRefresh(page);
-  const focused = await refresh.evaluate((button) => {
+  await keyboardFocusLegacyButton(page);
+  const focused = await cancel.evaluate((button) => {
     const style = getComputedStyle(button);
     return {
       focusOutline: `${style.outlineColor} ${style.outlineStyle} ${style.outlineWidth}`,
@@ -354,7 +365,8 @@ async function legacyFacts(page: Page) {
       focusVisible: button.matches(":focus-visible"),
     };
   });
-  await refresh.blur();
+  await cancel.click();
+  await expect(cancel).toBeHidden();
   return { ...resting, ...focused };
 }
 
@@ -385,15 +397,72 @@ function tokensOnRootAndSidebar(page: Page) {
   }, Object.keys(globalTokens));
 }
 
+/** Enough Projects for the Projects sidebar to overflow at the smallest window (640 by 480). */
+const manyProjects = ["a", "b", "c", "d", "e", "f", "g", "h"].map(
+  (letter) => `repository-${letter}`,
+);
+
+/** The Projects sidebar's scroll position, how far it can scroll, and what has focus. */
+function sidebarScroll(page: Page) {
+  return page.evaluate(() => {
+    const sidebar = document.querySelector('aside[aria-label="Projects"]');
+    if (sidebar === null) return null;
+    return {
+      scrollTop: sidebar.scrollTop,
+      overflowsByMoreThan120: sidebar.scrollHeight - sidebar.clientHeight > 120,
+      focused: document.activeElement?.id ?? "",
+    };
+  });
+}
+
 test("gives the whole window the theme tokens", async () => {
-  test.setTimeout(150_000);
-  const { application, page, errors, userData } = await launch();
+  test.setTimeout(240_000);
+  const proof = await temporaryRoot("sp-s2-scroll-");
+  const seeded = path.join(proof, "user-data");
+  await seedProjectsNamed(seeded, manyProjects);
+  const { application, page, errors, userData } = await launch(seeded);
   try {
     await expect(page.locator('aside[aria-label="Projects"]')).toBeVisible();
     expect(await tokensOnRootAndSidebar(page)).toEqual({
       root: globalTokens,
       sidebar: globalTokens,
     });
+    // The new sidebar passes the accessibility scan (review V2).
+    expect(await axeViolations(page, { selector: 'aside[aria-label="Projects"]' })).toEqual([]);
+    // SL-B9: the Projects list keeps its scroll position across a sidebar swap.
+    await sizeContent(application, page, 640, 480);
+    await expect(
+      page.getByRole("button", { name: "Open Project repository-h", exact: true }),
+    ).toBeAttached();
+    await page
+      .locator('aside[aria-label="Projects"]')
+      .evaluate((sidebar) => sidebar.scrollTo({ top: 120 }));
+    expect(await sidebarScroll(page)).toMatchObject({
+      scrollTop: 120,
+      overflowsByMoreThan120: true,
+    });
+    const rail = page.getByRole("navigation", { name: "Activity" });
+    await rail.getByRole("button", { name: "Attention", exact: true }).click();
+    await expect(page.locator('aside[aria-label="Attention"]')).toBeVisible();
+    await rail.getByRole("button", { name: "Projects", exact: true }).click();
+    expect(await sidebarScroll(page)).toEqual({
+      scrollTop: 120,
+      overflowsByMoreThan120: true,
+      focused: "projects-heading",
+    });
+    // SL-B4 in the real window: a blocked Remove's reason is hidden until the pointer asks (S3).
+    const projects = page.locator('aside[aria-label="Projects"]');
+    await projects.evaluate((sidebar) => sidebar.scrollTo({ top: 0 }));
+    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+    const message = page.getByRole("textbox", { name: "Message" });
+    await expect(message).toBeVisible();
+    await message.hover();
+    const reason = projects.locator('[id^="reason-"]');
+    await expect(reason).toHaveCount(1);
+    await expect(reason).toBeHidden();
+    // `has` reads its locator from the row, so it may not start at the sidebar.
+    await projects.locator("li", { has: page.locator('[id^="reason-"]') }).hover();
+    await expect(reason).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await application.close();

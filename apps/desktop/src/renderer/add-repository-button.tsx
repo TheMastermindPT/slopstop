@@ -1,8 +1,8 @@
-import { FolderPlusIcon } from "@phosphor-icons/react";
 import { isRegistryBrokenCode, type RegistrationCapability } from "@slopstop/protocol";
 import { busyAnnouncement } from "./busy-announcement.js";
+import { RunaIcon } from "./icons/runa-icon.js";
+import styles from "./projects/projects-sidebar.module.css";
 import type { ListState } from "./projects-list.js";
-import styles from "./projects-workspace.module.css";
 
 /** Whether the saved list says the registry itself is damaged; adding is blocked then. */
 export function isRegistryBroken(list: ListState): boolean {
@@ -36,6 +36,7 @@ export function AddRepositoryButton(
       <button
         id="add-repository"
         type="button"
+        className={styles["addButton"]}
         aria-describedby="add-hint"
         aria-disabled={blocked || props.busy ? "true" : undefined}
         onClick={() => {
@@ -47,10 +48,10 @@ export function AddRepositoryButton(
           else props.onAdd();
         }}
       >
-        <FolderPlusIcon size={18} aria-hidden="true" />
+        <RunaIcon name="plus" />
         Add existing repository
       </button>
-      <p id="add-hint" className={blocked ? styles["blocked"] : undefined}>
+      <p id="add-hint" className={styles["addHint"]} data-blocked={blocked ? "true" : undefined}>
         {addHint(props.capability, broken)}
       </p>
     </div>

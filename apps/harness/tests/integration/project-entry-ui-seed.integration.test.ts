@@ -81,4 +81,6 @@ it.runIf(process.env["PC_UI_USER_DATA"] !== undefined)(
     }
     await writeFile(path.join(root, "fixture-projects.json"), JSON.stringify(projects));
   },
+  // Each repository is a real git init and registration: the limit grows with their number.
+  Math.max(15_000, seedNames().length * 6_000),
 );

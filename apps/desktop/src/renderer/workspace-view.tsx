@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AddRepositoryFlowView, flowRunning } from "./add-repository/flow-view.js";
 import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
+import { ChooseProject } from "./projects/choose-project.js";
 import styles from "./projects-workspace.module.css";
 import { RemovalView } from "./remove-from-list/removal-view.js";
 import type { RemovalScreen, useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
@@ -97,25 +98,23 @@ function WorkspaceView(
       />
     );
   }
+  if (view === null)
+    return (
+      <>
+        <WorkspaceNotes note={props.note} error={props.error} />
+        <ChooseProject />
+      </>
+    );
   return (
     <>
       <WorkspaceNotes note={props.note} error={props.error} />
       <h2 {...workHeading} tabIndex={-1}>
-        {view === null ? "No Project selected" : `Project ${view.name}`}
+        {`Project ${view.name}`}
       </h2>
-      {view === null ? (
-        <p>
-          Choose a saved Project to open it, or add an existing repository. Access is checked when
-          you open a Project.
-        </p>
-      ) : (
-        <>
-          <code>{view.projectId}</code>
-          <p className={styles["access"]}>{view.label}</p>
-          <p>Writes unavailable. Storage needs attention before this Project can be used.</p>
-          {upgradeProblem}
-        </>
-      )}
+      <code>{view.projectId}</code>
+      <p className={styles["access"]}>{view.label}</p>
+      <p>Writes unavailable. Storage needs attention before this Project can be used.</p>
+      {upgradeProblem}
     </>
   );
 }

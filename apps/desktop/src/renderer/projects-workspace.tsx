@@ -6,21 +6,17 @@ import type {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAddRepository } from "./add-repository/use-add-repository.js";
-import { AddRepositoryButton } from "./add-repository-button.js";
+import { busyAnnouncement } from "./busy-announcement.js";
 import {
   ConversationMemoryProvider,
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
-import { type ListState, ProjectRows, safeModeLabel } from "./projects-list.js";
+import { ProjectsSidebar } from "./projects/projects-sidebar.js";
+import { type ListState, safeModeLabel } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
-import {
-  attentionHeadingId,
-  projectsHeading,
-  projectsHeadingId,
-  workHeadingId,
-} from "./shell/focus-headings.js";
+import { attentionHeadingId, projectsHeadingId, workHeadingId } from "./shell/focus-headings.js";
 import { type Destination, Rail } from "./shell/rail.js";
 import { ShellFrame } from "./shell/shell-frame.js";
 import { SkipLink } from "./shell/skip-link.js";
@@ -43,6 +39,18 @@ type Session =
   | { kind: "active"; activation: Active }
   | { kind: "release-failed"; activation: Active };
 
+/**
+ * Why a user's button (Refresh, or the read-failure notice's) may not start a list read now, first
+ * match wins; `undefined` when it may. The workspace's own re-reads are not under this rule: only a
+ * harness that is not ready stops them.
+ */
+function refreshBlock(ready: boolean, busy: Busy, list: ListState): string | undefined {
+  if (busy !== undefined) return busyAnnouncement;
+  if (!ready) return "Connect to the harness to read saved Projects.";
+  if (list.status === "loading") return "Loading saved Projects…";
+  return undefined;
+}
+
 export function ProjectsWorkspace({
   status,
   strip,
@@ -64,6 +72,9 @@ export function ProjectsWorkspace({
   const names = useRef(new Map<ProjectId, string>());
   const [newProjectId, setNewProjectId] = useState<ProjectId | undefined>(undefined);
   const [destination, setDestination] = useState<Destination>("projects");
+  const projectsSidebarRef = useRef<HTMLElement>(null);
+  /** Where the Projects sidebar was scrolled to when it last left. */
+  const projectsScroll = useRef(0);
   useZoneKeys();
   // A Project in view that leaves the list (removed from it) closes the view and leaves the bar.
   useEffect(() => {
@@ -256,63 +267,51 @@ export function ProjectsWorkspace({
     flushSync(() => setDestination("projects"));
   }
 
-  /** Puts `next`'s sidebar in the one sidebar place and moves focus to its heading. */
+  /**
+   * Puts `next`'s sidebar in the one sidebar place and moves focus to its heading. The Projects
+   * sidebar's scroll position is read as it leaves (never while it is absent) and set back when it
+   * returns, after its heading took focus: that focus scrolls the list to the top (D17). A flow's
+   * hand-back (`showProjects`) sets nothing back: the control it focuses scrolls itself into view.
+   */
   function selectDestination(next: Destination) {
+    const leaving = destination === "projects" && next !== "projects";
+    const returning = destination !== "projects" && next === "projects";
+    if (leaving) projectsScroll.current = projectsSidebarRef.current?.scrollTop ?? 0;
     flushSync(() => setDestination(next));
     document.getElementById(next === "projects" ? projectsHeadingId : attentionHeadingId)?.focus();
+    if (returning && projectsSidebarRef.current !== null)
+      projectsSidebarRef.current.scrollTop = projectsScroll.current;
   }
 
+  const blocked = refreshBlock(ready, busy, list);
   const projectsSidebar = (
-    <aside className={styles["sidebar"]} aria-label="Projects">
-      <div className={styles["listHeader"]}>
-        <h2 {...projectsHeading} tabIndex={-1}>
-          Projects
-        </h2>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          disabled={!ready || busy !== undefined || list.status === "loading"}
-        >
-          Refresh
-        </button>
-      </div>
-      <AddRepositoryButton
-        capability={capability}
-        list={list}
-        busy={busy !== undefined}
-        onAdd={() => {
+    <ProjectsSidebar
+      ref={projectsSidebarRef}
+      list={list}
+      capability={capability}
+      busy={busy !== undefined}
+      refresh={{
+        blocked: blocked !== undefined,
+        run: () => (blocked === undefined ? void refresh() : setAnnouncement(blocked)),
+      }}
+      onAdd={() => {
+        upgrade.clear();
+        flow.start();
+      }}
+      rows={{
+        inView: view ?? undefined,
+        newProjectId,
+        disabled: !ready || busy !== undefined,
+        busy: busy !== undefined,
+        onOpen: (project) => void open(project.projectId),
+        onRemove: (project) => {
+          if (project.registration === "unbound") return;
           upgrade.clear();
-          flow.start();
-        }}
-        announce={setAnnouncement}
-      />
-      <div aria-busy={list.status === "loading"}>
-        <ProjectRows
-          list={list}
-          activeProjectId={
-            session.kind === "active" ? session.activation.request.projectId : undefined
-          }
-          activeLabel={
-            session.kind === "active" && session.activation.access === "read-only"
-              ? "Read-only"
-              : "Read-write"
-          }
-          newProjectId={newProjectId}
-          disabled={!ready || busy !== undefined}
-          busy={busy !== undefined}
-          onOpen={(project) => void open(project.projectId)}
-          onRemove={(project) => {
-            if (project.registration === "unbound") return;
-            upgrade.clear();
-            removal.ask({ projectId: project.projectId, name: project.name });
-          }}
-          announce={setAnnouncement}
-        />
-      </div>
-      <p className={styles["asideNote"]}>
-        Local Projects. No repository commands run while listing.
-      </p>
-    </aside>
+          removal.ask({ projectId: project.projectId, name: project.name });
+        },
+        announce: setAnnouncement,
+      }}
+    />
   );
 
   return (

@@ -290,7 +290,7 @@ describe("desktop shell", () => {
     render(<App />);
     const open = await screen.findByRole("button", { name: `Open Project repo-${id.slice(0, 8)}` });
     await userEvent.setup().click(open);
-    expect(screen.getByRole("heading", { name: "No Project selected" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
     await act(async () => {
       release();
     });
@@ -1072,7 +1072,7 @@ describe("SH-B20: F6 between the zones", () => {
   it("SH-B20: goes to the next zone from inside a zone, not to this zone's target", async () => {
     const { user } = renderAlphaBeta();
     const refresh = await screen.findByRole("button", { name: "Refresh" });
-    await waitFor(() => expect(refresh.hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBeNull());
     refresh.focus();
     expect(await f6(user)).toBe(workHeading());
   });
@@ -1178,7 +1178,7 @@ describe("SH-B24: the headings that take focus", () => {
     {
       name: "no Project",
       id: workHeadingId,
-      reach: async () => level2("No Project selected"),
+      reach: async () => level2("Choose a Project"),
     },
     {
       name: "add flow",

@@ -558,7 +558,12 @@ describe("explains a failed update and retries it", () => {
     }
     const alert = await within(workspace()).findByRole("alert");
     expect(alert.textContent).toBe(notConfirmed);
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
+    // SL-B8: the error shows above the heading, so it comes first in the page's order.
+    const chooseHeading = within(workspace()).getByRole("heading", { name: "Choose a Project" });
+    expect(
+      alert.compareDocumentPosition(chooseHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(openButton().hasAttribute("disabled")).toBe(false);
   });
 
@@ -573,7 +578,7 @@ describe("explains a failed update and retries it", () => {
     await within(workspace()).findByText(safeModeMigration);
     await api.restart();
     await upgrade.release(upgraded);
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
     expect(api.projectCalls()).toEqual([`activate ${olderId}`, `upgrade ${olderId}`]);
     const button = await screen.findByRole("button", { name: openOlder });
     expect(button.hasAttribute("disabled")).toBe(false);
@@ -593,7 +598,7 @@ describe("explains a failed update and retries it", () => {
     await api.restart();
     await second.release(active(olderId));
     expect(within(workspace()).queryByText("Read-write")).toBeNull();
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
   });
 
   it("keeps a newer open guarded when a stale upgrade settles", async () => {

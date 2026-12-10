@@ -21,67 +21,11 @@
     cursor: not-allowed;
     color: var(--legacy-muted);
   }
-  .sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    min-height: 0;
-    padding: 1rem;
-    overflow-y: auto;
-    border-right: 1px solid var(--legacy-line);
-    background: var(--legacy-deep);
-  }
-  .listHeader {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .listHeader h2 {
-    margin: 0;
-    font-size: 1rem;
-  }
-  .sidebar p {
-    color: var(--legacy-muted);
-    line-height: 1.6;
-  }
-  .projectList {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  .projectList li {
-    border-bottom: 1px solid var(--legacy-line);
-  }
-  .projectList button {
-    display: grid;
-    gap: 0.4rem;
-    width: 100%;
-    text-align: left;
-    border: 1px solid transparent;
-    border-radius: 0;
-    padding: 1rem 0.6rem;
-    background: transparent;
-  }
-  .projectList button[aria-current="true"] {
-    border-color: var(--legacy-line-strong);
-    background: var(--legacy-raised);
-    color: var(--legacy-ink);
-  }
-  .projectList code,
   .workspace code {
     font-family: var(--legacy-font-code);
     font-size: 0.75rem;
     overflow-wrap: anywhere;
     color: var(--legacy-muted);
-  }
-  .projectList span {
-    font-size: 0.78rem;
-    color: var(--legacy-muted);
-  }
-  .asideNote {
-    margin-top: auto;
-    font-size: 0.75rem;
   }
   .workspace {
     min-width: 0;
@@ -122,50 +66,6 @@
     .workspace {
       padding: 1rem;
     }
-  }
-  .add {
-    display: grid;
-    gap: 0.35rem;
-    margin: 0 0 1rem;
-  }
-  .add button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    justify-self: start;
-  }
-  .add button[aria-disabled="true"] {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-  .add p {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--legacy-muted);
-  }
-  .add p.blocked {
-    color: var(--legacy-amber);
-  }
-  .busyProblem,
-  .brokenProblem {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0.25rem 0.5rem;
-    padding: 0.75rem;
-    border: 1px solid var(--legacy-line-strong);
-  }
-  .busyProblem {
-    border-color: var(--legacy-amber);
-  }
-  .brokenProblem {
-    border-color: var(--legacy-danger);
-  }
-  .busyProblem p,
-  .brokenProblem p,
-  .busyProblem code,
-  .brokenProblem code {
-    grid-column: 1 / -1;
-    margin: 0;
   }
   .srOnly {
     position: absolute;
@@ -277,18 +177,6 @@
   .tone-broken {
     outline: 1px solid var(--legacy-danger);
     outline-offset: 0.5rem;
-  }
-  .badge {
-    justify-self: start;
-    padding: 0 0.4rem;
-    border: 1px solid var(--legacy-success);
-    color: var(--legacy-success);
-    font-size: 0.75rem;
-  }
-  .rowReason {
-    margin: 0.2rem 0 0;
-    font-size: 0.8rem;
-    color: var(--legacy-amber);
   }
   .progress {
     position: absolute;

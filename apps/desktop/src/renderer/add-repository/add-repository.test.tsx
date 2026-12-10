@@ -1,7 +1,10 @@
-import type {
-  ProjectRegistrationResult,
-  RendererRegistrationRequest,
-  RepositoryChoiceResult,
+import {
+  CanonicalProjectActivationResultSchema,
+  decodeStrict,
+  type ProjectListResult,
+  type ProjectRegistrationResult,
+  type RendererRegistrationRequest,
+  type RepositoryChoiceResult,
 } from "@slopstop/protocol";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -301,7 +304,7 @@ describe("Add existing repository", () => {
   it("changes nothing when the folder dialog is cancelled", async () => {
     const fake = registrationApi({}, { status: "cancelled" });
     await startAdding(fake);
-    expect(await heading("No Project selected")).toBeTruthy();
+    expect(await heading("Choose a Project")).toBeTruthy();
     expect(fake.steps()).toEqual([]);
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Add existing repository" }),
@@ -492,6 +495,7 @@ function held<Answer>() {
 const unexplained =
   "Ragnarok got an answer it can't explain. Check your Projects list before trying again.";
 const announced = (text: string) => screen.findByText(text, { selector: "p[aria-live=polite]" });
+const busyWords = "A Project is being opened or updated. Try again when it finishes.";
 
 /** The "Unknown result" outcome, whole: words, Broken tone, reference, one way out, a re-read. */
 async function expectUnknownResult(fake: Fake, reference: string, body = unexplained) {
@@ -567,7 +571,7 @@ describe("Add existing repository: results nobody can explain", () => {
   it("SP-B2: guard: returns to the Projects view when the folder choice answers cancelled", async () => {
     const fake = answering("the folder choice", { status: "cancelled" });
     await reach("the folder choice", fake);
-    expect(await heading("No Project selected")).toBeTruthy();
+    expect(await heading("Choose a Project")).toBeTruthy();
     expect(screen.queryByText("Unknown result")).toBeNull();
     expect(screen.queryByText(/^Reference:/)).toBeNull();
     expect(fake.listProjects).toHaveBeenCalledTimes(1);
@@ -617,7 +621,7 @@ describe("Add existing repository: a step call that rejects", () => {
     ]);
     const user = await reach("prepare", fake);
     await press(user, "Add existing repository");
-    expect(await heading("No Project selected")).toBeTruthy();
+    expect(await heading("Choose a Project")).toBeTruthy();
     await call.reject();
     expect(
       screen.queryByRole("heading", { name: "Ragnarok couldn't confirm what happened" }),
@@ -625,7 +629,7 @@ describe("Add existing repository: a step call that rejects", () => {
     expect(screen.queryByText(/NO_ANSWER/)).toBeNull();
     // An unguarded rejection handler would end the flow and read the list again at once.
     expect(fake.listProjects).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { level: 2, name: "No Project selected" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Choose a Project" })).toBeTruthy();
   });
 
   it("SP-B3: guard: announces only the cancellation for a rejected decide-trust the user cancelled", async () => {
@@ -643,6 +647,39 @@ describe("Add existing repository: a step call that rejects", () => {
     expect(fake.listProjects).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * Adds "repository", then opens it into an update that never answers, so a Project stays "being
+ * updated". `afterAdd` answers the workspace's own list read after the registration.
+ */
+async function addThenStayUpdating(afterAdd: ProjectListResult | Promise<ProjectListResult>) {
+  const fake = registrationApi(undefined, undefined, {
+    activateProject: async (request) =>
+      decodeStrict(CanonicalProjectActivationResultSchema, {
+        status: "safe-mode",
+        request,
+        identity: {
+          storageId: null,
+          generationId: null,
+          canonicalDatabaseLineageId: null,
+          runtimeDatabaseLineageId: null,
+        },
+        canonicalHealth: {
+          status: "migration-required",
+          diagnostic: { code: "DATABASE_MIGRATION_REQUIRED", message: "Migration required." },
+        },
+        runtimeHealth: { status: "healthy" },
+      }),
+    upgradeProject: () => new Promise(() => undefined),
+  });
+  const { user } = await reachProposal(fake);
+  fake.listProjects.mockReturnValueOnce(Promise.resolve(afterAdd));
+  await press(user, "Confirm registration");
+  await heading("repository was added");
+  await press(user, "Open Project");
+  await screen.findByText("Updating Project…");
+  return { user, fake };
+}
 
 describe("Add existing repository: reading the Projects list again", () => {
   it("SP-B4: shows what the list holds after an Unknown result, without Refresh", async () => {
@@ -663,6 +700,49 @@ describe("Add existing repository: reading the Projects list again", () => {
     await heading("The selected folder can't be found");
     await settled();
     expect(fake.listProjects).toHaveBeenCalledTimes(1);
+  });
+
+  it("SL-B10: marks the Project just added as New inside its button", async () => {
+    const { user } = await reachProposal();
+    await press(user, "Confirm registration");
+    const added = await screen.findByRole("button", { name: "Open Project repository, new" });
+    expect(within(added).getByText("New")).toBeTruthy();
+  });
+
+  it("SL-B10: shows a Project registered while the list is still loading", async () => {
+    const { user, fake } = await reachProposal();
+    // A list read that never answers: the list stays loading while the registration completes.
+    fake.listProjects.mockReturnValueOnce(new Promise(() => undefined));
+    await press(user, "Refresh");
+    await screen.findByText("Loading saved Projects…");
+    await press(user, "Confirm registration");
+    expect(
+      await screen.findByRole("button", { name: "Open Project repository, new" }),
+    ).toBeTruthy();
+  });
+
+  it("SL-B5: Refresh says a Project is being updated, even while the list loads", async () => {
+    const { user, fake } = await addThenStayUpdating(new Promise(() => undefined));
+    expect(screen.getByText("Loading saved Projects…")).toBeTruthy();
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
+    await user.click(refresh);
+    expect(await announced(busyWords)).toBeTruthy();
+    expect(fake.listProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("SL-B6: the read-failure notice's button waits while a Project is being updated", async () => {
+    const { user, fake } = await addThenStayUpdating({
+      status: "broken",
+      code: "INTERNAL_FAILURE",
+    });
+    const alert = (await screen.findByText("Projects could not be read")).closest("[role=alert]");
+    if (!(alert instanceof HTMLElement)) throw new Error("The read-failure notice is missing.");
+    const retry = within(alert).getByRole("button", { name: "Refresh to try again" });
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+    await user.click(retry);
+    expect(await announced(busyWords)).toBeTruthy();
+    expect(fake.listProjects).toHaveBeenCalledTimes(2);
   });
 });
 

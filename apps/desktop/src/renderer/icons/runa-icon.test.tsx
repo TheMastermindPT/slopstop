@@ -26,6 +26,13 @@ const stripStaves = {
   "refresh-cw": "M4.5 9L12 3L19.5 9M19.5 4.5V9H15M19.5 15L12 21L4.5 15M4.5 19.5V15H9",
 } as const;
 
+/** The Projects sidebar's staves: `icons-runa-v2/plus.svg`, `clock.svg` and the set's `minus`. */
+const sidebarStaves = {
+  plus: "M12 4.5V19.5M4.5 12H19.5",
+  clock: "M12 2.5L21.5 12L12 21.5L2.5 12ZM12 7.5V12H16",
+  minus: "M6 12H18",
+} as const;
+
 /** `name` renders one decorative stave drawing `path`. */
 function expectStave(name: RunaIconName, path: string) {
   const { container } = render(<RunaIcon name={name} />);
@@ -55,6 +62,11 @@ describe("RunaIcon", () => {
 
   it.each(Object.entries(stripStaves) as [keyof typeof stripStaves, string][])(
     "SH-B11: renders %s as a decorative stave",
+    expectStave,
+  );
+
+  it.each(Object.entries(sidebarStaves) as [keyof typeof sidebarStaves, string][])(
+    "SL: renders %s as a decorative stave",
     expectStave,
   );
 });
