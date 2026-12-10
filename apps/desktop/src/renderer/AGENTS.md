@@ -28,20 +28,22 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 ## Flow Hook (Screen Union, Host Port, Run Token)
 
 ```ts
-const [screen, setScreen] = useState<RemovalScreen>({ kind: "idle" });
+const [screen, setScreen] = useState<FlowScreen>({ kind: "idle" });
 const run = useRef(0);
-const token = ++run.current;
-void window.slopstop.registerProject({...}).then((result) => {
-  if (token !== run.current) return;            // a cancelled run's late answer is dropped
-  setScreen({ kind: "failure", target, failure }); host.announce(`${failure.word}. ${failure.title}`);
-});
+const token = run.current; // `start` and `cancel` add one to `run.current`
+const answered = (result) => finish(outcomeFor(result, folder)); // sets the outcome screen and announces it
+// `guarded` drops a cancelled run's late answer or rejection. The rejection handler is the second
+// argument of the same `then`, never a chained `catch`: a fault thrown by `answered` is not "no answer".
+void window.slopstop.registerProject({...}).then(guarded(token, answered), guarded(token, noAnswer));
 ```
+
+This is the add flow (`use-add-repository.ts`). The removal flow checks its token inline and has no rejection handler yet.
 
 Views never call the preload; focus, announce and refresh come through a `Host` the workspace injects. `use-project-upgrade.ts` uses a generation epoch through `host.isCurrent(generation)` instead.
 
 ## Outcome Mapper (Pure, Status Then Code)
 
-`outcomeFor` switches on `status`, falls back to a `byCode` record, then to a generic outcome with `tone`, `word`, `title`, `body`, `actions[]` and `reference`. Busy and broken-registry cases stay distinct. Actions dispatch through `Record<OutcomeAction, handler>` so the compiler checks every action.
+`outcomeFor` switches on `status`, falls back to the code lookups (registry-broken codes, then a `byCode` record whose keys are the protocol's code union), then to "Unknown result" in the Broken tone, with `tone`, `word`, `title`, `body`, `actions[]` and `reference` (the code, `UNKNOWN_RESULT` or `NO_ANSWER`). A rejected call enters the mapper as `{ status: "no-answer" }`. The outcome itself says whether the list must be read again (`rereadsList`). Busy and broken-registry cases stay distinct. Actions dispatch through `Record<OutcomeAction, handler>` so the compiler checks every action.
 
 ## Seixo Tokens (One Owner, Checked Against DESIGN.md)
 

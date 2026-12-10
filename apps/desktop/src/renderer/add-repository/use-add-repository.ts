@@ -58,7 +58,7 @@ type ProposalScreen = Readonly<{
 export type FlowHost = Readonly<{
   focusAdd(): void;
   registered(projectId: ProjectId): void;
-  /** A removed Project came back to the list; the list must be read again. */
+  /** The list must be read again: a removed Project came back, or an outcome asks for it. */
   restored(): void;
   open(projectId: ProjectId): void;
   show(projectId: ProjectId): void;
@@ -79,11 +79,12 @@ export function useAddRepository(host: FlowHost) {
   const register = (request: RendererRegistrationRequest) =>
     window.slopstop.registerProject(request);
 
-  // Each async step belongs to the run that started it; a cancelled run ignores late answers.
+  // Each async step belongs to the run that started it; a cancelled run ignores late answers
+  // and late rejections alike.
   const guarded =
-    (token: number, next: (result: ProjectRegistrationResult) => void) =>
-    (result: ProjectRegistrationResult) => {
-      if (token === run.current) next(result);
+    <Settled>(token: number, next: (settled: Settled) => void) =>
+    (settled: Settled) => {
+      if (token === run.current) next(settled);
     };
 
   const finish = (
@@ -91,9 +92,15 @@ export function useAddRepository(host: FlowHost) {
     rest: Omit<Extract<FlowScreen, { kind: "outcome" }>, "kind" | "outcome"> = {},
   ) => {
     if (outcome.forgetsGit) approval.current = undefined;
+    // The one place that decides a re-read for an outcome; no step handler does.
+    if (outcome.rereadsList) host.restored();
     setScreen({ kind: "outcome", outcome, ...rest });
     host.announce(`${outcome.word}. ${outcome.title}`);
   };
+
+  // A call that rejected ends the wait. It is the second argument of the same `then` as the
+  // answer handler, never a `catch` after it: a fault thrown by an answer handler is not "no answer".
+  const noAnswer = () => finish(outcomeFor({ status: "no-answer" }, ""));
 
   const prepare = (selection: Selection, granted: GitApproval) => {
     const token = run.current;
@@ -115,6 +122,7 @@ export function useAddRepository(host: FlowHost) {
         setScreen({ kind: "proposal", selection, preparation, proposal: result, busy: false });
         host.announce(`Ready to add ${result.name}.`);
       }),
+      guarded(token, noAnswer),
     );
   };
 
@@ -126,32 +134,35 @@ export function useAddRepository(host: FlowHost) {
           return finish(outcomeFor(git, selection.folder), { selection });
         setScreen({ kind: "git-version", selection, git, busy: false });
       }),
+      guarded(token, noAnswer),
     );
   };
 
   const start = () => {
     run.current += 1;
     const token = run.current;
-    void window.slopstop.chooseRepository().then((choice) => {
-      if (token !== run.current) return;
-      if (choice.status === "cancelled") {
-        setScreen({ kind: "idle" });
-        host.focusAdd();
-        return;
-      }
-      if (choice.status !== "repository-selected") return finish(outcomeFor(choice, ""));
-      const selection = {
-        repositorySelectionId: choice.repositorySelectionId,
-        directory: choice.directory,
-        folder: folderName(choice.directory),
-        trustId: crypto.randomUUID(),
-      };
-      setScreen(
-        approval.current === undefined
-          ? { kind: "trust", selection }
-          : { kind: "trust", selection, approval: approval.current },
-      );
-    });
+    void window.slopstop.chooseRepository().then(
+      guarded(token, (choice) => {
+        if (choice.status === "cancelled") {
+          setScreen({ kind: "idle" });
+          host.focusAdd();
+          return;
+        }
+        if (choice.status !== "repository-selected") return finish(outcomeFor(choice, ""));
+        const selection = {
+          repositorySelectionId: choice.repositorySelectionId,
+          directory: choice.directory,
+          folder: folderName(choice.directory),
+          trustId: crypto.randomUUID(),
+        };
+        setScreen(
+          approval.current === undefined
+            ? { kind: "trust", selection }
+            : { kind: "trust", selection, approval: approval.current },
+        );
+      }),
+      guarded(token, noAnswer),
+    );
   };
 
   const trust = (selection: Selection) => {
@@ -168,6 +179,7 @@ export function useAddRepository(host: FlowHost) {
         if (approval.current !== undefined) return prepare(selection, approval.current);
         prepareGit(selection);
       }),
+      guarded(token, noAnswer),
     );
   };
 
@@ -193,6 +205,7 @@ export function useAddRepository(host: FlowHost) {
           version: version.version,
         });
       }),
+      guarded(token, noAnswer),
     );
   };
 
@@ -219,6 +232,7 @@ export function useAddRepository(host: FlowHost) {
         approval.current = granted;
         prepare(current.selection, granted);
       }),
+      guarded(token, noAnswer),
     );
   };
 
@@ -240,6 +254,7 @@ export function useAddRepository(host: FlowHost) {
           confirming: current,
         });
       }),
+      guarded(token, noAnswer),
     );
   };
 

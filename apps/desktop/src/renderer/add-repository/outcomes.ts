@@ -1,4 +1,9 @@
-import type { ProjectId, ProjectRegistrationResult } from "@slopstop/protocol";
+import {
+  isRegistryBrokenCode,
+  type ProjectId,
+  type ProjectRegistrationResult,
+} from "@slopstop/protocol";
+import { registryBrokenWords } from "../registry-broken-words.js";
 
 export type OutcomeAction =
   | "open"
@@ -12,7 +17,8 @@ export type OutcomeAction =
   | "check-git"
   | "cancel";
 
-type OutcomeTone = "success" | "neutral" | "warn" | "error";
+/** `broken` is for an outcome nobody can explain; a known failure is `error`. */
+type OutcomeTone = "success" | "neutral" | "warn" | "error" | "broken";
 
 export type Outcome = Readonly<{
   tone: OutcomeTone;
@@ -27,17 +33,29 @@ export type Outcome = Readonly<{
   projectName?: string;
   /** Clears the remembered Git approval: the program changed or can't be started. */
   forgetsGit?: boolean;
+  /** The Projects list may no longer match what is shown; it must be read again. */
+  rereadsList?: boolean;
 }>;
 
 const created = "Nothing was created.";
 const leave: readonly OutcomeAction[] = ["choose-another", "back"];
-const invalidFolder = new Set(["NOT_WORKING_TREE", "BARE_REPOSITORY", "REPOSITORY_INVALID"]);
+
+/** A step's answer: the harness result, or a preload call that rejected (IPC failure or decode). */
+export type StepAnswer = ProjectRegistrationResult | Readonly<{ status: "no-answer" }>;
 
 type Coded = Extract<ProjectRegistrationResult, { code: string }>;
+/** The protocol's codes: a misspelt lookup key does not compile. */
+type Code = Coded["code"];
 type FixedOutcome = Omit<Outcome, "reference" | "projectId">;
 
+const invalidFolder: ReadonlySet<string> = new Set<Code>([
+  "NOT_WORKING_TREE",
+  "BARE_REPOSITORY",
+  "REPOSITORY_INVALID",
+]);
+
 // Outcomes that only depend on the code; each carries the code as its reference.
-const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
+const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = {
   REGISTRATION_INCOMPLETE: (name) => ({
     tone: "warn",
     word: "Needs recovery",
@@ -133,24 +151,52 @@ const invalidFolderOutcome: FixedOutcome = {
   actions: leave,
 };
 
-const genericOutcome: FixedOutcome = {
-  tone: "error",
-  word: "Not added",
-  title: "Ragnarok couldn't add this repository",
-  body: ["Something went wrong while checking it."],
-  nothing: created,
-  actions: ["back"],
-};
-
-function codedOutcome(result: Coded, name: string): Outcome {
-  const fixed = invalidFolder.has(result.code)
-    ? invalidFolderOutcome
-    : (byCode[result.code]?.(name) ?? genericOutcome);
-  return { ...fixed, reference: result.code };
+/**
+ * An answer the renderer has no words for: it can't say that nothing was created, so the list
+ * is read again and the reference is all the user gets to report.
+ */
+function unknownOutcome(
+  reference: string,
+  what = "Ragnarok got an answer it can't explain.",
+): Outcome {
+  return {
+    tone: "broken",
+    word: "Unknown result",
+    title: "Ragnarok couldn't confirm what happened",
+    body: [`${what} Check your Projects list before trying again.`],
+    actions: ["back"],
+    reference,
+    rereadsList: true,
+  };
 }
 
-// Provisional (queued for the user): the owning Project is hidden, so there is nothing to
-// show; the text says how to bring it back instead.
+/**
+ * A damaged registry is a known cause, in the list's own words: nothing was changed. The list is
+ * read again so the sidebar says the same.
+ */
+function registryBrokenOutcome(reference: string): Outcome {
+  return {
+    tone: "error",
+    word: "Not added",
+    title: registryBrokenWords.title,
+    body: [registryBrokenWords.body],
+    actions: ["back"],
+    reference,
+    rereadsList: true,
+  };
+}
+
+function codedOutcome(result: Coded, name: string): Outcome {
+  if (isRegistryBrokenCode(result.code)) return registryBrokenOutcome(result.code);
+  if (invalidFolder.has(result.code)) return { ...invalidFolderOutcome, reference: result.code };
+  // The code may be outside the union at run time (a newer harness); only own keys count.
+  const known = Object.hasOwn(byCode, result.code) ? byCode[result.code] : undefined;
+  if (known === undefined) return unknownOutcome(result.code);
+  return { ...known(name), reference: result.code };
+}
+
+// The owning Project is hidden, so there is nothing to show; the text says how to bring it
+// back, and the way forward (another folder) comes first.
 function hiddenOwnerOutcome(name: string): Outcome {
   return {
     tone: "neutral",
@@ -160,13 +206,15 @@ function hiddenOwnerOutcome(name: string): Outcome {
       `This worktree belongs to Project ${name}, which is hidden from your list. Add ${name}'s own folder again to bring it back. Adding further worktrees is not supported yet.`,
     ],
     nothing: "Nothing was created or changed.",
-    actions: ["back"],
+    actions: leave,
   };
 }
 
 /** The outcome screen for a registration result that ends the flow. */
-export function outcomeFor(result: ProjectRegistrationResult, name: string): Outcome {
+export function outcomeFor(result: StepAnswer, name: string): Outcome {
   switch (result.status) {
+    case "no-answer":
+      return unknownOutcome("NO_ANSWER", "Ragnarok got no answer for this step.");
     case "registered":
       return {
         tone: "success",
@@ -216,6 +264,7 @@ export function outcomeFor(result: ProjectRegistrationResult, name: string): Out
         projectName: result.name,
       };
     default:
-      return "code" in result ? codedOutcome(result, name) : { ...genericOutcome };
+      // No code and not a status of its own: a step's `cancelled`, or a status out of place.
+      return "code" in result ? codedOutcome(result, name) : unknownOutcome("UNKNOWN_RESULT");
   }
 }

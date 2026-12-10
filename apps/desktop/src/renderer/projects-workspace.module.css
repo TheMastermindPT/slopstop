@@ -273,6 +273,11 @@
   .tone-error .statusWord {
     color: var(--legacy-danger);
   }
+  /* Interim, until the add flow becomes a Sheet: Broken is a danger outline with no fill. */
+  .tone-broken {
+    outline: 1px solid var(--legacy-danger);
+    outline-offset: 0.5rem;
+  }
   .badge {
     justify-self: start;
     padding: 0 0.4rem;
