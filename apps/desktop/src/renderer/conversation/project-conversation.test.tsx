@@ -205,7 +205,7 @@ describe("CNV-B31 reloads all pages on every activation", () => {
     ).toBeTruthy();
   });
 
-  it("leaves focus on Add existing repository after the add flow is cancelled during a load", async () => {
+  it("leaves focus on the Remove button after a removal is cancelled during a load", async () => {
     const reads: Array<ReturnType<typeof gate<ProjectConversationReadResult>>> = [];
     const { user } = renderWindow({
       read: () => {
@@ -215,16 +215,17 @@ describe("CNV-B31 reloads all pages on every activation", () => {
       },
     });
     await openProject(user);
-    await user.click(screen.getByRole("button", { name: "Add existing repository" }));
-    await screen.findByRole("heading", { name: "Do you trust this repository?" });
+    // The removal confirmation replaces the centre, so cancelling it mounts the region again.
+    await user.click(screen.getByRole("button", { name: "Remove repo-b from list" }));
+    await screen.findByRole("heading", { name: "Remove repo-b from the list?" });
     await user.keyboard("{Escape}");
-    const add = screen.getByRole("button", { name: "Add existing repository" });
-    await waitFor(() => expect(document.activeElement).toBe(add));
+    const remove = screen.getByRole("button", { name: "Remove repo-b from list" });
+    await waitFor(() => expect(document.activeElement).toBe(remove));
     await act(async () => {
       for (const pending of reads)
         pending.open({ status: "read", request: readRequestFor(projectA), conversation: null });
     });
-    expect(document.activeElement).toBe(add);
+    expect(document.activeElement).toBe(remove);
   });
 
   it("leaves focus on the Remove button after the removal view is cancelled", async () => {
@@ -266,13 +267,15 @@ describe("CNV-B31 reloads all pages on every activation", () => {
     const view = await openProject(user);
     await user.type(view.composer(), "Kept");
     await user.click(view.save());
-    await user.click(screen.getByRole("button", { name: "Add existing repository" }));
-    await screen.findByRole("heading", { name: "Do you trust this repository?" });
+    // The removal confirmation replaces the centre: the region unmounts, then mounts again.
+    await user.click(screen.getByRole("button", { name: "Remove repo-b from list" }));
+    await screen.findByRole("heading", { name: "Remove repo-b from the list?" });
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     await user.keyboard("{Escape}");
-    const add = screen.getByRole("button", { name: "Add existing repository" });
+    const remove = screen.getByRole("button", { name: "Remove repo-b from list" });
     await waitFor(() => expect(controls().status().textContent).toContain("Saving…"));
     expect((controls().composer() as HTMLTextAreaElement).readOnly).toBe(true);
-    expect(document.activeElement).toBe(add);
+    expect(document.activeElement).toBe(remove);
     const request = vi.mocked(window.slopstop.saveConversationMessage).mock.calls[0]?.[0];
     if (request === undefined) throw new Error("No save was sent");
     await act(async () => {

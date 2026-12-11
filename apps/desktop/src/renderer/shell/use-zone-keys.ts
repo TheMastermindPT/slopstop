@@ -63,9 +63,13 @@ function nextIndex(from: number, count: number, back: boolean): number {
   return (from + (back ? count - 1 : 1)) % count;
 }
 
-/** Moves focus to the next zone that exists on F6, and back on Shift+F6. Focus is all it changes. */
+/**
+ * Moves focus to the next zone that exists on F6, and back on Shift+F6. Focus is all it changes.
+ * While a dialog is open nothing moves: a modal sheet keeps focus, and every zone is behind it.
+ */
 function moveZone(event: KeyboardEvent): void {
   if (event.key !== "F6") return;
+  if (document.querySelector("dialog[open]") !== null) return;
   const present = zones.filter((zone) => zone.target() !== null);
   if (present.length === 0) return;
   event.preventDefault();

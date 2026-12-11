@@ -86,46 +86,10 @@
     text-transform: uppercase;
     letter-spacing: 0.08em;
   }
-  .steps {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 0.85rem;
-    color: var(--legacy-dim);
-  }
-  .steps [aria-current="step"] {
-    color: var(--legacy-ink);
-    font-weight: 600;
-  }
-  .target,
-  .warning,
-  .info {
-    display: grid;
-    gap: 0.3rem;
-    padding: 0.75rem;
-    border: 1px solid var(--legacy-line-strong);
-  }
-  .warning {
-    border-color: var(--legacy-amber);
-  }
-  .target code,
-  .facts code,
   .queries code,
   .codeLine {
     font-family: var(--legacy-font-code);
     overflow-wrap: anywhere;
-  }
-  .facts {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 0.4rem 1rem;
-    margin: 0;
-  }
-  .facts dd {
-    margin: 0;
   }
   .queries {
     display: grid;
@@ -139,7 +103,6 @@
     gap: 0.6rem;
   }
   .actions span,
-  .footnote,
   .codeLine {
     font-size: 0.85rem;
     color: var(--legacy-dim);
@@ -173,7 +136,7 @@
   .tone-error .statusWord {
     color: var(--legacy-danger);
   }
-  /* Interim, until the add flow becomes a Sheet: Broken is a danger outline with no fill. */
+  /* Interim, until the removal becomes a Sheet: Broken is a danger outline with no fill. */
   .tone-broken {
     outline: 1px solid var(--legacy-danger);
     outline-offset: 0.5rem;

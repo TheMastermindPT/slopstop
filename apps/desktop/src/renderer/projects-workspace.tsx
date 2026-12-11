@@ -5,6 +5,7 @@ import type {
 } from "@slopstop/protocol";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { AddRepositorySheet } from "./add-repository/flow-view.js";
 import { useAddRepository } from "./add-repository/use-add-repository.js";
 import { busyAnnouncement } from "./busy-announcement.js";
 import {
@@ -15,6 +16,7 @@ import { ProjectsSidebar } from "./projects/projects-sidebar.js";
 import { type ListState, safeModeLabel } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
+import type { SheetMessage } from "./sheet/sheet.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
 import { attentionHeadingId, projectsHeadingId, workHeadingId } from "./shell/focus-headings.js";
 import { type Destination, Rail } from "./shell/rail.js";
@@ -68,7 +70,14 @@ export function ProjectsWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(undefined);
   const capability = useRegistrationCapability(ready, attempt);
-  const [announcement, setAnnouncement] = useState("");
+  /** The latest announcement, numbered: the Sheet copies only the ones made after it was asked for. */
+  const [announcement, setAnnouncement] = useState<SheetMessage>({ sequence: 0, text: "" });
+  const announce = useCallback(
+    (text: string) => setAnnouncement((last) => ({ sequence: last.sequence + 1, text })),
+    [],
+  );
+  /** The number of the last announcement made before the add Sheet was asked for. */
+  const [sheetSince, setSheetSince] = useState(0);
   const names = useRef(new Map<ProjectId, string>());
   const [newProjectId, setNewProjectId] = useState<ProjectId | undefined>(undefined);
   const [destination, setDestination] = useState<Destination>("projects");
@@ -247,9 +256,10 @@ export function ProjectsWorkspace({
       },
       restored: () => void refresh(),
       open: (projectId) => void open(projectId),
-      announce: setAnnouncement,
+      announce,
       showProjects,
     }),
+    ready,
   );
 
   const removal = useRemoveFromList(
@@ -257,7 +267,7 @@ export function ProjectsWorkspace({
       visibleOrder: () =>
         list.status === "listed" ? list.projects.map((project) => project.projectId) : [],
       refresh,
-      announce: setAnnouncement,
+      announce,
       showProjects,
     }),
   );
@@ -292,9 +302,10 @@ export function ProjectsWorkspace({
       busy={busy !== undefined}
       refresh={{
         blocked: blocked !== undefined,
-        run: () => (blocked === undefined ? void refresh() : setAnnouncement(blocked)),
+        run: () => (blocked === undefined ? void refresh() : announce(blocked)),
       }}
       onAdd={() => {
+        setSheetSince(announcement.sequence);
         upgrade.clear();
         flow.start();
       }}
@@ -309,7 +320,7 @@ export function ProjectsWorkspace({
           upgrade.clear();
           removal.ask({ projectId: project.projectId, name: project.name });
         },
-        announce: setAnnouncement,
+        announce,
       }}
     />
   );
@@ -325,7 +336,7 @@ export function ProjectsWorkspace({
         workClassName={styles["shell"]}
       >
         <p className={styles["srOnly"]} aria-live="polite">
-          {announcement}
+          {announcement.text}
         </p>
         <p id="ws-progress" className={styles["progress"]} aria-live="polite">
           {progressText[busy ?? "idle"]}
@@ -341,6 +352,7 @@ export function ProjectsWorkspace({
             onRetry={retryUpgrade}
           />
         </ConversationMemoryProvider>
+        <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
       </ShellFrame>
     </>
   );

@@ -1,16 +1,21 @@
 import {
   CanonicalProjectActivationResultSchema,
   decodeStrict,
+  type HarnessStatus,
   type ProjectListResult,
+  ProjectListResultSchema,
   type ProjectRegistrationResult,
   type RendererRegistrationRequest,
   type RepositoryChoiceResult,
 } from "@slopstop/protocol";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../app.js";
-import { exposeApi } from "../test-api.js";
+import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
+import { sheetHeadingId, workHeadingId } from "../shell/focus-headings.js";
+import { exposeApi, readyStatus } from "../test-api.js";
 import {
   gitPath,
   listedRepository,
@@ -54,10 +59,10 @@ async function reachPreparation(user: ReturnType<typeof userEvent.setup>) {
   await press(user, "Allow 6 queries");
 }
 
-/** The outcome an outcome heading belongs to: its buttons and lines, not the sidebar's. */
+/** The outcome an outcome heading belongs to, found by its tone: its buttons and lines only. */
 function outcomeOf(title: HTMLElement): HTMLElement {
-  const outcome = title.closest("div")?.parentElement;
-  if (outcome == null) throw new Error("The heading is not inside an outcome.");
+  const outcome = title.closest<HTMLElement>("[data-tone]");
+  if (outcome === null) throw new Error("The heading is not inside an outcome.");
   return outcome;
 }
 const buttonNames = (title: HTMLElement) =>
@@ -217,26 +222,33 @@ describe("Add existing repository", () => {
     const { user, fake } = await startAdding();
     const trust = await heading("Do you trust this repository?");
     expect(document.activeElement).toBe(trust);
-    expect(screen.getByText("C:\\work\\repository")).toBeTruthy();
+    const inSheet = () => within(sheet());
+    expect(inSheet().getByText("C:\\work\\repository")).toBeTruthy();
     expect(
-      screen.getByText("This version doesn't protect against a hostile Git configuration"),
+      inSheet().getByText("This version doesn't protect against a hostile Git configuration"),
     ).toBeTruthy();
-    expect(screen.getByText("Step 2 of 5", { exact: false })).toBeTruthy();
+    expect(inSheet().getByText("Step 2 of 5", { exact: false })).toBeTruthy();
+    expect(inSheet().getByRole("button", { name: "Trust and continue" })).toBeTruthy();
 
     await press(user, "Trust and continue");
     expect(document.activeElement).toBe(await heading("Check the Git program"));
-    expect(screen.getByText(gitPath)).toBeTruthy();
+    expect(inSheet().getByText(gitPath)).toBeTruthy();
     expect(screen.queryByText(/Choose a different Git program/)).toBeNull();
+    expect(inSheet().getByRole("button", { name: "Run version check" })).toBeTruthy();
 
     await press(user, "Run version check");
     expect(document.activeElement).toBe(await heading("Allow Git to identify repository?"));
     expect(
-      screen.getAllByRole("listitem").filter((item) => item.textContent?.includes("git rev-parse")),
+      inSheet()
+        .getAllByRole("listitem")
+        .filter((item) => item.textContent?.includes("git rev-parse")),
     ).toHaveLength(6);
+    expect(inSheet().getByRole("button", { name: "Allow 6 queries" })).toBeTruthy();
 
     await press(user, "Allow 6 queries");
     expect(document.activeElement).toBe(await heading("Ready to add repository"));
-    const facts = screen.getByText("Project name").closest("dl");
+    expect(inSheet().getByRole("button", { name: "Confirm registration" })).toBeTruthy();
+    const facts = inSheet().getByText("Project name").closest("dl");
     if (facts === null) throw new Error("Proposal facts missing");
     expect(within(facts).getByText("C:\\work\\repository")).toBeTruthy();
     expect(within(facts).getByText("2.53.0.windows.1")).toBeTruthy();
@@ -245,7 +257,7 @@ describe("Add existing repository", () => {
     const added = await heading("repository was added");
     expect(document.activeElement).toBe(added);
     expect(toneOf(added)).toBe("success");
-    expect(screen.getByText("Added")).toBeTruthy();
+    expect(inSheet().getByText("Added")).toBeTruthy();
     expect(
       await screen.findByRole("button", { name: "Open Project repository, new" }),
     ).toBeTruthy();
@@ -494,7 +506,9 @@ function held<Answer>() {
 
 const unexplained =
   "Ragnarok got an answer it can't explain. Check your Projects list before trying again.";
-const announced = (text: string) => screen.findByText(text, { selector: "p[aria-live=polite]" });
+/** A polite live paragraph holding `text`: the workspace's, or the open sheet's. */
+const announced = async (text: string) =>
+  (await screen.findAllByText(text, { selector: "p[aria-live=polite]" }))[0];
 const busyWords = "A Project is being opened or updated. Try again when it finishes.";
 
 /** The "Unknown result" outcome, whole: words, Broken tone, reference, one way out, a re-read. */
@@ -778,4 +792,855 @@ describe("Add existing repository: a damaged Project registry", () => {
       expect(fake.listProjects).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+/** A folder choice that answers `C:\\work\\chess`. */
+const chessChoice: RepositoryChoiceResult = {
+  status: "repository-selected",
+  repositorySelectionId: "44444444-4444-4444-8444-444444444444",
+  directory: "C:\\work\\chess",
+};
+/** The one dialog in the page. */
+const sheet = () => screen.getByRole("dialog");
+/** A fake whose list holds "repository" and whose activation answers active, read-write. */
+const withRepositoryOpenable = (answers: Parameters<typeof registrationApi>[0] = {}) =>
+  registrationApi(answers, undefined, {
+    listProjects: async () => listedRepository(),
+    activateProject: async (request) =>
+      decodeStrict(CanonicalProjectActivationResultSchema, {
+        status: "active",
+        request,
+        access: "read-write",
+        activationId: projectId,
+        writerGeneration: 1,
+      }),
+  });
+
+describe("Add existing repository: the sheet", () => {
+  it("AS-B1: opens as one modal dialog named by its step heading, with the folder in its head", async () => {
+    await startAdding(registrationApi({}, chessChoice));
+    const trust = await heading("Do you trust this repository?");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    const dialog = screen.getByRole("dialog", { name: "Do you trust this repository?" });
+    expect(dialog.tagName).toBe("DIALOG");
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expect(dialog.getAttribute("closedby")).toBe("none");
+    expect(trust.id).toBe(sheetHeadingId);
+    expect(document.activeElement).toBe(trust);
+    const head = dialog.querySelector("header");
+    if (head === null) throw new Error("The dialog has no head.");
+    expect(within(head).getByText("Add existing repository")).toBeTruthy();
+    expect(within(head).getByText("chess")).toBeTruthy();
+    expect(within(head).getByText("C:\\work\\chess")).toBeTruthy();
+    const behind = screen.getByRole("heading", { level: 2, name: "Choose a Project" });
+    expect(behind.id).toBe(workHeadingId);
+    expect(dialog.contains(behind)).toBe(false);
+  });
+
+  it("AS-B1: keeps the open Project's conversation behind the dialog", async () => {
+    exposeApi(withRepositoryOpenable().api);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open Project repository" }));
+    const conversation = await heading("Project repository");
+    await press(user, "Add existing repository");
+    await heading("Do you trust this repository?");
+    expect(conversation.isConnected).toBe(true);
+    expect(sheet().contains(conversation)).toBe(false);
+  });
+
+  it("AS-B1: names the folder once, in the head", async () => {
+    await startAdding();
+    await heading("Do you trust this repository?");
+    const labels = screen.getAllByText("Selected folder");
+    expect(labels).toHaveLength(1);
+    expect(
+      sheet()
+        .querySelector("header")
+        ?.contains(labels[0] ?? null),
+    ).toBe(true);
+    expect(screen.getAllByText("C:\\work\\repository")).toHaveLength(1);
+  });
+
+  it("AS-B2: keeps the Git version step's words, progress and heading focus in the dialog", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    await press(user, "Trust and continue");
+    const title = await heading("Check the Git program");
+    expect(document.activeElement).toBe(title);
+    expect(sheet().contains(title)).toBe(true);
+    const items = within(within(sheet()).getByRole("list", { name: "Progress" })).getAllByRole(
+      "listitem",
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Folder (done)",
+      "Trust (done)",
+      "Git version (current, step 3 of 5)",
+      "Git access",
+      "Confirm",
+    ]);
+    expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([
+      null,
+      null,
+      "step",
+      null,
+      null,
+    ]);
+    expect(
+      within(sheet()).getByText(
+        "Ragnarok will run this Git program once, only to read its version.",
+      ),
+    ).toBeTruthy();
+    expect(within(sheet()).getByText("git --version")).toBeTruthy();
+  });
+
+  it("AS-B1: leaves no dialog after the flow closes", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("AS-B3: folds the six queries until asked for", async () => {
+    const { user } = await startAdding();
+    await press(user, "Trust and continue");
+    await press(user, "Run version check");
+    await heading("Allow Git to identify repository?");
+    const summary = within(sheet()).getByText("The six read-only queries");
+    const folded = summary.closest("details");
+    if (folded === null) throw new Error("The queries are not in a details element.");
+    expect(folded.hasAttribute("open")).toBe(false);
+    expect(
+      within(folded)
+        .getAllByRole("listitem")
+        .filter((item) => item.textContent?.includes("git rev-parse")),
+    ).toHaveLength(6);
+    await user.click(summary);
+    expect(folded.hasAttribute("open")).toBe(true);
+  });
+
+  it("AS-B3: opens the queries while they run", async () => {
+    const fake = registrationApi({ prepare: held<ProjectRegistrationResult>().answer });
+    await reach("prepare", fake);
+    await heading("Identifying repository…");
+    const running = within(sheet()).getByText("The six read-only queries").closest("details");
+    expect(running?.hasAttribute("open")).toBe(true);
+  });
+
+  /** The dialog's two Cancel buttons: the head's, then the foot's. */
+  const cancels = () => within(sheet()).getAllByRole("button", { name: "Cancel" });
+  const cancelNote = "Cancelled. Nothing was run.";
+
+  it("AS-B4: cancels an idle step from the head's Cancel", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    expect(cancels()).toHaveLength(2);
+    expect(
+      sheet()
+        .querySelector("header")
+        ?.contains(cancels()[0] ?? null),
+    ).toBe(true);
+    expect(within(sheet()).getByText("Esc cancels")).toBeTruthy();
+    await user.click(cancels()[0] as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const centre = within(screen.getByRole("region", { name: "Project workspace" }));
+    expect(centre.getByText(cancelNote)).toBeTruthy();
+  });
+
+  it("AS-B4: cancels an idle step with Esc", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const centre = within(screen.getByRole("region", { name: "Project workspace" }));
+    expect(centre.getByText(cancelNote)).toBeTruthy();
+  });
+
+  it.each([
+    {
+      name: "the version check running",
+      site: "decide-git-version",
+      title: "Check the Git program",
+      primary: "Run version check",
+    },
+    {
+      name: "the queries running",
+      site: "prepare",
+      title: "Identifying repository…",
+      primary: "Confirm registration",
+    },
+    {
+      name: "the confirmation running",
+      site: "confirm",
+      title: "Ready to add repository",
+      primary: "Confirm registration",
+    },
+  ] as const)(
+    "AS-B4: keeps a running step's controls focusable, unavailable and deaf ($name)",
+    async ({ site, title, primary }) => {
+      const fake = registrationApi({ [site]: held<ProjectRegistrationResult>().answer });
+      const user = await reach(site, fake);
+      await waitFor(() =>
+        expect(within(sheet()).getByText("Running — cannot be cancelled")).toBeTruthy(),
+      );
+      const hint = within(sheet()).getByText("Running — cannot be cancelled");
+      expect(hint.id).not.toBe("");
+      const asked = fake.steps();
+      const controls = [within(sheet()).getByRole("button", { name: primary }), ...cancels()];
+      expect(controls).toHaveLength(3);
+      for (const control of controls) {
+        expect(control.getAttribute("aria-disabled")).toBe("true");
+        expect(control.hasAttribute("disabled")).toBe(false);
+        expect(control.getAttribute("aria-describedby")).toBe(hint.id);
+        await user.click(control);
+      }
+      await user.keyboard("{Escape}{Escape}");
+      await settled();
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+      expect(fake.steps()).toEqual(asked);
+    },
+  );
+
+  it("AS-B4: gives an outcome no close button and no Esc", async () => {
+    const { user } = await reachProposal();
+    await press(user, "Confirm registration");
+    await heading("repository was added");
+    expect(within(sheet()).queryByRole("button", { name: "Cancel" })).toBeNull();
+    await user.keyboard("{Escape}{Escape}");
+    expect(screen.getByRole("dialog", { name: "repository was added" })).toBeTruthy();
+  });
+
+  /** A list that holds the Project "beta", and the app with its removal confirmation open. */
+  async function addOverRemoval(answers: Parameters<typeof registrationApi>[0] = {}) {
+    const listed = listedRepository();
+    if (listed.status !== "listed") throw new Error("The fake list is not listed.");
+    const beta = decodeStrict(ProjectListResultSchema, {
+      status: "listed",
+      projects: [{ ...listed.projects[0], name: "beta" }],
+      hiddenCount: 0,
+    });
+    exposeApi(registrationApi(answers, undefined, { listProjects: async () => beta }).api);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Remove beta from list" }));
+    await heading("Remove beta from the list?");
+    await press(user, "Add existing repository");
+    await heading("Do you trust this repository?");
+    return user;
+  }
+  const removalHeading = () =>
+    screen.queryByRole("heading", { name: "Remove beta from the list?" });
+
+  it("AS-B4: one Esc cancels the add over a removal, and the removal returns", async () => {
+    const user = await addOverRemoval();
+    expect(removalHeading()).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(removalHeading()).not.toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Add existing repository" }),
+    );
+  });
+
+  it("AS-B4: Esc changes nothing over a removal while the version check runs", async () => {
+    const user = await addOverRemoval({
+      "decide-git-version": held<ProjectRegistrationResult>().answer,
+    });
+    await press(user, "Trust and continue");
+    await press(user, "Run version check");
+    await within(sheet()).findByText("Running — cannot be cancelled");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Check the Git program" })).toBeTruthy();
+    expect(removalHeading()).toBeNull();
+  });
+
+  it("AS-B10: says the centre is busy while the version check runs, and not on the trust step", async () => {
+    const fake = registrationApi({
+      "decide-git-version": held<ProjectRegistrationResult>().answer,
+    });
+    const { user } = await startAdding(fake);
+    await heading("Do you trust this repository?");
+    const centre = screen.getByRole("region", { name: "Project workspace" });
+    expect(sheet().contains(centre)).toBe(false);
+    expect(within(centre).getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(centre.getAttribute("aria-busy")).toBe("false");
+    await press(user, "Trust and continue");
+    await press(user, "Run version check");
+    await within(sheet()).findByText("Running — cannot be cancelled");
+    expect(centre.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("AS-B6: shows the Added outcome inside the dialog, with its tone and kind", async () => {
+    const { user } = await reachProposal();
+    await press(user, "Confirm registration");
+    const title = await heading("repository was added");
+    const dialog = screen.getByRole("dialog", { name: "repository was added" });
+    expect(document.activeElement).toBe(title);
+    expect(within(dialog).getByText("Added")).toBeTruthy();
+    expect(outcomeOf(title).getAttribute("data-tone")).toBe("success");
+    expect(dialog.contains(outcomeOf(title))).toBe(true);
+    expect(dialog.getAttribute("data-kind")).toBe("outcome");
+    expect(buttonNames(title)).toEqual(["Open Project", "Add another repository"]);
+  });
+
+  /** The path the icon component draws for the stave `name`. */
+  function staveOf(name: RunaIconName) {
+    // No JSX here: Odin's test scanner reads a self-closing tag after `}` as a regular expression.
+    const drawn = render(createElement(RunaIcon, { name }));
+    const path = drawn.container.querySelector("path")?.getAttribute("d");
+    drawn.unmount();
+    return path;
+  }
+  const seals: ReadonlyArray<
+    Readonly<{ word: string; stave: RunaIconName; answer: ProjectRegistrationResult }>
+  > = [
+    {
+      word: "Added",
+      stave: "circle-check",
+      answer: { status: "registered", projectId, name: "x" },
+    },
+    {
+      word: "Unknown result",
+      stave: "triangle-alert",
+      answer: wireAnswer({ status: "broken", code: "NEW" }),
+    },
+    {
+      word: "Already registered",
+      stave: "info",
+      answer: { status: "already-registered", projectId, name: "x" },
+    },
+    {
+      word: "Not added",
+      stave: "git-branch",
+      answer: { status: "belongs-to-project", projectId, name: "chess" },
+    },
+    {
+      word: "Not supported",
+      stave: "ban",
+      answer: wireAnswer({ status: "broken", code: "IDENTITY_CAPABILITY_UNAVAILABLE" }),
+    },
+    {
+      word: "Not added",
+      stave: "circle-x",
+      answer: { status: "rejected", code: "REPOSITORY_NOT_FOUND" },
+    },
+    {
+      word: "Busy",
+      stave: "clock",
+      answer: wireAnswer({ status: "broken", code: "REGISTRY_BUSY" }),
+    },
+    {
+      word: "Confirmation needed",
+      stave: "shield-check",
+      answer: wireAnswer({ status: "broken", code: "GIT_CONFIRMATION_REQUIRED" }),
+    },
+    {
+      word: "Needs recovery",
+      stave: "triangle-alert",
+      answer: wireAnswer({ status: "broken", code: "REGISTRATION_INCOMPLETE" }),
+    },
+  ];
+  it.each(seals)(
+    "AS-B6: seals the $word outcome with the $stave stave",
+    async ({ word, stave, answer }) => {
+      const expected = staveOf(stave);
+      const fake = registrationApi({ confirm: answer });
+      const { user } = await reachProposal(fake);
+      await press(user, "Confirm registration");
+      const outcome = await waitFor(() => {
+        const found = sheet().querySelector<HTMLElement>("[data-tone]");
+        if (found === null) throw new Error("No outcome yet.");
+        return found;
+      });
+      expect(within(outcome).getByText(word)).toBeTruthy();
+      expect(expected).toBeTruthy();
+      expect(outcome.querySelector("svg path")?.getAttribute("d")).toBe(expected);
+    },
+  );
+
+  it("AS-B6: shows an answer nobody can explain as Broken inside the dialog", async () => {
+    const fake = registrationApi({
+      confirm: wireAnswer({ status: "broken", code: "UNKNOWN_RESULT" }),
+    });
+    const { user } = await reachProposal(fake);
+    await press(user, "Confirm registration");
+    const title = await heading("Ragnarok couldn't confirm what happened");
+    expect(outcomeOf(title).getAttribute("data-tone")).toBe("broken");
+    expect(within(sheet()).getByText("Unknown result")).toBeTruthy();
+    expect(within(sheet()).getByText("Reference: UNKNOWN_RESULT")).toBeTruthy();
+    expect(sheet().getAttribute("data-kind")).toBe("outcome");
+  });
+
+  it("AS-B6: shows no folder in the head when the folder choice failed", async () => {
+    await startAdding(
+      registrationApi({}, { status: "unavailable", code: "PROJECT_REGISTRATION_UNAVAILABLE" }),
+    );
+    await heading("Ragnarok couldn't confirm what happened");
+    const head = sheet().querySelector("header");
+    expect(head?.textContent).toBe("Add existing repository");
+    expect(head?.querySelector("code")).toBeNull();
+  });
+
+  /**
+   * Records, each time `focus` is called on an element, whether a dialog is in the page then.
+   * Answers what was recorded for the calls on `control`.
+   */
+  function watchFocus() {
+    const calls: Array<Readonly<{ element: HTMLElement; dialogInPage: boolean }>> = [];
+    const focus = HTMLElement.prototype.focus;
+    const spy = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      calls.push({ element: this, dialogInPage: document.querySelector("dialog") !== null });
+      focus.call(this, options);
+    });
+    return {
+      on: (control: HTMLElement) =>
+        calls.filter((call) => call.element === control).map((call) => call.dialogInPage),
+      stop: () => spy.mockRestore(),
+    };
+  }
+  const cancelledChoice: RepositoryChoiceResult = { status: "cancelled" };
+  const selectedChoice: RepositoryChoiceResult = {
+    status: "repository-selected",
+    repositorySelectionId: "44444444-4444-4444-8444-444444444444",
+    directory: "C:\\work\\repository",
+  };
+  const addButton = () => screen.getByRole("button", { name: "Add existing repository" });
+  type User = ReturnType<typeof userEvent.setup>;
+  const closings: ReadonlyArray<
+    Readonly<{
+      way: string;
+      control: string;
+      fake?: () => Fake;
+      /** Brings the flow to where it closes, and closes it. */
+      close(user: User): Promise<void>;
+      target?: () => HTMLElement;
+    }>
+  > = [
+    {
+      way: "Add another repository, the folder choice cancelled",
+      control: "Add existing repository",
+      fake: () => registrationApi({}, [selectedChoice, cancelledChoice]),
+      close: async (user) => {
+        await reachPreparation(user);
+        await press(user, "Confirm registration");
+        await heading("repository was added");
+        await press(user, "Add another repository");
+      },
+    },
+    {
+      way: "Choose another folder, the folder choice cancelled",
+      control: "Add existing repository",
+      fake: () =>
+        registrationApi({ prepare: { status: "rejected", code: "REPOSITORY_NOT_FOUND" } }, [
+          selectedChoice,
+          cancelledChoice,
+        ]),
+      close: async (user) => {
+        await reachPreparation(user);
+        await heading("The selected folder can't be found");
+        await press(user, "Choose another folder");
+      },
+    },
+    { way: "Esc", control: "Add existing repository", close: (user) => user.keyboard("{Escape}") },
+    {
+      way: "the foot's Cancel",
+      control: "Add existing repository",
+      close: (user) => user.click(cancels()[1] as HTMLElement),
+    },
+    {
+      way: "the head's Cancel",
+      control: "Add existing repository",
+      close: (user) => user.click(cancels()[0] as HTMLElement),
+    },
+    {
+      way: "an outcome's Back to Projects",
+      control: "Add existing repository",
+      fake: () =>
+        registrationApi({ prepare: { status: "rejected", code: "REPOSITORY_NOT_FOUND" } }),
+      close: async (user) => {
+        await reachPreparation(user);
+        await heading("The selected folder can't be found");
+        await press(user, "Back to Projects");
+      },
+    },
+    {
+      way: "an outcome's Show chess",
+      control: "the Project's row",
+      fake: () =>
+        registrationApi(
+          { prepare: { status: "belongs-to-project", projectId, name: "chess" } },
+          undefined,
+          { listProjects: async () => listedRepository() },
+        ),
+      close: async (user) => {
+        await reachPreparation(user);
+        await heading("This worktree is part of a Project you already have");
+        await press(user, "Show chess");
+      },
+      target: () => screen.getByRole("button", { name: "Open Project repository" }),
+    },
+  ];
+
+  it.each(closings)(
+    "AS-B5: hands focus to $control with no dialog in the page ($way)",
+    async ({ fake, close, target }) => {
+      const { user } = await startAdding(fake?.());
+      await heading("Do you trust this repository?");
+      const control = (target ?? addButton)();
+      const watch = watchFocus();
+      try {
+        await close(user);
+        await waitFor(() => expect(document.activeElement).toBe(control));
+        expect(watch.on(control)).toEqual([false]);
+        expect(screen.queryByRole("dialog")).toBeNull();
+      } finally {
+        watch.stop();
+      }
+    },
+  );
+
+  /** The dialog's own polite live paragraph. */
+  function liveOf(dialog: HTMLElement): HTMLElement {
+    const live = dialog.querySelectorAll<HTMLElement>("[aria-live=polite]");
+    if (live.length !== 1) throw new Error(`The dialog has ${live.length} live elements.`);
+    return live[0] as HTMLElement;
+  }
+  /** Every change in the page from now on, in order, as the observer recorded it. */
+  function recordPage() {
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      records.push(...observer.takeRecords());
+      observer.disconnect();
+      return records;
+    };
+  }
+  const holdsDialog = (nodes: NodeList) =>
+    [...nodes].some((node) => node instanceof HTMLElement && node.matches("dialog"));
+  const unknownWords = "Unknown result. Ragnarok couldn't confirm what happened";
+
+  it("AS-B7: announces an outcome in the dialog's own live paragraph, empty when the sheet opened", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    const live = liveOf(sheet());
+    expect(live.textContent).toBe("");
+    await reachPreparation(user);
+    await press(user, "Confirm registration");
+    await heading("repository was added");
+    await waitFor(() => expect(live.textContent).toBe("Added. repository was added"));
+    expect(liveOf(sheet())).toBe(live);
+  });
+
+  it("AS-B7: announces the proposal in the same paragraph", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    const live = liveOf(sheet());
+    await reachPreparation(user);
+    await heading("Ready to add repository");
+    await waitFor(() => expect(live.textContent).toBe("Ready to add repository."));
+  });
+
+  it("AS-B7: gives a sheet that opens on an outcome its words after it is in the page", async () => {
+    exposeApi(
+      registrationApi({}, { status: "unavailable", code: "PROJECT_REGISTRATION_UNAVAILABLE" }).api,
+    );
+    render(<App />);
+    const add = await screen.findByRole("button", { name: "Add existing repository" });
+    const stop = recordPage();
+    await userEvent.setup().click(add);
+    await heading("Ragnarok couldn't confirm what happened");
+    const live = liveOf(sheet());
+    await waitFor(() => expect(live.textContent).toBe(unknownWords));
+    const records = stop();
+    const inserted = records.findIndex((record) => holdsDialog(record.addedNodes));
+    const spoken = records.findIndex((record) => live.contains(record.target));
+    expect(inserted).toBeGreaterThan(-1);
+    // The paragraph was inserted with the dialog, empty: its words are a later change of its own.
+    expect(spoken).toBeGreaterThan(inserted);
+  });
+
+  /** An add that ends as Unknown result at the first step and goes back to Projects. */
+  async function addEndingUnknown(user: User) {
+    await press(user, "Add existing repository");
+    await heading("Do you trust this repository?");
+    const live = liveOf(sheet());
+    const emptyAtOpen = live.textContent === "";
+    await press(user, "Trust and continue");
+    await heading("Ragnarok couldn't confirm what happened");
+    await waitFor(() => expect(live.textContent).toBe(unknownWords));
+    await press(user, "Back to Projects");
+    return emptyAtOpen;
+  }
+  const unknownAtTrust = () =>
+    registrationApi({
+      "decide-trust": { status: "unavailable", code: "PROJECT_REGISTRATION_UNAVAILABLE" },
+    });
+
+  it("AS-B7: opens a second add with an empty paragraph", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    await user.keyboard("{Escape}");
+    await press(user, "Add existing repository");
+    await heading("Do you trust this repository?");
+    expect(liveOf(sheet()).textContent).toBe("");
+    await settled();
+    expect(liveOf(sheet()).textContent).toBe("");
+  });
+
+  it("AS-B7: announces the same outcome again in a second run", async () => {
+    exposeApi(unknownAtTrust().api);
+    render(<App />);
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "Add existing repository" });
+    expect(await addEndingUnknown(user)).toBe(true);
+    expect(await addEndingUnknown(user)).toBe(true);
+  });
+
+  it("AS-B7: announces the same outcome again when a retry in the same sheet ends the same way", async () => {
+    const busy = { status: "unavailable", code: "REGISTRY_BUSY" } as const;
+    const fake = registrationApi({ confirm: [busy, busy] });
+    const { user } = await reachProposal(fake);
+    await press(user, "Confirm registration");
+    await heading("Projects are busy");
+    const live = liveOf(sheet());
+    await waitFor(() => expect(live.textContent).not.toBe(""));
+    const words = live.textContent;
+    const confirms = () => fake.steps().filter((step) => step === "confirm");
+    const stop = recordPage();
+    await press(user, "Try again");
+    await waitFor(() => expect(confirms()).toHaveLength(2));
+    await heading("Projects are busy");
+    await settled();
+    const again = stop().filter((record) => live.contains(record.target));
+    // The same words are a new message: the paragraph changes in the page a second time.
+    expect(again.length).toBeGreaterThan(0);
+    expect(live.textContent).toBe(words);
+    expect(liveOf(sheet())).toBe(live);
+  });
+
+  it("AS-B7: writes the opening progress after the dialog has left", async () => {
+    const { user } = await reachProposal();
+    await press(user, "Confirm registration");
+    await heading("repository was added");
+    const progress = document.getElementById("ws-progress");
+    if (progress === null) throw new Error("The progress paragraph is missing.");
+    const stop = recordPage();
+    await press(user, "Open Project");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await settled();
+    const records = stop();
+    const removed = records.findIndex((record) => holdsDialog(record.removedNodes));
+    const written = records.findIndex((record) => progress.contains(record.target));
+    expect(removed).toBeGreaterThan(-1);
+    expect(written).toBeGreaterThan(removed);
+  });
+
+  it("AS-B7: announces a cancel's note after the dialog has left", async () => {
+    const { user } = await startAdding();
+    await heading("Do you trust this repository?");
+    const workspaceLive = document.querySelector<HTMLElement>(
+      "main p[aria-live=polite]:not(#ws-progress)",
+    );
+    if (workspaceLive === null || sheet().contains(workspaceLive))
+      throw new Error("The workspace's live paragraph is missing.");
+    const stop = recordPage();
+    await user.click(cancels()[1] as HTMLElement);
+    await waitFor(() => expect(workspaceLive.textContent).toBe(cancelNote));
+    const records = stop();
+    const removed = records.findIndex((record) => holdsDialog(record.removedNodes));
+    const spoken = records.findIndex((record) => workspaceLive.contains(record.target));
+    expect(removed).toBeGreaterThan(-1);
+    expect(spoken).toBeGreaterThan(removed);
+  });
+});
+
+describe("Add existing repository: the harness stops being ready", () => {
+  const diagnostic = { code: "HARNESS_PROCESS_EXITED", message: "Harness exited." } as const;
+  const degraded: HarnessStatus = { state: "degraded", attempt: 2, diagnostic };
+  const notReady: HarnessStatus[] = [
+    degraded,
+    { state: "starting", attempt: 2 },
+    { state: "crashed", attempt: 3, canRetry: true, diagnostic },
+    { state: "stopped" },
+  ];
+
+  /** An answer the test gives when it chooses, after the call was made. */
+  function deferred() {
+    const call = { answer: (_result: ProjectRegistrationResult): void => undefined };
+    const answer = new Promise<ProjectRegistrationResult>((resolve) => {
+      call.answer = resolve;
+    });
+    /** Gives the late answer and lets its handlers run. */
+    const arrive = async (result: ProjectRegistrationResult) => {
+      call.answer(result);
+      await act(async () => settled());
+    };
+    return { answer, arrive };
+  }
+
+  /** A fake over a harness whose status the test changes, with `site`'s call held if given. */
+  function drivenFake(site?: Site) {
+    let listener: ((status: HarnessStatus) => void) | undefined;
+    const late = deferred();
+    const fake = registrationApi(site === undefined ? {} : { [site]: late.answer }, undefined, {
+      subscribeHarnessStatus: (next) => {
+        listener = next;
+        return () => undefined;
+      },
+    });
+    const becomes = (status: HarnessStatus) => act(() => listener?.(status));
+    return { fake, becomes, late };
+  }
+
+  /** Starts adding and presses forward until `site`'s call is made; it stays unanswered. */
+  async function addWithHeld(site: Site) {
+    const driven = drivenFake(site);
+    const user = await reach(site, driven.fake);
+    await waitFor(() => expect(driven.fake.steps().at(-1)).toBe(site));
+    return { user, ...driven };
+  }
+
+  const noAnswerTitle = "Ragnarok couldn't confirm what happened";
+
+  /** The no-answer outcome, whole, inside the dialog. */
+  async function expectNoAnswer() {
+    const title = await heading(noAnswerTitle);
+    const outcome = within(outcomeOf(title));
+    expect(sheet().contains(title)).toBe(true);
+    expect(outcome.getByText("Unknown result")).toBeTruthy();
+    expect(outcomeOf(title).getAttribute("data-tone")).toBe("broken");
+    expect(outcome.getByText(/^Ragnarok got no answer for this step\./)).toBeTruthy();
+    expect(outcome.getByText("Reference: NO_ANSWER")).toBeTruthy();
+    expect(buttonNames(title)).toEqual(["Back to Projects"]);
+    return title;
+  }
+
+  it.each(notReady)(
+    "AS-B8: ends a running confirmation as no answer when the harness is $state",
+    async (status) => {
+      const { becomes, late } = await addWithHeld("confirm");
+      await within(sheet()).findByText("Running — cannot be cancelled");
+      await becomes(status);
+      const title = await expectNoAnswer();
+      await late.arrive({ status: "registered", projectId, name: "repository" });
+      expect(title.isConnected).toBe(true);
+      expect(title.textContent).toBe(noAnswerTitle);
+      expect(screen.queryByRole("heading", { name: "repository was added" })).toBeNull();
+    },
+  );
+
+  it.each([
+    { name: "a running version check", site: "decide-git-version", late: "git-version" },
+    { name: "the running queries", site: "prepare", late: "prepare" },
+    { name: "an unanswered Trust and continue", site: "decide-trust", late: "trust" },
+  ] as const)(
+    "AS-B8: ends $name as no answer when the harness degrades",
+    async ({ site, late }) => {
+      const held = await addWithHeld(site);
+      await waitFor(() => expect(held.fake.steps().at(-1)).toBe(site));
+      const asked = held.fake.steps();
+      await held.becomes(degraded);
+      const title = await expectNoAnswer();
+      const answers = {
+        "git-version": {
+          status: "git-version-observed",
+          selectionId: "55555555-5555-4555-8555-555555555555",
+          observationId: "66666666-6666-4666-8666-666666666666",
+          version: "2.53.0.windows.1",
+        },
+        prepare: { status: "already-registered", projectId, name: "repository" },
+        trust: { status: "trust-recorded" },
+      } as const satisfies Record<string, ProjectRegistrationResult>;
+      await held.late.arrive(answers[late]);
+      expect(title.isConnected).toBe(true);
+      expect(title.textContent).toBe(noAnswerTitle);
+      expect(held.fake.steps()).toEqual(asked);
+    },
+  );
+
+  it("AS-B8: leaves a cancelled run's unanswered call out of the next harness stop", async () => {
+    // Trust shows no busy state while its call is unanswered, so Esc still cancels the run.
+    const { user, becomes } = await addWithHeld("decide-trust");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await becomes(degraded);
+    await settled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Add existing repository" }),
+    );
+  });
+
+  it("AS-B8: ends a step pressed while the harness is not ready as no answer, and makes no call", async () => {
+    const { fake, becomes } = drivenFake();
+    const { user } = await reachProposal(fake);
+    await becomes(degraded);
+    expect(screen.getByRole("dialog", { name: "Ready to add repository" })).toBeTruthy();
+    const asked = fake.steps();
+    await press(user, "Confirm registration");
+    await expectNoAnswer();
+    expect(fake.steps()).toEqual(asked);
+  });
+
+  const headWays: ReadonlyArray<Readonly<{ way: string; end(): Promise<void> }>> = [
+    {
+      way: "a rejected confirmation",
+      end: async () => {
+        const call = held<ProjectRegistrationResult>();
+        await reach("confirm", registrationApi({ confirm: call.answer }));
+        await within(sheet()).findByText("Running — cannot be cancelled");
+        await call.reject();
+      },
+    },
+    {
+      way: "a step pressed while the harness is not ready",
+      end: async () => {
+        const { fake, becomes } = drivenFake();
+        const { user } = await reachProposal(fake);
+        await becomes(degraded);
+        await press(user, "Confirm registration");
+      },
+    },
+    {
+      way: "a harness stop with the call in flight",
+      end: async () => {
+        const { becomes } = await addWithHeld("confirm");
+        await becomes(degraded);
+      },
+    },
+  ];
+  it.each(headWays)(
+    "AS-B8: keeps the folder in the head of a no-answer outcome ($way)",
+    async ({ end }) => {
+      await end();
+      await expectNoAnswer();
+      const head = sheet().querySelector("header");
+      if (head === null) throw new Error("The sheet has no head.");
+      expect(within(head).getByText("repository")).toBeTruthy();
+      expect(within(head).getByText("C:\\work\\repository")).toBeTruthy();
+    },
+  );
+
+  it("AS-B8: leaves a step with no call in flight as it is", async () => {
+    const { fake, becomes } = drivenFake();
+    await reachProposal(fake);
+    await becomes(degraded);
+    await settled();
+    expect(screen.getByRole("dialog", { name: "Ready to add repository" })).toBeTruthy();
+  });
+
+  it("AS-B8: reads the list once when the harness is ready again", async () => {
+    const { fake, becomes } = await addWithHeld("confirm");
+    await within(sheet()).findByText("Running — cannot be cancelled");
+    expect(fake.listProjects).toHaveBeenCalledTimes(1);
+    await becomes(degraded);
+    await becomes({ ...readyStatus, attempt: 2 });
+    await waitFor(() => expect(fake.listProjects).toHaveBeenCalledTimes(2));
+    await settled();
+    expect(fake.listProjects).toHaveBeenCalledTimes(2);
+  });
 });

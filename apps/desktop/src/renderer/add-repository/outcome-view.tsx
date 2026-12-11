@@ -1,17 +1,8 @@
-import {
-  CheckCircleIcon,
-  ClockIcon,
-  GitBranchIcon,
-  InfoIcon,
-  MinusCircleIcon,
-  ShieldWarningIcon,
-  WarningIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react";
-import { RunaIcon } from "../icons/runa-icon.js";
-import styles from "../projects-workspace.module.css";
-import { type ScreenOf, StepHeading } from "./flow-screens.js";
+import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
+import styles from "../sheet/sheet.module.css";
+import type { ScreenOf } from "./flow-screens.js";
 import type { Outcome, OutcomeAction } from "./outcomes.js";
+import { SheetHead, SheetHeading } from "./sheet-parts.js";
 
 const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) => string>> = {
   open: (outcome, name) => (outcome.word === "Added" ? "Open Project" : `Open ${name}`),
@@ -27,54 +18,55 @@ const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) =>
   "retry-confirm": () => "Try again",
 };
 
-function OutcomeIcon({ outcome }: Readonly<{ outcome: Outcome }>) {
-  if (outcome.tone === "broken") return <RunaIcon name="triangle-alert" />;
-  const icons = {
-    success: CheckCircleIcon,
-    neutral: outcome.word === "Not added" ? GitBranchIcon : InfoIcon,
-    warn:
-      outcome.word === "Busy" ? ClockIcon : outcome.forgetsGit ? ShieldWarningIcon : WarningIcon,
-    error: XCircleIcon,
-  } as const;
-  const Icon = icons[outcome.tone];
-  return <Icon size={22} aria-hidden="true" />;
+/** The seal's stave: the tone's, with the drawing's own for four outcomes. */
+function sealOf(outcome: Outcome): RunaIconName {
+  if (outcome.tone === "broken") return "triangle-alert";
+  if (outcome.tone === "success") return "circle-check";
+  if (outcome.tone === "neutral") return outcome.word === "Not added" ? "git-branch" : "info";
+  if (outcome.tone === "error") return outcome.word === "Not supported" ? "ban" : "circle-x";
+  if (outcome.word === "Busy") return "clock";
+  return outcome.forgetsGit ? "shield-check" : "triangle-alert";
 }
 
-/** One outcome: status word, icon and colour together, what to do next, and its reference. */
+/**
+ * One outcome in the sheet: the head without a close button, then the seal, the status word, the
+ * heading, what to do next, the reference and the buttons, all inside the element that carries
+ * the tone.
+ */
 export function OutcomeView(
   props: Readonly<{ screen: ScreenOf<"outcome">; onAction(action: OutcomeAction): void }>,
 ) {
   const { outcome } = props.screen;
   const subject = outcome.projectName ?? "";
   return (
-    <div
-      className={`${styles["step"]} ${styles[`tone-${outcome.tone}`] ?? ""}`}
-      data-tone={outcome.tone}
-    >
-      <div className={styles["outcomeHead"]}>
-        <OutcomeIcon outcome={outcome} />
-        <span className={styles["statusWord"]}>{outcome.word}</span>
-        <StepHeading focusKey={`outcome-${outcome.title}`}>{outcome.title}</StepHeading>
+    <>
+      <SheetHead selection={props.screen.selection} />
+      <div className={styles["outcome"]} data-tone={outcome.tone}>
+        <div className={styles["body"]}>
+          <RunaIcon name={sealOf(outcome)} />
+          <p>{outcome.word}</p>
+          <SheetHeading focusKey={`outcome-${outcome.title}`}>{outcome.title}</SheetHeading>
+          {outcome.body.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          {outcome.nothing === undefined ? null : (
+            <p>
+              <RunaIcon name="minus" />
+              {outcome.nothing}
+            </p>
+          )}
+        </div>
+        <footer className={styles["foot"]}>
+          {outcome.reference === undefined ? <span /> : <p>Reference: {outcome.reference}</p>}
+          <div className={styles["buttons"]}>
+            {outcome.actions.map((action) => (
+              <button key={action} type="button" onClick={() => props.onAction(action)}>
+                {labels[action](outcome, subject)}
+              </button>
+            ))}
+          </div>
+        </footer>
       </div>
-      {outcome.body.map((paragraph) => (
-        <p key={paragraph}>{paragraph}</p>
-      ))}
-      {outcome.nothing === undefined ? null : (
-        <p className={styles["nothing"]}>
-          <MinusCircleIcon size={16} aria-hidden="true" />
-          {outcome.nothing}
-        </p>
-      )}
-      <div className={styles["actions"]}>
-        {outcome.actions.map((action) => (
-          <button key={action} type="button" onClick={() => props.onAction(action)}>
-            {labels[action](outcome, subject)}
-          </button>
-        ))}
-      </div>
-      {outcome.reference === undefined ? null : (
-        <p className={styles["codeLine"]}>Reference: {outcome.reference}</p>
-      )}
-    </div>
+    </>
   );
 }

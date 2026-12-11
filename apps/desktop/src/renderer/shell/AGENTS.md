@@ -15,7 +15,7 @@ The renderer's window chrome: skip button, rune title bar (the banner), frame gr
 
 - `../projects-workspace.tsx` mounts SkipLink, TitleBar, then ShellFrame around Rail, strip and sidebar, and calls `useZoneKeys()`.
 - `../app.tsx` builds the strip (`HarnessStatusLine`, `useStripShown`, `HarnessStrip`) and passes `onRetry`.
-- `workHeading` is imported by `add-repository/flow-screens.tsx`, `conversation/conversation-region.tsx` and `workspace-view.tsx`.
+- `workHeading` is imported by `add-repository/flow-screens.tsx`, `conversation/conversation-region.tsx` and `workspace-view.tsx`; `sheetHeading` by `add-repository/sheet-parts.tsx`.
 - Listed in the shell and port-foundation mutation configs.
 
 ## Module Structure
@@ -32,11 +32,11 @@ The renderer's window chrome: skip button, rune title bar (the banner), frame gr
 <h2 {...attentionHeading} tabIndex={-1}>Attention</h2>   // id + data-focus-heading travel together
 ```
 
-`focus-headings.ts` defines the ids (`projects-heading`, `attention-heading`, `ws-heading`) and the `data-focus-heading` attribute; every heading spreads one prop object. The only other spelling is the ring rule in `shell-frame.module.css`, because CSS cannot import a name.
+`focus-headings.ts` defines the ids (`projects-heading`, `attention-heading`, `ws-heading`, and `sheet-heading` for the heading of an open Sheet, which names its dialog) and the `data-focus-heading` attribute; every heading spreads one prop object. The only other spelling is the ring rule in `shell-frame.module.css`, because CSS cannot import a name.
 
 ## F6 Zones (Found By DOM Selectors)
 
-Order: banner button, pressed rail button, sidebar heading, `#ws-heading`, `textarea[aria-label="Message"]`. A zone exists only if its target exists; F6 wraps, Shift+F6 goes back, and F6 changes focus only. Zones are found by `nav[aria-label="Activity"]`, `aside[aria-label=...]` and `[data-conversation-field]`, so renaming those labels breaks F6.
+Order: banner button, pressed rail button, sidebar heading, `#ws-heading`, `textarea[aria-label="Message"]`. A zone exists only if its target exists; F6 wraps, Shift+F6 goes back, and F6 changes focus only. Zones are found by `nav[aria-label="Activity"]`, `aside[aria-label=...]` and `[data-conversation-field]`, so renaming those labels breaks F6. While a `dialog[open]` is in the page F6 moves nothing and leaves the key alone: a modal Sheet keeps focus and every zone is behind it.
 
 ## Drag Regions (Bar Drags, Controls Do Not)
 

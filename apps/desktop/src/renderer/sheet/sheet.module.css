@@ -1,0 +1,77 @@
+/*
+ * The Sheet: only what it needs to be used. Its box sits inside the window, below the title bar
+ * (an Electron drag region takes no clicks) at every zoom; the body scrolls inside it. Unlayered,
+ * Seixo tokens only; the root carries the Seixo reset. The Ragnarok look is sp-s3b's.
+ */
+.sheet[open] {
+  position: fixed;
+  inset: calc(env(titlebar-area-height, 44px) + var(--space-4)) 0 auto 0;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 2 * var(--space-4)));
+  max-width: none;
+  max-height: calc(100vh - env(titlebar-area-height, 44px) - 2 * var(--space-4));
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--forged);
+  color: var(--ink);
+}
+
+.sheet::backdrop {
+  background: rgb(from var(--canvas) r g b / 0.72);
+}
+
+.sheet .head,
+.sheet .foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.sheet .progress {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-4);
+  list-style: none;
+}
+
+/* The part that scrolls: the head, the progress and the foot keep their place. */
+.sheet .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.sheet .outcome {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sheet .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.sheet .srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

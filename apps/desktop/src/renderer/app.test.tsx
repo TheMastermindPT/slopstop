@@ -11,12 +11,13 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SlopStopApi } from "../shared/desktop-api.js";
-import { projectId, registrationApi } from "./add-repository/registration-fake.js";
+import { registrationApi } from "./add-repository/registration-fake.js";
 import { App } from "./app.js";
 import {
   attentionHeadingId,
   focusHeadingAttribute,
   projectsHeadingId,
+  sheetHeadingId,
   workHeadingId,
 } from "./shell/focus-headings.js";
 import { useZoneKeys } from "./shell/use-zone-keys.js";
@@ -432,26 +433,6 @@ async function pressRail(user: ReturnType<typeof userEvent.setup>, name: string)
   return rail;
 }
 
-it.each(["Escape", "Cancel"] as const)(
-  "SH-B13: hands focus back to Add when the add flow closes from Attention: %s",
-  async (close) => {
-    exposeApi(registrationApi().api);
-    render(<App />);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Add existing repository" }));
-    await screen.findByRole("heading", { level: 2, name: "Do you trust this repository?" });
-    const rail = await pressRail(user, "Attention");
-    if (close === "Escape") await user.keyboard("{Escape}");
-    else await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(rail.getByRole("button", { name: "Projects" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Add existing repository" }),
-    );
-  },
-);
-
 const first = "11111111-1111-4111-8111-111111111111";
 const second = "22222222-2222-4222-8222-222222222222";
 
@@ -506,32 +487,6 @@ it.each([
     expect(document.activeElement).toBe(screen.getByRole("button", { name: row.focus }));
   },
 );
-
-it("SH-B13: hands focus back to the Project's row when the add flow shows it from Attention", async () => {
-  const healthy = { status: "healthy", storageId: projectId, generationId: projectId };
-  exposeApi(
-    registrationApi(
-      { prepare: { status: "belongs-to-project", projectId, name: "chess" } },
-      undefined,
-      { listProjects: async () => registeredProjectList(projectId, healthy) },
-    ).api,
-  );
-  render(<App />);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "Add existing repository" }));
-  await user.click(await screen.findByRole("button", { name: "Trust and continue" }));
-  await user.click(await screen.findByRole("button", { name: "Run version check" }));
-  await user.click(await screen.findByRole("button", { name: "Allow 6 queries" }));
-  await screen.findByRole("heading", {
-    level: 2,
-    name: "This worktree is part of a Project you already have",
-  });
-  const rail = await pressRail(user, "Attention");
-  await user.click(screen.getByRole("button", { name: "Show chess" }));
-  const row = `Open Project repo-${projectId.slice(0, 8)}`;
-  expect(rail.getByRole("button", { name: "Projects" }).getAttribute("aria-pressed")).toBe("true");
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: row }));
-});
 
 const unavailable: HarnessStatus = {
   state: "crashed",
@@ -1043,6 +998,28 @@ describe("SH-B20: F6 between the zones", () => {
     expect(await f6(user, true)).toBe(workHeading());
   });
 
+  it("AS-B11: F6 from the rail reaches the removal heading", async () => {
+    const { user } = renderAlphaBeta();
+    await user.click(await screen.findByRole("button", { name: "Remove alpha from list" }));
+    const removal = await screen.findByRole("heading", { name: "Remove alpha from the list?" });
+    rail().getByRole("button", { name: "Projects" }).focus();
+    await f6(user);
+    expect(await f6(user)).toBe(removal);
+  });
+
+  it("AS-B9: F6 and Shift+F6 keep focus inside the open sheet", async () => {
+    exposeApi(registrationApi(undefined, undefined, { listProjects: async () => alphaBeta() }).api);
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add existing repository" }));
+    const step = await screen.findByRole("heading", { name: "Do you trust this repository?" });
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(document.activeElement).toBe(step));
+    expect(dialog.contains(await f6(user))).toBe(true);
+    expect(dialog.contains(await f6(user, true))).toBe(true);
+    expect(document.activeElement).toBe(step);
+  });
+
   it("SH-B20: adds the name button and the message box while a conversation shows", async () => {
     const { user } = renderAlphaBeta();
     await openProject(user, "alpha");
@@ -1182,7 +1159,7 @@ describe("SH-B24: the headings that take focus", () => {
     },
     {
       name: "add flow",
-      id: workHeadingId,
+      id: sheetHeadingId,
       // The add flow's first step asks the desktop process for a repository.
       api: () =>
         registrationApi(undefined, undefined, { listProjects: async () => alphaBeta() }).api,
@@ -1246,6 +1223,17 @@ describe("SH-B20: the F6 listener on its own", () => {
     return document.querySelector<HTMLElement>("[data-zone-row] button");
   };
   afterEach(() => document.querySelector("[data-zone-row]")?.remove());
+
+  it("AS-B9: moves nothing and leaves the key alone while a dialog is open", () => {
+    render(<ZoneKeysOnly />);
+    railItem();
+    document.body.insertAdjacentHTML("beforeend", '<dialog open data-zone-dialog=""></dialog>');
+    try {
+      expect([pressF6(), document.activeElement]).toEqual([false, document.body]);
+    } finally {
+      document.querySelector("[data-zone-dialog]")?.remove();
+    }
+  });
 
   it("SH-B20: leaves F6 to the page when no zone exists", () => {
     render(<ZoneKeysOnly />);

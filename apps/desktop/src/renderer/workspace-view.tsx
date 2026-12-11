@@ -1,7 +1,7 @@
 import { MinusCircleIcon } from "@phosphor-icons/react";
 import type { ProjectActivationId, ProjectId } from "@slopstop/protocol";
 import type { ReactNode } from "react";
-import { AddRepositoryFlowView, flowRunning } from "./add-repository/flow-view.js";
+import { flowRunning } from "./add-repository/flow-view.js";
 import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
 import { ChooseProject } from "./projects/choose-project.js";
@@ -30,7 +30,11 @@ function idleNote(flow: FlowScreen, removal: RemovalScreen): string | undefined 
   return fromRemoval ?? (flow.kind === "idle" ? flow.note : undefined);
 }
 
-/** The workspace region: the add-repository flow while it runs, otherwise the Project view. */
+/**
+ * The workspace region: a removal screen while one shows, otherwise the Project view. The add flow
+ * is a Sheet over it: the Project view stays behind the Sheet, and a removal screen waits unmounted
+ * until the Sheet closes (D27).
+ */
 export function WorkspaceSection(
   props: Readonly<{
     flow: ReturnType<typeof useAddRepository>;
@@ -43,9 +47,8 @@ export function WorkspaceSection(
   }>,
 ) {
   const { flow, removal } = props;
-  const removing = removal.screen.kind !== "idle";
-  const idle = flow.screen.kind === "idle" && !removing;
-  const regionShown = idle && props.view?.mode === "active";
+  const removing = removal.screen.kind !== "idle" && flow.screen.kind === "idle";
+  const regionShown = !removing && props.view?.mode === "active";
   return (
     <section
       className={
@@ -54,9 +57,9 @@ export function WorkspaceSection(
       aria-label="Project workspace"
       aria-busy={props.busy || flowRunning(flow.screen) || removalRunning(removal.screen)}
     >
-      {flow.screen.kind !== "idle" ? <AddRepositoryFlowView flow={flow} /> : null}
-      {flow.screen.kind === "idle" && removing ? <RemovalView removal={removal} /> : null}
-      {idle ? (
+      {removing ? (
+        <RemovalView removal={removal} />
+      ) : (
         <WorkspaceView
           view={props.view}
           error={props.error}
@@ -64,7 +67,7 @@ export function WorkspaceSection(
           problem={props.problem}
           onRetry={props.onRetry}
         />
-      ) : null}
+      )}
     </section>
   );
 }

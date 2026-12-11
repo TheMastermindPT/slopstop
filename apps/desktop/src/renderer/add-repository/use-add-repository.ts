@@ -3,7 +3,8 @@ import type {
   ProjectRegistrationResult,
   RendererRegistrationRequest,
 } from "@slopstop/protocol";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type Outcome, type OutcomeAction, outcomeFor } from "./outcomes.js";
 
 export type Selection = Readonly<{
@@ -65,19 +66,43 @@ export type FlowHost = Readonly<{
   announce(message: string): void;
 }>;
 
+const nothingInFlight = (): void => undefined;
+
 const folderName = (directory: string) =>
   directory
     .split(/[\\/]/)
     .filter((segment) => segment.length > 0)
     .pop() ?? directory;
 
-/** The add-repository flow: one screen at a time, each step a preload request. */
-export function useAddRepository(host: FlowHost) {
+/**
+ * The add-repository flow: one screen at a time, each step a preload request. `ready` is whether
+ * the harness is ready: a run with a registration call in flight when it stops being ready ends
+ * as the no-answer outcome (D21), so the user is never held in a sheet that cannot close.
+ */
+export function useAddRepository(host: FlowHost, ready: boolean) {
   const [screen, setScreen] = useState<FlowScreen>({ kind: "idle" });
   const approval = useRef<GitApproval | undefined>(undefined);
   const run = useRef(0);
-  const register = (request: RendererRegistrationRequest) =>
-    window.slopstop.registerProject(request);
+  /** How many registration calls of one run have not answered yet. */
+  const flights = useRef({ run: 0, count: 0 });
+  const readyNow = useRef(ready);
+  readyNow.current = ready;
+  const register = (request: RendererRegistrationRequest) => {
+    const token = run.current;
+    if (flights.current.run !== token) flights.current = { run: token, count: 0 };
+    flights.current.count += 1;
+    const landed = () => {
+      if (flights.current.run === token) flights.current.count -= 1;
+    };
+    // A harness that is not ready is not asked: the step gets no answer at once, so a modal sheet
+    // never waits on a call nobody may answer.
+    const call = readyNow.current
+      ? window.slopstop.registerProject(request)
+      : Promise.reject<ProjectRegistrationResult>(new Error("The harness is not ready."));
+    // Counted down before the step's own handler runs, which may make the run's next call.
+    void call.then(landed, landed);
+    return call;
+  };
 
   // Each async step belongs to the run that started it; a cancelled run ignores late answers
   // and late rejections alike.
@@ -100,7 +125,9 @@ export function useAddRepository(host: FlowHost) {
 
   // A call that rejected ends the wait. It is the second argument of the same `then` as the
   // answer handler, never a `catch` after it: a fault thrown by an answer handler is not "no answer".
-  const noAnswer = () => finish(outcomeFor({ status: "no-answer" }, ""));
+  // The outcome keeps the folder the step was about; only a failed folder choice has none.
+  const noAnswer = (selection?: Selection) => () =>
+    finish(outcomeFor({ status: "no-answer" }, ""), selection === undefined ? {} : { selection });
 
   const prepare = (selection: Selection, granted: GitApproval) => {
     const token = run.current;
@@ -122,7 +149,7 @@ export function useAddRepository(host: FlowHost) {
         setScreen({ kind: "proposal", selection, preparation, proposal: result, busy: false });
         host.announce(`Ready to add ${result.name}.`);
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(selection)),
     );
   };
 
@@ -134,7 +161,7 @@ export function useAddRepository(host: FlowHost) {
           return finish(outcomeFor(git, selection.folder), { selection });
         setScreen({ kind: "git-version", selection, git, busy: false });
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(selection)),
     );
   };
 
@@ -161,7 +188,7 @@ export function useAddRepository(host: FlowHost) {
             : { kind: "trust", selection, approval: approval.current },
         );
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer()),
     );
   };
 
@@ -179,7 +206,7 @@ export function useAddRepository(host: FlowHost) {
         if (approval.current !== undefined) return prepare(selection, approval.current);
         prepareGit(selection);
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(selection)),
     );
   };
 
@@ -205,7 +232,7 @@ export function useAddRepository(host: FlowHost) {
           version: version.version,
         });
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(current.selection)),
     );
   };
 
@@ -232,7 +259,7 @@ export function useAddRepository(host: FlowHost) {
         approval.current = granted;
         prepare(current.selection, granted);
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(current.selection)),
     );
   };
 
@@ -254,13 +281,14 @@ export function useAddRepository(host: FlowHost) {
           confirming: current,
         });
       }),
-      guarded(token, noAnswer),
+      guarded(token, noAnswer(current.selection)),
     );
   };
 
   const cancel = (note?: string) => {
     run.current += 1;
-    setScreen(note === undefined ? { kind: "idle" } : { kind: "idle", note });
+    // The Sheet leaves first: the note is announced by the page, in a commit after the dialog left.
+    flushSync(() => setScreen(note === undefined ? { kind: "idle" } : { kind: "idle", note }));
     if (note !== undefined) host.announce(note);
     host.focusAdd();
   };
@@ -270,7 +298,8 @@ export function useAddRepository(host: FlowHost) {
   const toProject = (forward: (projectId: ProjectId) => void) => (current: OutcomeScreen) => {
     const { projectId } = current.outcome;
     if (projectId === undefined) return cancel();
-    setScreen({ kind: "idle" });
+    // The Sheet leaves first: the page's progress text is written after the dialog has left.
+    flushSync(() => setScreen({ kind: "idle" }));
     forward(projectId);
   };
   const withSelection = (next: (selection: Selection) => void) => (current: OutcomeScreen) =>
@@ -293,6 +322,18 @@ export function useAddRepository(host: FlowHost) {
     "retry-confirm": retryConfirm,
   };
   const act = (action: OutcomeAction, current: OutcomeScreen) => actions[action](current);
+
+  // The harness stopped being ready: a run that still waits for an answer gets none. Its late
+  // answer, if one ever comes, belongs to a run that is over.
+  const harnessStopped = useRef(nothingInFlight);
+  harnessStopped.current = () => {
+    if (flights.current.run !== run.current || flights.current.count === 0) return;
+    run.current += 1;
+    noAnswer("selection" in screen ? screen.selection : undefined)();
+  };
+  useEffect(() => {
+    if (!ready) harnessStopped.current();
+  }, [ready]);
 
   return { screen, start, trust, runVersionCheck, allowQueries, confirm, cancel, act };
 }

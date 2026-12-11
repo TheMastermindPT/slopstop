@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { type ElectronApplication, expect, test } from "@playwright/test";
+import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { setZoom, sizeContent } from "./accessibility.js";
 import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
 import { temporaryRoot } from "./temporary-root.js";
 
@@ -27,6 +28,33 @@ function answerFolderDialog(application: ElectronApplication, directory: string 
         : { canceled: false, filePaths: [chosen] };
   }, directory);
 }
+
+/** The banner landmark: a `header` outside every sectioning element and `main`. */
+const bannerSelector = "header:not(:is(article, aside, main, nav, section) header)";
+
+/** Where focus is: inside the open sheet, on the page's body, or on something behind the sheet. */
+const focusPlace = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    if (document.querySelector("dialog[open]")?.contains(active) === true) return "dialog";
+    return active === document.body ? "body" : "behind";
+  });
+
+/** Whether the open sheet's box is inside the window, and starts below the title bar. */
+const sheetFit = (page: Page) =>
+  page.evaluate((banner) => {
+    const sheet = document.querySelector("dialog[open]")?.getBoundingClientRect();
+    const bar = document.querySelector(banner)?.getBoundingClientRect();
+    if (sheet === undefined || bar === undefined) return { inside: false, belowBar: false };
+    const inside =
+      sheet.left >= 0 &&
+      sheet.top >= 0 &&
+      sheet.right <= window.innerWidth &&
+      sheet.bottom <= window.innerHeight &&
+      sheet.width > 0 &&
+      sheet.height > 0;
+    return { inside, belowBar: sheet.top >= bar.bottom };
+  }, bannerSelector);
 
 /**
  * Runs every registration step from the renderer through the preload API; serialised into
@@ -140,7 +168,7 @@ test("refuses a renderer-supplied directory without reaching the harness", async
 });
 
 test("adds a repository through the add flow in the real window and opens it", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const { application, repository, userData } = await launchWithFreshUserData();
   try {
     const page = await application.firstWindow();
@@ -148,11 +176,78 @@ test("adds a repository through the add flow in the real window and opens it", a
     page.on("pageerror", (error) => errors.push(error.message));
     const add = page.getByRole("button", { name: "Add existing repository", exact: true });
     await expect(add).toBeVisible();
+    const sheet = page.locator("dialog");
+    const heading = (name: string) => page.getByRole("heading", { level: 2, name, exact: true });
+
+    await test.step("AS-B1: a sheet that opens on an outcome focuses its heading", async () => {
+      await application.evaluate(({ dialog }) => {
+        dialog.showOpenDialog = async () => {
+          throw new Error("The folder dialog failed.");
+        };
+      });
+      await add.click();
+      const outcome = page.locator('dialog[open][data-kind="outcome"]');
+      await expect(outcome.getByRole("heading", { level: 2 })).toBeFocused();
+      await outcome.getByRole("button", { name: "Back to Projects" }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+    });
+
     await answerFolderDialog(application, repository);
     await add.click();
-    const heading = (name: string) => page.getByRole("heading", { level: 2, name, exact: true });
     await expect(heading("Do you trust this repository?")).toBeFocused();
     await expect(page.getByText(repository, { exact: true })).toBeVisible();
+
+    await test.step("AS-B9: the sheet is modal and the page behind cannot be reached", async () => {
+      expect(await sheet.evaluate((element) => element.matches(":modal"))).toBe(true);
+      const controls = await sheet.locator("button, summary, a[href], input, textarea").count();
+      const places: string[] = [];
+      for (let press = 0; press < controls + 2; press += 1) {
+        await page.keyboard.press("Tab");
+        places.push(await focusPlace(page));
+      }
+      expect(places.filter((place) => place === "behind")).toEqual([]);
+      expect(places.at(-1)).toBe("dialog");
+      await page.keyboard.press("F6");
+      expect(await focusPlace(page)).toBe("dialog");
+      // The mouse by coordinates: a locator click would wait for the covered button.
+      const attention = page
+        .getByRole("navigation", { name: "Activity" })
+        .getByRole("button", { name: "Attention" });
+      const box = await attention.boundingBox();
+      if (box === null) throw new Error("The rail's Attention button has no box.");
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(attention).toHaveAttribute("aria-pressed", "false");
+      await expect(sheet).toBeVisible();
+    });
+
+    await test.step("AS-B10: the sheet's box is inside the window, below the title bar", async () => {
+      await sizeContent(application, page, 1280, 800);
+      expect(await sheetFit(page), "zoom 100%").toEqual({ inside: true, belowBar: true });
+      await setZoom(application, page, { factor: 2, width: 1280, height: 800 });
+      expect(await sheetFit(page), "zoom 200%").toEqual({ inside: true, belowBar: true });
+      // The foot is not clipped at 200%: its Cancel takes a mouse click at its own centre.
+      const cancel = await sheet
+        .locator("footer")
+        .getByRole("button", { name: "Cancel", exact: true })
+        .boundingBox();
+      if (cancel === null) throw new Error("The foot's Cancel has no box.");
+      await page.mouse.click(cancel.x + cancel.width / 2, cancel.y + cancel.height / 2);
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+      await setZoom(application, page, { factor: 1, width: 1280, height: 800 });
+      await add.click();
+      await expect(heading("Do you trust this repository?")).toBeFocused();
+    });
+
+    await test.step("AS-B5: Esc on the trust step closes the sheet onto Add", async () => {
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+    });
+
+    await add.click();
+    await expect(heading("Do you trust this repository?")).toBeFocused();
     await page.getByRole("button", { name: "Trust and continue" }).click();
     await expect(heading("Check the Git program")).toBeFocused();
     await page.getByRole("button", { name: "Run version check" }).click();
@@ -163,9 +258,36 @@ test("adds a repository through the add flow in the real window and opens it", a
     await expect(heading("repository was added")).toBeFocused();
     await expect(page.getByRole("button", { name: "Open Project repository, new" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Open Project", exact: true }).click();
-    await expect(heading("Project repository")).toBeVisible();
-    await expect(page.getByText("Read-write", { exact: true })).toBeVisible();
+    await test.step("AS-B9: Esc twice leaves an outcome open", async () => {
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeVisible();
+      await expect(heading("repository was added")).toBeVisible();
+    });
+
+    await test.step("AS-B5: Add another repository, the folder choice cancelled, closes onto Add", async () => {
+      await answerFolderDialog(application, undefined);
+      await page.getByRole("button", { name: "Add another repository" }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+    });
+
+    await test.step("AS-B5: Open Project closes the sheet onto the Message box", async () => {
+      const second = path.join(path.dirname(repository), "second");
+      execFileSync(installedGit, ["init", "--quiet", second]);
+      await answerFolderDialog(application, second);
+      await add.click();
+      // This window already approved Git, so trust leads straight to the proposal.
+      await page.getByRole("button", { name: "Trust and continue" }).click();
+      await expect(heading("Ready to add second")).toBeFocused();
+      await page.getByRole("button", { name: "Confirm registration" }).click();
+      await expect(heading("second was added")).toBeFocused();
+      await page.getByRole("button", { name: "Open Project", exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+      await expect(heading("Project second")).toBeVisible();
+      await expect(page.getByText("Read-write", { exact: true })).toBeVisible();
+    });
 
     await answerFolderDialog(application, repository);
     await add.click();

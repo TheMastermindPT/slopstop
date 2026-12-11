@@ -514,7 +514,8 @@ async function cancelAnAdd(application: ElectronApplication, page: Page, folder:
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] });
   }, folder);
   await page.getByRole("button", { name: "Add existing repository", exact: true }).click();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The sheet names two controls Cancel: the head's and the foot's. This presses the foot's.
+  await page.locator("dialog footer").getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(
     page.locator(workspaceSelector).getByText("Cancelled. Nothing was run.", { exact: true }),
   ).toBeVisible();

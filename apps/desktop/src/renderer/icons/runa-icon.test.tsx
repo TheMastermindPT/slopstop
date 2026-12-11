@@ -33,6 +33,18 @@ const sidebarStaves = {
   minus: "M6 12H18",
 } as const;
 
+/** The add sheet's staves, each from `icons-runa-v2/<name>.svg`. */
+const sheetStaves = {
+  x: "M6 6L18 18M18 6L6 18",
+  "folder-git-2": "M3 5.5H9L12 8.5H21V19H3ZM9 16V11M9 15L15.5 11.5",
+  cpu: "M6 6H18V18H6ZM12 9L15 12L12 15L9 12ZM12 2.5V6M12 18V21.5M2.5 12H6M18 12H21.5",
+  "chevron-right": "M9 6L15 12L9 18",
+  "circle-check": "M12 2.5L21.5 12L12 21.5L2.5 12ZM7.5 12L10.5 15L16 9.5",
+  "git-branch": "M7.5 8V21M7.5 15L16.5 9V8M7.5 3L10 5.5L7.5 8L5 5.5ZM16.5 3L19 5.5L16.5 8L14 5.5Z",
+  ban: "M12 2.5L21.5 12L12 21.5L2.5 12ZM7.5 7.5L16.5 16.5",
+  "shield-check": "M12 3L20 6V12L12 21L4 12V6ZM8 11.5L11 14.5L16 9.5",
+} as const;
+
 /** `name` renders one decorative stave drawing `path`. */
 function expectStave(name: RunaIconName, path: string) {
   const { container } = render(<RunaIcon name={name} />);
@@ -62,6 +74,11 @@ describe("RunaIcon", () => {
 
   it.each(Object.entries(stripStaves) as [keyof typeof stripStaves, string][])(
     "SH-B11: renders %s as a decorative stave",
+    expectStave,
+  );
+
+  it.each(Object.entries(sheetStaves) as [RunaIconName, string][])(
+    "AS: renders %s as a decorative stave",
     expectStave,
   );
 

@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-The React UI of the Projects workspace: `App` holds the harness status and retry, `ProjectsWorkspace` owns the Project list and the open, switch and upgrade session, and the add and removal flows plug in through host objects. This guide covers the top level, `add-repository/`, `remove-from-list/`, `projects/`, `theme/`, `brand/` and `icons/`; `shell/` and `conversation/` have their own guides.
+The React UI of the Projects workspace: `App` holds the harness status and retry, `ProjectsWorkspace` owns the Project list and the open, switch and upgrade session, and the add and removal flows plug in through host objects. This guide covers the top level, `add-repository/`, `sheet/`, `remove-from-list/`, `projects/`, `theme/`, `brand/` and `icons/`; `shell/` and `conversation/` have their own guides.
 
 ## Architectural Dependencies
 
@@ -21,7 +21,8 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 - Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx`, `workspace-hooks.ts`.
 - Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx`, `add-repository-button.tsx`.
 - `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule and the sidebar's scroll position.
-- `add-repository/`: the multi-step registration flow (hook, outcome mapper, views, `registration-fake.ts`).
+- `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow.
+- `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries and foot, `registration-fake.ts`). `flow-screens.tsx` keeps only the parts the removal screens still draw.
 - `remove-from-list/`: the removal flow.
 - Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/seixo.module.css`, legacy `global.css` and `legacy-shell.css`.
 - Test support: `test-api.ts`, `test-setup.ts`.
@@ -40,6 +41,8 @@ void window.slopstop.registerProject({...}).then(guarded(token, answered), guard
 
 This is the add flow (`use-add-repository.ts`). The removal flow checks its token inline and has no rejection handler yet.
 
+The add flow also takes `ready` (the harness is ready). It counts the registration calls of the current run that have not answered; when `ready` turns false with one in flight, the run ends as the no-answer outcome and its token moves on, so a late answer is dropped. A step pressed while the harness is already not ready makes no call and gets no answer at once. Known gap: a ready harness that never answers keeps a running step with no exit (no timeout yet). `cancel` and the outcome's open and show actions commit the idle screen with `flushSync` before the page announces anything: the note and the opening progress belong to the page, after the dialog has left. The Sheet renders each copied message in a node keyed by its number, so the same words twice are announced twice.
+
 Views never call the preload; focus, announce and refresh come through a `Host` the workspace injects. `use-project-upgrade.ts` uses a generation epoch through `host.isCurrent(generation)` instead.
 
 ## Outcome Mapper (Pure, Status Then Code)
@@ -55,16 +58,17 @@ Views never call the preload; focus, announce and refresh come through a `Host` 
 - NO Electron or Node imports in renderer source: all I/O goes through `window.slopstop` (no gate enforces this; the package tsconfig includes `node` types).
 - NO Effect runtime; pure `Match` is the only `effect` use.
 - `legacy-shell.css`, `global.css` and `projects-workspace.module.css` are transitional, inside `@layer legacy-shell`, and may only use `--legacy-*` properties that `legacy-shell.css` declares (until PORT-PLAN slice 3).
-- Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region fed by `host.announce`; step headings take focus; every icon is `aria-hidden`.
+- Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region in the page fed by `host.announce`, and the Sheet's own, which copies only the announcements numbered after the Sheet was asked for (the page behind a modal dialog is not read); step headings take focus; every icon is `aria-hidden`.
+- The Sheet renders inside the frame's work area (the focus ring rule lives there) and the centre keeps the Project view behind it; a removal screen waits unmounted while the add flow is open. The removal screens are not a Sheet yet (`sp-s4-removal-sheet`).
 
 <important if="adding a screen or flow">
 1. Red test first: `<flow>/<flow>.test.tsx` renders `<App/>` with `exposeApi(readyApi({...}))` or a fake modelled on `registration-fake.ts`; assert roles, heading focus and live-region text.
 2. `use-<flow>.ts` with a screen union, a `Host` type, a run token and `host.announce` on every outcome.
 3. A pure mapping module in the `outcomes.ts` style.
-4. The view: a switch on `kind`, reusing `StepFrame`, `StepHeading` and `BusyLine`.
+4. The view: a switch on `kind`. A Sheet flow composes `Sheet` with a head, body and foot (`add-repository/sheet-parts.tsx`); a centre flow reuses `StepHeading`, `StepActions` and `BusyLine`.
 5. Wire it in `projects-workspace.tsx` through a `workspace…Host` adapter.
 6. A new preload method goes into `unusedWorkspaceApi` (the `satisfies` check fails until it does).
-7. Only if happy-dom misbehaves, add the file to `jsdomRendererFiles` with a reason comment.
+7. Only if happy-dom misbehaves, add the file to `jsdomRendererFiles` with a reason comment. jsdom has no `showModal`; `test-setup.ts` gives it a stand-in that sets the `open` attribute. No unit DOM blocks the page behind a modal dialog: prove that in a real-window step.
 </important>
 
 <important if="adding a design token">

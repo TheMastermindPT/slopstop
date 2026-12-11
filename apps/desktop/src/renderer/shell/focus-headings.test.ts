@@ -20,6 +20,8 @@ const sources = readdirSync(renderer, { recursive: true, withFileTypes: true })
   )
   .sort();
 
+import * as headings from "./focus-headings.js";
+
 const owner = "shell/focus-headings.ts";
 
 /** The files, other than `skip`, whose text holds any of `texts`. */
@@ -45,6 +47,19 @@ describe("the focus headings' owner", () => {
 
   it("SH-B24: writes each focus heading id in its owner and in no other file", () => {
     expect(holding([projectsHeadingId, attentionHeadingId, workHeadingId], [owner])).toEqual([]);
+  });
+
+  it("AS-B1: owns four heading ids, the sheet's among them", () => {
+    const ids = Object.entries(headings)
+      .filter(([name]) => name.endsWith("HeadingId"))
+      .flatMap(([, id]) => (typeof id === "string" ? [id] : []));
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(4);
+    expect(headings.sheetHeading).toEqual({
+      id: headings.sheetHeadingId,
+      [focusHeadingAttribute]: "",
+    });
+    expect(holding(ids, [owner])).toEqual([]);
   });
 
   it("SH-B24: writes the ring attribute only in its owner and the ring rule", () => {

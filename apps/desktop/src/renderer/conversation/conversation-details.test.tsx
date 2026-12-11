@@ -175,12 +175,16 @@ describe("CNV-B35 the failed-load notice's stave and title", () => {
 });
 
 describe("The Projects workspace around the Conversation region", () => {
-  it("hides the Conversation region while the add flow is open", async () => {
+  it("AS-B10: keeps the Conversation behind the add sheet, not busy on an idle step", async () => {
     const { user } = renderWindow({});
     await openProject(user);
     await user.click(screen.getByRole("button", { name: "Add existing repository" }));
     await screen.findByRole("heading", { name: "Do you trust this repository?" });
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    const workspace = screen.getByRole("region", { name: "Project workspace" });
+    expect(screen.getByRole("dialog").contains(workspace)).toBe(false);
+    expect(controls().region.getByRole("heading", { name: "Project repo-a" })).toBeTruthy();
+    expect(controls().composer()).toBeTruthy();
+    expect(workspace.getAttribute("aria-busy")).toBe("false");
   });
 
   it("shows the latest note above an active Project's Conversation", async () => {

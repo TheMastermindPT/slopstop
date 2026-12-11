@@ -10,6 +10,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../app.js";
+import { workHeadingId } from "../shell/focus-headings.js";
 import { exposeApi, readyApi } from "../test-api.js";
 
 /** Every code of a registry that cannot be read, listed apart from the protocol tuple. */
@@ -274,5 +275,24 @@ describe("Remove from list", () => {
     await user.hover(rowOf(await removeButton("chess")));
     expect(open.hasAttribute("hidden")).toBe(false);
     expect(recovery.hasAttribute("hidden")).toBe(true);
+  });
+});
+
+describe("Remove from list: the screens before the removal sheet", () => {
+  // AS-B11 (pin); the title is the contract's own, word for word.
+  it("keeps a running removal's buttons disabled and its heading in the work zone", async () => {
+    const registerProject = vi.fn(() => new Promise<ProjectRegistrationResult>(() => undefined));
+    exposeApi(readyApi({ listProjects: async () => listOf(chess, maxreps), registerProject }));
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await removeButton("chess"));
+    const title = await heading("Remove chess from the list?");
+    expect(title.id).toBe(workHeadingId);
+    const confirm = screen.getByRole("button", { name: "Remove from list" });
+    await user.click(confirm);
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
+    await user.click(confirm);
+    expect(registerProject).toHaveBeenCalledTimes(1);
   });
 });
