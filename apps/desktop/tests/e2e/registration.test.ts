@@ -313,9 +313,27 @@ test("removes a Project from the list in the real window and brings it back by r
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     const heading = (name: string) => page.getByRole("heading", { level: 2, name, exact: true });
 
-    await page.getByRole("button", { name: "Remove repository from list" }).click();
+    const remove = page.getByRole("button", { name: "Remove repository from list" });
+    const removal = page.locator("dialog[open]");
+    await remove.click();
+
+    await test.step("RS-B1: the removal is one modal dialog with focus on its question", async () => {
+      await expect(removal).toHaveCount(1);
+      expect(await removal.evaluate((element) => element.matches(":modal"))).toBe(true);
+      await expect(heading("Remove repository from the list?")).toBeFocused();
+    });
+
+    await test.step("RS-B2: Esc closes the removal and focus returns to the row's Remove button", async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog")).toHaveCount(0);
+      await expect(remove).toBeFocused();
+    });
+
+    await remove.click();
     await expect(heading("Remove repository from the list?")).toBeFocused();
-    await page.getByRole("button", { name: "Remove from list" }).click();
+    await removal.getByRole("button", { name: "Remove from list", exact: true }).click();
+    // RS-B2: a removal that empties the list leaves no dialog; Add takes focus (asserted below).
+    await expect(page.locator("dialog")).toHaveCount(0);
     await expect(
       page.locator("p[role=status]", {
         hasText:

@@ -426,67 +426,12 @@ it("SH-B3: swaps the one sidebar between Projects and Attention", async () => {
   expect(listProjects).toHaveBeenCalledOnce();
 });
 
-/** Presses a rail item and answers the rail, for the rows that leave a flow from Attention. */
+/** Presses a rail item and answers the rail. */
 async function pressRail(user: ReturnType<typeof userEvent.setup>, name: string) {
   const rail = within(screen.getByRole("navigation", { name: "Activity" }));
   await user.click(rail.getByRole("button", { name }));
   return rail;
 }
-
-const first = "11111111-1111-4111-8111-111111111111";
-const second = "22222222-2222-4222-8222-222222222222";
-
-it.each([
-  { name: "cancelled", listed: [first], press: "Cancel", focus: "Remove repo-11111111 from list" },
-  {
-    name: "ended with no Project left",
-    listed: [first],
-    press: "Remove from list",
-    focus: "Add existing repository",
-  },
-  {
-    name: "ended with a next Project",
-    listed: [first, second],
-    press: "Remove from list",
-    focus: "Open Project repo-22222222",
-  },
-])(
-  "SH-B13: hands focus back to the Projects list when the removal is $name from Attention",
-  async (row) => {
-    let removed = false;
-    const listed = () => (removed ? row.listed.slice(1) : row.listed);
-    exposeApi(
-      readyApi({
-        listProjects: async () =>
-          decodeStrict(ProjectListResultSchema, {
-            status: "listed",
-            projects: listed().map((id) =>
-              registeredEntry(id, { status: "healthy", storageId: id, generationId: id }),
-            ),
-            hiddenCount: 0,
-          }),
-        registerProject: async () => {
-          removed = true;
-          return decodeStrict(ProjectRegistrationResultSchema, {
-            status: "removed",
-            projectId: first,
-          });
-        },
-      }),
-    );
-    render(<App />);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Remove repo-11111111 from list" }));
-    await screen.findByRole("heading", { level: 2, name: "Remove repo-11111111 from the list?" });
-    const rail = await pressRail(user, "Attention");
-    await user.click(screen.getByRole("button", { name: row.press }));
-    await screen.findByRole("button", { name: row.focus });
-    expect(rail.getByRole("button", { name: "Projects" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: row.focus }));
-  },
-);
 
 const unavailable: HarnessStatus = {
   state: "crashed",
@@ -998,13 +943,15 @@ describe("SH-B20: F6 between the zones", () => {
     expect(await f6(user, true)).toBe(workHeading());
   });
 
-  it("AS-B11: F6 from the rail reaches the removal heading", async () => {
+  it("RS-B1: F6 and Shift+F6 keep focus inside the open removal sheet", async () => {
     const { user } = renderAlphaBeta();
     await user.click(await screen.findByRole("button", { name: "Remove alpha from list" }));
     const removal = await screen.findByRole("heading", { name: "Remove alpha from the list?" });
-    rail().getByRole("button", { name: "Projects" }).focus();
-    await f6(user);
-    expect(await f6(user)).toBe(removal);
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(document.activeElement).toBe(removal));
+    expect(dialog.contains(await f6(user))).toBe(true);
+    expect(dialog.contains(await f6(user, true))).toBe(true);
+    expect(document.activeElement).toBe(removal);
   });
 
   it("AS-B9: F6 and Shift+F6 keep focus inside the open sheet", async () => {

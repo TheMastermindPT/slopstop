@@ -679,7 +679,7 @@ describe("explains a failed update and retries it", () => {
     const remove = screen.getByRole("button", { name: "Remove repo-a from list" });
     expect(remove.getAttribute("aria-disabled")).toBe("true");
     await user.click(remove);
-    expect(within(workspace()).queryByText("Remove from list")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(busyReason)).toBeTruthy();
     await upgrade.release(failed);
     expectPanel(failed);
@@ -722,7 +722,9 @@ describe("clears the update panel", () => {
   it("when the remove flow starts and is cancelled", async () => {
     const { user } = await withPanel();
     await user.click(screen.getByRole("button", { name: "Remove repo-a from list" }));
-    await user.click(within(workspace()).getByRole("button", { name: "Cancel" }));
+    const cancels = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Cancel" });
+    await user.click(cancels[1] as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(within(workspace()).queryByText(sentence)).toBeNull();
   });
 

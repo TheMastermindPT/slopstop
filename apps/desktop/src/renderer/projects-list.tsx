@@ -76,6 +76,8 @@ export type RowProps = Readonly<{
   disabled: boolean;
   /** A Project is being opened or updated: Remove stays focusable but does not start. */
   busy: boolean;
+  /** An add's folder choice is pending: Remove stays focusable but does not start. */
+  adding: boolean;
   onOpen(project: Entry): void;
   onRemove(project: Entry): void;
   announce(message: string): void;
@@ -176,7 +178,7 @@ function ProjectRow({
  * The names more than one listed Project has. Such a row shows its short id and its buttons' names
  * carry it; any other named row shows no id.
  */
-function sharedNames(projects: readonly Entry[]): ReadonlySet<string> {
+export function sharedNames(projects: readonly Entry[]): ReadonlySet<string> {
   const names = projects.flatMap((project) =>
     project.registration === "unbound" ? [] : [project.name],
   );

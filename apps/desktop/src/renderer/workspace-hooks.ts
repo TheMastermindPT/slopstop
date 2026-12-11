@@ -30,10 +30,17 @@ export function useRegistrationCapability(ready: boolean, attempt: number) {
 /** Makes the Projects sidebar current, so the controls a flow hands focus back to are there. */
 type ShowProjects = Readonly<{ showProjects: () => void }>;
 
-/** Focuses the first element matching `selector`, after making the Projects sidebar current. */
-const focusInProjects = (actions: ShowProjects, selector: string) => {
+/**
+ * Focuses the first element matching `selector`, after making the Projects sidebar current, and
+ * answers whether it took focus: `false` when it is not in the page or cannot be focused (a
+ * natively disabled button), so the caller can fall back to another control.
+ */
+const focusInProjects = (actions: ShowProjects, selector: string): boolean => {
   actions.showProjects();
-  document.querySelector<HTMLElement>(selector)?.focus();
+  const target = document.querySelector<HTMLElement>(selector);
+  if (target === null) return false;
+  target.focus();
+  return document.activeElement === target;
 };
 
 /** The removal's host: focus targets in the document plus the workspace's list. */
@@ -43,7 +50,7 @@ export function workspaceRemovalHost(
   const { showProjects: _, ...rest } = actions;
   return {
     ...rest,
-    focusAdd: () => focusInProjects(actions, "#add-repository"),
+    focusAdd: () => void focusInProjects(actions, "#add-repository"),
     focusProject: (projectId: ProjectId) =>
       focusInProjects(actions, `[data-project="${projectId}"]`),
     focusRemove: (projectId: ProjectId) => focusInProjects(actions, `[data-remove="${projectId}"]`),
@@ -57,7 +64,7 @@ export function workspaceFlowHost(
   const { showProjects: _, ...rest } = actions;
   return {
     ...rest,
-    focusAdd: () => focusInProjects(actions, "#add-repository"),
-    show: (projectId: ProjectId) => focusInProjects(actions, `[data-project="${projectId}"]`),
+    focusAdd: () => void focusInProjects(actions, "#add-repository"),
+    show: (projectId: ProjectId) => void focusInProjects(actions, `[data-project="${projectId}"]`),
   };
 }

@@ -3,7 +3,10 @@ import { RunaIcon } from "../icons/runa-icon.js";
 import styles from "../sheet/sheet.module.css";
 import { sheetHeading } from "../shell/focus-headings.js";
 import seixo from "../theme/seixo.module.css";
-import type { Selection } from "./use-add-repository.js";
+import type { FlowScreen, Selection } from "./use-add-repository.js";
+
+/** The add flow's screen of one kind. */
+export type ScreenOf<Kind extends FlowScreen["kind"]> = Extract<FlowScreen, { kind: Kind }>;
 
 const steps = ["Folder", "Trust", "Git version", "Git access", "Confirm"] as const;
 
@@ -29,6 +32,20 @@ export const buttonLook = (fill: "primary" | "secondary" | "ghost") =>
     ? `${seixo["button"]} ${seixo["primary"]} ${styles["button"]} ${styles["primary"]}`
     : `${seixo["button"]} ${styles["button"]} ${styles[fill]}`;
 
+/** Esc acts as Cancel while a decision step is idle. */
+export function useEscape(cancellable: boolean, onCancel: () => void) {
+  useEffect(() => {
+    if (!cancellable) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onCancel();
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [cancellable, onCancel]);
+}
+
 /** The sheet's heading: it names the dialog and takes focus whenever a new step or state shows. */
 export function SheetHeading({
   children,
@@ -44,20 +61,36 @@ export function SheetHeading({
 }
 
 /**
- * The sheet's head: the flow's name, the chosen folder and, on a step, the close button. An outcome
- * has no close button; an outcome of a failed folder choice has no folder either.
+ * The sheet's head: its subject and, on a step, the close button. The add flow's subject is the
+ * chosen folder, under the flow's name and a label for a screen reader (an outcome of a failed
+ * folder choice has neither folder nor label). The removal's subject is the Project, with its
+ * short id when its name is not enough; its flow name is in the sheet's body, so the head says
+ * none. An outcome has no close button.
  */
 export function SheetHead(
   props: Readonly<{
     selection?: Selection | undefined;
+    project?: Readonly<{ name: string; shortId?: string | undefined }> | undefined;
     /** The close button of a step: it ignores a press while the step runs. */
     close?: Readonly<{ busy: boolean; onCancel(): void }> | undefined;
   }>,
 ) {
-  const { selection, close } = props;
+  const { selection, project, close } = props;
   return (
     <header className={styles["head"]}>
-      <p className={styles["srOnly"]}>Add existing repository</p>
+      {project === undefined ? <p className={styles["srOnly"]}>Add existing repository</p> : null}
+      {project === undefined ? null : (
+        <div className={styles["subject"]}>
+          <RunaIcon name="folder-git-2" />
+          <strong>{project.name}</strong>
+          {project.shortId === undefined ? null : (
+            <>
+              {" "}
+              <code>{project.shortId}</code>
+            </>
+          )}
+        </div>
+      )}
       {selection === undefined ? null : (
         <div className={styles["subject"]}>
           <RunaIcon name="folder-git-2" />

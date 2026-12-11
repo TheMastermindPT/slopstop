@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { busyAnnouncement } from "../busy-announcement.js";
+import { addingAnnouncement, busyAnnouncement } from "../busy-announcement.js";
 import { RunaIcon } from "../icons/runa-icon.js";
 import styles from "../projects/projects-sidebar.module.css";
 import type { Entry, RowProps } from "../projects-list.js";
@@ -50,13 +50,14 @@ export function RemoveButton({
         className={styles["remove"]}
         data-remove={project.projectId}
         aria-label={`Remove ${name} from list`}
-        aria-disabled={block === undefined && !props.busy ? undefined : "true"}
+        aria-disabled={block === undefined && !props.busy && !props.adding ? undefined : "true"}
         aria-describedby={block === undefined ? undefined : reasonId}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onClick={() => {
           if (block !== undefined) props.announce(block.announcement);
           else if (props.busy) props.announce(busyAnnouncement);
+          else if (props.adding) props.announce(addingAnnouncement);
           else props.onRemove(project);
         }}
       >

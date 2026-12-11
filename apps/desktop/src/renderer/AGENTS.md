@@ -22,8 +22,8 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 - Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx`, `add-repository-button.tsx`.
 - `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule and the sidebar's scroll position.
 - `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow.
-- `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries and foot, `registration-fake.ts`). `flow-screens.tsx` keeps only the parts the removal screens still draw.
-- `remove-from-list/`: the removal flow.
+- `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries, foot and the Esc hook, which the removal's Sheet also uses, `registration-fake.ts`). `outcomes.ts` owns the Unknown result and no-answer words (`unknownResult`) for both flows.
+- `remove-from-list/`: the removal flow, shown as a Sheet over the centre (`use-remove-from-list.ts` and `removal-view.tsx` as the Sheet's content: the confirmation, then a failure as an outcome).
 - Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/seixo.module.css`, legacy `global.css` and `legacy-shell.css`.
 - Test support: `test-api.ts`, `test-setup.ts`.
 
@@ -39,7 +39,7 @@ const answered = (result) => finish(outcomeFor(result, folder)); // sets the out
 void window.slopstop.registerProject({...}).then(guarded(token, answered), guarded(token, noAnswer));
 ```
 
-This is the add flow (`use-add-repository.ts`). The removal flow checks its token inline and has no rejection handler yet.
+This is the add flow (`use-add-repository.ts`). The removal flow (`use-remove-from-list.ts`) does the same with `landed`, and also takes `ready`: a removal call in flight when the harness stops being ready ends as the no-answer outcome. It knows an answer only by status and code together (Busy, a damaged registry, the owner's three rejections); every other answer is the Unknown result, which reads the list again while the harness is ready. When its Sheet closes, focus goes to a control that took it: the host's `focusRemove` and `focusProject` answer `false` for a target that is not in the page or is natively disabled, and the flow falls back to the next row, then to Add.
 
 The add flow also takes `ready` (the harness is ready). It counts the registration calls of the current run that have not answered; when `ready` turns false with one in flight, the run ends as the no-answer outcome and its token moves on, so a late answer is dropped. A step pressed while the harness is already not ready makes no call and gets no answer at once. Known gap: a ready harness that never answers keeps a running step with no exit (no timeout yet). `cancel` and the outcome's open and show actions commit the idle screen with `flushSync` before the page announces anything: the note and the opening progress belong to the page, after the dialog has left. The Sheet renders each copied message in a node keyed by its number, so the same words twice are announced twice.
 
@@ -59,7 +59,7 @@ Views never call the preload; focus, announce and refresh come through a `Host` 
 - NO Effect runtime; pure `Match` is the only `effect` use.
 - `legacy-shell.css`, `global.css` and `projects-workspace.module.css` are transitional, inside `@layer legacy-shell`, and may only use `--legacy-*` properties that `legacy-shell.css` declares (until PORT-PLAN slice 3).
 - Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region in the page fed by `host.announce`, and the Sheet's own, which copies only the announcements numbered after the Sheet was asked for, and none the page made while the Sheet was still closed (the page behind a modal dialog is not read); step headings take focus; every icon is `aria-hidden`.
-- The Sheet renders inside the frame's work area (the focus ring rule lives there) and the centre keeps the Project view behind it; a removal screen waits unmounted while the add flow is open. The removal screens are not a Sheet yet (`sp-s4-removal-sheet`).
+- The Sheet renders inside the frame's work area (the focus ring rule lives there) and the centre keeps the Project view behind it. The removal is a Sheet too; only one of the two can be open, since the page behind a modal Sheet cannot be reached. The add flow shows no Sheet while its folder choice is pending (`choosing`); a row's Remove is unavailable then (`aria-disabled`, says why when pressed), so a removal can never start under an add.
 
 <important if="adding a screen or flow">
 1. Red test first: `<flow>/<flow>.test.tsx` renders `<App/>` with `exposeApi(readyApi({...}))` or a fake modelled on `registration-fake.ts`; assert roles, heading focus and live-region text.

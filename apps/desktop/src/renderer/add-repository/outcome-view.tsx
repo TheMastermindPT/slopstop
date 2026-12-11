@@ -1,8 +1,7 @@
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import styles from "../sheet/sheet.module.css";
-import type { ScreenOf } from "./flow-screens.js";
 import type { Outcome, OutcomeAction } from "./outcomes.js";
-import { buttonLook, SheetHead, SheetHeading } from "./sheet-parts.js";
+import { buttonLook, type ScreenOf, SheetHead, SheetHeading } from "./sheet-parts.js";
 
 const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) => string>> = {
   open: (outcome, name) => (outcome.word === "Added" ? "Open Project" : `Open ${name}`),

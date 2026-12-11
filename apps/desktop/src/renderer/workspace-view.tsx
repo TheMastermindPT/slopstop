@@ -6,7 +6,6 @@ import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repo
 import { ConversationRegion } from "./conversation/conversation-region.js";
 import { ChooseProject } from "./projects/choose-project.js";
 import styles from "./projects-workspace.module.css";
-import { RemovalView } from "./remove-from-list/removal-view.js";
 import type { RemovalScreen, useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
 import { workHeading } from "./shell/focus-headings.js";
 import { UpgradeProblem } from "./upgrade-problem.js";
@@ -31,9 +30,8 @@ function idleNote(flow: FlowScreen, removal: RemovalScreen): string | undefined 
 }
 
 /**
- * The workspace region: a removal screen while one shows, otherwise the Project view. The add flow
- * is a Sheet over it: the Project view stays behind the Sheet, and a removal screen waits unmounted
- * until the Sheet closes (D27).
+ * The workspace region: the Project view. The add flow and the removal are Sheets over it, so the
+ * view stays behind them; the region is busy while either runs.
  */
 export function WorkspaceSection(
   props: Readonly<{
@@ -47,8 +45,7 @@ export function WorkspaceSection(
   }>,
 ) {
   const { flow, removal } = props;
-  const removing = removal.screen.kind !== "idle" && flow.screen.kind === "idle";
-  const regionShown = !removing && props.view?.mode === "active";
+  const regionShown = props.view?.mode === "active";
   return (
     <section
       className={
@@ -57,17 +54,13 @@ export function WorkspaceSection(
       aria-label="Project workspace"
       aria-busy={props.busy || flowRunning(flow.screen) || removalRunning(removal.screen)}
     >
-      {removing ? (
-        <RemovalView removal={removal} />
-      ) : (
-        <WorkspaceView
-          view={props.view}
-          error={props.error}
-          note={idleNote(flow.screen, removal.screen)}
-          problem={props.problem}
-          onRetry={props.onRetry}
-        />
-      )}
+      <WorkspaceView
+        view={props.view}
+        error={props.error}
+        note={idleNote(flow.screen, removal.screen)}
+        problem={props.problem}
+        onRetry={props.onRetry}
+      />
     </section>
   );
 }

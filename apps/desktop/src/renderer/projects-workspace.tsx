@@ -13,8 +13,9 @@ import {
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
 import { ProjectsSidebar } from "./projects/projects-sidebar.js";
-import { type ListState, safeModeLabel } from "./projects-list.js";
+import { type ListState, safeModeLabel, sharedNames } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
+import { RemovalSheet } from "./remove-from-list/removal-view.js";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
 import type { SheetMessage } from "./sheet/sheet.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
@@ -78,6 +79,8 @@ export function ProjectsWorkspace({
    * dialog was open). What the flow itself announces as the Sheet opens stays later than it.
    */
   const [sheetSince, setSheetSince] = useState(0);
+  /** The number of the last announcement made before the removal Sheet was asked for. */
+  const [removalSince, setRemovalSince] = useState(0);
   const lastSequence = useRef(0);
   /** Whether the add Sheet is open, for an announcement made outside a render. */
   const sheetOpen = useRef(false);
@@ -282,6 +285,7 @@ export function ProjectsWorkspace({
       announce,
       showProjects,
     }),
+    ready,
   );
 
   /** Makes Projects current at once, for a flow that hands focus back to the Projects sidebar. */
@@ -326,11 +330,21 @@ export function ProjectsWorkspace({
         newProjectId,
         disabled: !ready || busy !== undefined,
         busy: busy !== undefined,
+        adding: flow.choosing,
         onOpen: (project) => void open(project.projectId),
         onRemove: (project) => {
           if (project.registration === "unbound") return;
           upgrade.clear();
-          removal.ask({ projectId: project.projectId, name: project.name });
+          setRemovalSince(lastSequence.current);
+          removal.ask({
+            projectId: project.projectId,
+            name: project.name,
+            // The row's own rule: a name another listed Project has shows the short id.
+            shortId:
+              list.status === "listed" && sharedNames(list.projects).has(project.name)
+                ? project.projectId.slice(0, 8)
+                : undefined,
+          });
         },
         announce,
       }}
@@ -365,6 +379,7 @@ export function ProjectsWorkspace({
           />
         </ConversationMemoryProvider>
         <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
+        <RemovalSheet removal={removal} message={announcement} since={removalSince} />
       </ShellFrame>
     </>
   );

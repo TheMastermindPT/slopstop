@@ -308,66 +308,27 @@ test("passes the accessibility harness on the region frame", async () => {
   await expectNoHarnessRequestFailure(userData);
 });
 
-/** The old shell's computed values on `main` at `6a41350`, which S4a must keep. */
+/**
+ * The old shell's look that is left to read: the body's computed values on `main` at `6a41350`,
+ * which S4a must keep. The old button look has no button this
+ * journey can show since the removal became a Sheet (`sp-s4-removal-sheet`, intent D36); the body
+ * facts stay until `sp-s7-legacy-layer-out`.
+ */
 const legacyLook = {
   bodyBackground: "rgb(16, 20, 17)",
   bodyColor: "rgb(240, 242, 239)",
   bodyOverflow: "hidden",
-  buttonFont: '"Segoe UI Variable", Aptos, "Segoe UI", sans-serif',
-  buttonCursor: "pointer",
-  buttonBorder: "1px solid rgba(205, 214, 209, 0.29)",
-  buttonRadius: "5.6px",
-  focusOutline: "rgb(158, 181, 140) solid 2px",
-  focusOffset: "4px",
 };
 
-/**
- * The button the old look is read on: the removal confirmation's Cancel, which stays in the old
- * style layer until `sp-s4-removal-sheet` (the Projects sidebar, Refresh included, left it in
- * `sp-s2-projects-list`).
- */
-const legacyButton = (page: Page) =>
-  page.locator(workspaceSelector).getByRole("button", { name: "Cancel", exact: true });
-
-/**
- * Focuses the old-look button after a key press, so Chromium treats the focus as keyboard focus;
- * the facts then assert that `:focus-visible` matches.
- */
-async function keyboardFocusLegacyButton(page: Page) {
-  await page.keyboard.press("Shift");
-  await legacyButton(page).focus();
-}
-
-/** Opens the removal confirmation, reads the old look on its Cancel button, then cancels. */
-async function legacyFacts(page: Page) {
-  await page.getByRole("button", { name: "Remove repository-b from list", exact: true }).click();
-  const cancel = legacyButton(page);
-  await expect(cancel).toBeVisible();
-  const resting = await cancel.evaluate((button) => {
+function legacyFacts(page: Page) {
+  return page.evaluate(() => {
     const body = getComputedStyle(document.body);
-    const style = getComputedStyle(button);
     return {
       bodyBackground: body.backgroundColor,
       bodyColor: body.color,
       bodyOverflow: body.overflow,
-      buttonFont: style.fontFamily,
-      buttonCursor: style.cursor,
-      buttonBorder: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
-      buttonRadius: style.borderTopLeftRadius,
     };
   });
-  await keyboardFocusLegacyButton(page);
-  const focused = await cancel.evaluate((button) => {
-    const style = getComputedStyle(button);
-    return {
-      focusOutline: `${style.outlineColor} ${style.outlineStyle} ${style.outlineWidth}`,
-      focusOffset: style.outlineOffset,
-      focusVisible: button.matches(":focus-visible"),
-    };
-  });
-  await cancel.click();
-  await expect(cancel).toBeHidden();
-  return { ...resting, ...focused };
 }
 
 function workspacePadding(page: Page) {
@@ -479,7 +440,7 @@ test("keeps the old shell's look", async () => {
       page.getByRole("button", { name: "Open Project repository-a", exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
-    expect(await legacyFacts(page)).toEqual({ ...legacyLook, focusVisible: true });
+    expect(await legacyFacts(page)).toEqual(legacyLook);
     expect(await workspacePadding(page)).toBe("32px");
     const [first] = projects;
     await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();

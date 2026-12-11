@@ -1,4 +1,5 @@
 import type { HarnessStatus } from "@slopstop/protocol";
+import { vi } from "vitest";
 import type { SlopStopApi } from "../shared/desktop-api.js";
 
 /** Renderer tests drive the app through a fake preload API, never through Electron. */
@@ -70,5 +71,26 @@ export function readyApi(overrides: Partial<SlopStopApi> = {}): SlopStopApi {
     retryHarness: async () => ({ ok: true }),
     subscribeHarnessStatus: () => () => {},
     ...overrides,
+  };
+}
+
+/**
+ * Records, each time `focus` is called on an element from now on, whether a dialog is in the page
+ * then. `on` answers what was recorded for the calls on `control`; `stop` restores `focus`.
+ */
+export function watchFocus() {
+  const calls: Array<Readonly<{ element: HTMLElement; dialogInPage: boolean }>> = [];
+  const focus = HTMLElement.prototype.focus;
+  const spy = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+    this: HTMLElement,
+    options?: FocusOptions,
+  ) {
+    calls.push({ element: this, dialogInPage: document.querySelector("dialog") !== null });
+    focus.call(this, options);
+  });
+  return {
+    on: (control: HTMLElement) =>
+      calls.filter((call) => call.element === control).map((call) => call.dialogInPage),
+    stop: () => spy.mockRestore(),
   };
 }

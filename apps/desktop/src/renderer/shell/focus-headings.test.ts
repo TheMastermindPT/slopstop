@@ -38,7 +38,7 @@ describe("the focus headings' owner", () => {
       expect.arrayContaining([
         owner,
         "conversation/conversation-region.tsx",
-        "add-repository/flow-screens.tsx",
+        "add-repository/sheet-parts.tsx",
         "shell/shell-frame.module.css",
       ]),
     );

@@ -83,6 +83,8 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const [screen, setScreen] = useState<FlowScreen>({ kind: "idle" });
   const approval = useRef<GitApproval | undefined>(undefined);
   const run = useRef(0);
+  /** The run whose folder choice has not answered yet: no Sheet shows, but an add has started. */
+  const [choosing, setChoosing] = useState<number | undefined>(undefined);
   /** How many registration calls of one run have not answered yet. */
   const flights = useRef({ run: 0, count: 0 });
   const readyNow = useRef(ready);
@@ -168,7 +170,12 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const start = () => {
     run.current += 1;
     const token = run.current;
-    void window.slopstop.chooseRepository().then(
+    setChoosing(token);
+    // The choice ended, whatever it answered and whichever run is current by then.
+    const chosen = () => setChoosing((current) => (current === token ? undefined : current));
+    const choice = window.slopstop.chooseRepository();
+    void choice.then(chosen, chosen);
+    void choice.then(
       guarded(token, (choice) => {
         if (choice.status === "cancelled") {
           setScreen({ kind: "idle" });
@@ -335,5 +342,16 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     if (!ready) harnessStopped.current();
   }, [ready]);
 
-  return { screen, start, trust, runVersionCheck, allowQueries, confirm, cancel, act };
+  return {
+    screen,
+    /** The folder choice is pending: the add has started and shows no Sheet yet. */
+    choosing: choosing !== undefined,
+    start,
+    trust,
+    runVersionCheck,
+    allowQueries,
+    confirm,
+    cancel,
+    act,
+  };
 }

@@ -3,7 +3,6 @@ import {
   decodeStrict,
   type HarnessStatus,
   type ProjectListResult,
-  ProjectListResultSchema,
   type ProjectRegistrationResult,
   type RendererRegistrationRequest,
   type RepositoryChoiceResult,
@@ -11,11 +10,11 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { App } from "../app.js";
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { sheetHeadingId, workHeadingId } from "../shell/focus-headings.js";
-import { exposeApi, readyStatus } from "../test-api.js";
+import { exposeApi, readyStatus, watchFocus } from "../test-api.js";
 import seixo from "../theme/seixo.module.css";
 import {
   gitPath,
@@ -1114,50 +1113,6 @@ describe("Add existing repository: the sheet", () => {
     expect(screen.getByRole("dialog", { name: "repository was added" })).toBeTruthy();
   });
 
-  /** A list that holds the Project "beta", and the app with its removal confirmation open. */
-  async function addOverRemoval(answers: Parameters<typeof registrationApi>[0] = {}) {
-    const listed = listedRepository();
-    if (listed.status !== "listed") throw new Error("The fake list is not listed.");
-    const beta = decodeStrict(ProjectListResultSchema, {
-      status: "listed",
-      projects: [{ ...listed.projects[0], name: "beta" }],
-      hiddenCount: 0,
-    });
-    exposeApi(registrationApi(answers, undefined, { listProjects: async () => beta }).api);
-    render(<App />);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Remove beta from list" }));
-    await heading("Remove beta from the list?");
-    await press(user, "Add existing repository");
-    await heading("Do you trust this repository?");
-    return user;
-  }
-  const removalHeading = () =>
-    screen.queryByRole("heading", { name: "Remove beta from the list?" });
-
-  it("AS-B4: one Esc cancels the add over a removal, and the removal returns", async () => {
-    const user = await addOverRemoval();
-    expect(removalHeading()).toBeNull();
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(removalHeading()).not.toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Add existing repository" }),
-    );
-  });
-
-  it("AS-B4: Esc changes nothing over a removal while the version check runs", async () => {
-    const user = await addOverRemoval({
-      "decide-git-version": held<ProjectRegistrationResult>().answer,
-    });
-    await press(user, "Trust and continue");
-    await press(user, "Run version check");
-    await within(sheet()).findByText("Running — cannot be cancelled");
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("dialog", { name: "Check the Git program" })).toBeTruthy();
-    expect(removalHeading()).toBeNull();
-  });
-
   it("AS-B10: says the centre is busy while the version check runs, and not on the trust step", async () => {
     const fake = registrationApi({
       "decide-git-version": held<ProjectRegistrationResult>().answer,
@@ -1285,26 +1240,6 @@ describe("Add existing repository: the sheet", () => {
     expect(head?.querySelector("code")).toBeNull();
   });
 
-  /**
-   * Records, each time `focus` is called on an element, whether a dialog is in the page then.
-   * Answers what was recorded for the calls on `control`.
-   */
-  function watchFocus() {
-    const calls: Array<Readonly<{ element: HTMLElement; dialogInPage: boolean }>> = [];
-    const focus = HTMLElement.prototype.focus;
-    const spy = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
-      this: HTMLElement,
-      options?: FocusOptions,
-    ) {
-      calls.push({ element: this, dialogInPage: document.querySelector("dialog") !== null });
-      focus.call(this, options);
-    });
-    return {
-      on: (control: HTMLElement) =>
-        calls.filter((call) => call.element === control).map((call) => call.dialogInPage),
-      stop: () => spy.mockRestore(),
-    };
-  }
   const cancelledChoice: RepositoryChoiceResult = { status: "cancelled" };
   const selectedChoice: RepositoryChoiceResult = {
     status: "repository-selected",

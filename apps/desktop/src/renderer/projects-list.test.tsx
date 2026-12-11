@@ -4,7 +4,6 @@ import {
   decodeStrict,
   type ProjectListResult,
   ProjectListResultSchema,
-  ProjectRegistrationResultSchema,
 } from "@slopstop/protocol";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -818,23 +817,20 @@ describe("Projects list: the scroll position", () => {
   });
 
   it("SL-B9: leaves the position to the focused control on a flow's hand-back", async () => {
-    exposeApi(
-      readyApi({
-        listProjects: async () => twoProjects(),
-        registerProject: async () =>
-          decodeStrict(ProjectRegistrationResultSchema, { status: "removed", projectId: chessId }),
-      }),
-    );
+    exposeApi(readyApi({ listProjects: async () => twoProjects() }));
     render(<App />);
     const user = userEvent.setup();
     await openButton("chess");
     sidebar().scrollTop = 120;
-    await user.click(screen.getByRole("button", { name: "Remove chess from list" }));
-    await user.click(railButton("Attention"));
-    await user.click(await screen.findByRole("button", { name: "Remove from list" }));
-    // The removal hands focus back to a row: the Projects sidebar returns for it.
-    await waitFor(() => expect(document.activeElement?.getAttribute("data-project")).toBeTruthy());
-    expect(sidebar().scrollTop).toBe(0);
+    const remove = screen.getByRole("button", { name: "Remove chess from list" });
+    await user.click(remove);
+    // The removal is a modal sheet: the rail is behind it, so the sidebar never leaves the page.
+    const cancels = within(await screen.findByRole("dialog")).getAllByRole("button", {
+      name: "Cancel",
+    });
+    await user.click(cancels[1] as HTMLElement);
+    await waitFor(() => expect(document.activeElement).toBe(remove));
+    expect(sidebar().scrollTop).toBe(120);
   });
 
   it("SL-B9: starts a new window at the top", async () => {

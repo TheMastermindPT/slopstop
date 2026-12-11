@@ -73,43 +73,43 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:132-132",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:135-135",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:145-145",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:148-148",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:157-158",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:160-161",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:356-366",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:370-380",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:50-60",
-    "first": "  const removing = removal.screen.kind !== \"idle\" && flow.screen.kind === \"idle\";",
-    "last": "      {removing ? ("
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:48-56",
+    "first": "  const regionShown = props.view?.mode === \"active\";",
+    "last": "    >"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:86-120",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:79-113",
     "first": "  const upgradeProblem =",
     "last": "      {upgradeProblem}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:124-180",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:117-173",
     "first": "",
     "last": "}"
   },

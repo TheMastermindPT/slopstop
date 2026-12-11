@@ -75,26 +75,9 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .step {
-    display: grid;
-    gap: 0.9rem;
-    max-width: 70ch;
-  }
-  .flowTitle {
-    margin: 0;
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
-  .queries code,
   .codeLine {
     font-family: var(--legacy-font-code);
     overflow-wrap: anywhere;
-  }
-  .queries {
-    display: grid;
-    gap: 0.35rem;
-    margin: 0;
   }
   .actions {
     display: flex;
@@ -107,39 +90,10 @@
     font-size: 0.85rem;
     color: var(--legacy-dim);
   }
-  .busyLine,
-  .cancelNote,
-  .nothing {
+  .cancelNote {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-  }
-  .outcomeHead {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 0.3rem 0.6rem;
-  }
-  .outcomeHead h2 {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-  .statusWord {
-    font-weight: 600;
-  }
-  .tone-success .statusWord {
-    color: var(--legacy-success);
-  }
-  .tone-warn .statusWord {
-    color: var(--legacy-amber);
-  }
-  .tone-error .statusWord {
-    color: var(--legacy-danger);
-  }
-  /* Interim, until the removal becomes a Sheet: Broken is a danger outline with no fill. */
-  .tone-broken {
-    outline: 1px solid var(--legacy-danger);
-    outline-offset: 0.5rem;
   }
   .progress {
     position: absolute;

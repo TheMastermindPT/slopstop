@@ -152,18 +152,29 @@ const invalidFolderOutcome: FixedOutcome = {
 };
 
 /**
+ * The words of a result nobody can explain, and of a step that got no answer. The add flow and the
+ * removal both say them; this is their one owner.
+ */
+export const unknownResult = {
+  word: "Unknown result",
+  title: "Ragnarok couldn't confirm what happened",
+  unexplained: "Ragnarok got an answer it can't explain.",
+  noAnswer: "Ragnarok got no answer for this step.",
+  /** The whole body: what happened, then what to do. */
+  body: (what: string) => `${what} Check your Projects list before trying again.`,
+  references: { unexplained: "UNKNOWN_RESULT", noAnswer: "NO_ANSWER" },
+} as const;
+
+/**
  * An answer the renderer has no words for: it can't say that nothing was created, so the list
  * is read again and the reference is all the user gets to report.
  */
-function unknownOutcome(
-  reference: string,
-  what = "Ragnarok got an answer it can't explain.",
-): Outcome {
+function unknownOutcome(reference: string, what: string = unknownResult.unexplained): Outcome {
   return {
     tone: "broken",
-    word: "Unknown result",
-    title: "Ragnarok couldn't confirm what happened",
-    body: [`${what} Check your Projects list before trying again.`],
+    word: unknownResult.word,
+    title: unknownResult.title,
+    body: [unknownResult.body(what)],
     actions: ["back"],
     reference,
     rereadsList: true,
@@ -214,7 +225,7 @@ function hiddenOwnerOutcome(name: string): Outcome {
 export function outcomeFor(result: StepAnswer, name: string): Outcome {
   switch (result.status) {
     case "no-answer":
-      return unknownOutcome("NO_ANSWER", "Ragnarok got no answer for this step.");
+      return unknownOutcome(unknownResult.references.noAnswer, unknownResult.noAnswer);
     case "registered":
       return {
         tone: "success",
@@ -265,6 +276,8 @@ export function outcomeFor(result: StepAnswer, name: string): Outcome {
       };
     default:
       // No code and not a status of its own: a step's `cancelled`, or a status out of place.
-      return "code" in result ? codedOutcome(result, name) : unknownOutcome("UNKNOWN_RESULT");
+      return "code" in result
+        ? codedOutcome(result, name)
+        : unknownOutcome(unknownResult.references.unexplained);
   }
 }

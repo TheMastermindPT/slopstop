@@ -264,7 +264,7 @@ test("SH-B5: gives the current rail item the forged look, the ring under focus a
   });
 });
 
-test("SH-B13: hands focus to the next Project after a removal confirmed from Attention", async () => {
+test("SH-B13: hands focus to the next Project after a removal is confirmed", async () => {
   test.setTimeout(150_000);
   await inShellWindow(async (_application, page) => {
     const rail = page.getByRole("navigation", { name: "Activity" });
@@ -272,7 +272,6 @@ test("SH-B13: hands focus to the next Project after a removal confirmed from Att
     await expect(
       page.getByRole("heading", { level: 2, name: "Remove repository-a from the list?" }),
     ).toBeVisible();
-    await rail.getByRole("button", { name: "Attention", exact: true }).click();
     await page.getByRole("button", { name: "Remove from list", exact: true }).click();
     const next = page.getByRole("button", { name: "Open Project repository-b", exact: true });
     await expect(next).toBeFocused();
