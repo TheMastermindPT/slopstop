@@ -58,7 +58,7 @@ Views never call the preload; focus, announce and refresh come through a `Host` 
 - NO Electron or Node imports in renderer source: all I/O goes through `window.slopstop` (no gate enforces this; the package tsconfig includes `node` types).
 - NO Effect runtime; pure `Match` is the only `effect` use.
 - `legacy-shell.css`, `global.css` and `projects-workspace.module.css` are transitional, inside `@layer legacy-shell`, and may only use `--legacy-*` properties that `legacy-shell.css` declares (until PORT-PLAN slice 3).
-- Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region in the page fed by `host.announce`, and the Sheet's own, which copies only the announcements numbered after the Sheet was asked for (the page behind a modal dialog is not read); step headings take focus; every icon is `aria-hidden`.
+- Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region in the page fed by `host.announce`, and the Sheet's own, which copies only the announcements numbered after the Sheet was asked for, and none the page made while the Sheet was still closed (the page behind a modal dialog is not read); step headings take focus; every icon is `aria-hidden`.
 - The Sheet renders inside the frame's work area (the focus ring rule lives there) and the centre keeps the Project view behind it; a removal screen waits unmounted while the add flow is open. The removal screens are not a Sheet yet (`sp-s4-removal-sheet`).
 
 <important if="adding a screen or flow">

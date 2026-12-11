@@ -4,7 +4,7 @@ import type {
   ProjectList,
   ProjectListResult,
 } from "@slopstop/protocol";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { RunaIcon } from "./icons/runa-icon.js";
 import { ListProblem } from "./project-list-problem.js";
 import styles from "./projects/projects-sidebar.module.css";
@@ -95,16 +95,36 @@ function listedTone(project: Entry): Tone {
  * The row's tone and its one state line. The row still in view after a failed release says so in
  * amber (D18). The active row reads its access, then its problem when its repository or its
  * storage has one: the open Project never hides a problem (D20). A row in view in safe mode keeps
- * its own state line, in frost.
+ * its own state line, in frost. The line is given as its parts, in order.
  */
-function rowState(project: Entry, view: InView | undefined): { tone: Tone; line: string } {
-  if (view === undefined) return { tone: listedTone(project), line: storageLabel(project) };
-  if (view.mode === "release-failed") return { tone: "amber", line: view.label };
-  if (view.mode === "safe-mode") return { tone: "frost", line: storageLabel(project) };
-  const access = `Active · ${view.label}`;
+function rowState(
+  project: Entry,
+  view: InView | undefined,
+): { tone: Tone; parts: readonly string[] } {
+  if (view === undefined) return { tone: listedTone(project), parts: [storageLabel(project)] };
+  if (view.mode === "release-failed") return { tone: "amber", parts: [view.label] };
+  if (view.mode === "safe-mode") return { tone: "frost", parts: [storageLabel(project)] };
   return hasRepositoryProblem(project) || project.storage.status !== "healthy"
-    ? { tone: "amber", line: `${access} · ${storageLabel(project)}` }
-    : { tone: "frost", line: access };
+    ? { tone: "amber", parts: ["Active", view.label, storageLabel(project)] }
+    : { tone: "frost", parts: ["Active", view.label] };
+}
+
+/**
+ * The state line, read "first · second · third". Each part is its own element, kept whole when
+ * the line wraps; a part after the first carries its separator, so no element's text is exactly
+ * the access words the Project view also shows.
+ */
+function StateLine(props: Readonly<{ parts: readonly string[] }>) {
+  return (
+    <span className={styles["state"]}>
+      {props.parts.map((part, index) => (
+        <Fragment key={part}>
+          {index === 0 ? null : " "}
+          <span className={styles["part"]}>{index === 0 ? part : `· ${part}`}</span>
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 function ProjectRow({
@@ -114,7 +134,7 @@ function ProjectRow({
 }: RowProps & Readonly<{ project: Entry; sharesName: boolean }>) {
   const view = props.inView?.projectId === project.projectId ? props.inView : undefined;
   const selected = view?.mode === "active";
-  const { tone, line } = rowState(project, view);
+  const { tone, parts } = rowState(project, view);
   const [hot, setHot] = useState(false);
   const isNew = props.newProjectId === project.projectId;
   const shortId = project.projectId.slice(0, 8);
@@ -145,7 +165,7 @@ function ProjectRow({
           {unbound || sharesName ? <code>{shortId}</code> : null}
           {isNew ? <span className={styles["new"]}>New</span> : null}
         </span>
-        <span className={styles["state"]}>{line}</span>
+        <StateLine parts={parts} />
       </button>
       <RemoveButton project={project} name={name} selected={selected} hot={hot} {...props} />
     </li>

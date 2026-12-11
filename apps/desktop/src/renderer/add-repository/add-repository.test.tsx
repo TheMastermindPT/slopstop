@@ -16,6 +16,7 @@ import { App } from "../app.js";
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { sheetHeadingId, workHeadingId } from "../shell/focus-headings.js";
 import { exposeApi, readyStatus } from "../test-api.js";
+import seixo from "../theme/seixo.module.css";
 import {
   gitPath,
   listedRepository,
@@ -75,7 +76,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const toneOf = (title: HTMLElement) => outcomeOf(title).getAttribute("data-tone");
 
 const created = "Nothing was created.";
-const leave = ["Choose another folder", "Back to Projects"];
+const leave = ["Back to Projects", "Choose another folder"];
 type Expected = Readonly<{
   word: string;
   title: string;
@@ -93,7 +94,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
     {
       word: "Back in your list",
       title: "repository is back in your list",
-      buttons: ["Open repository", "Back to Projects"],
+      buttons: ["Back to Projects", "Open repository"],
       tone: "success",
       reads: 2,
     },
@@ -103,7 +104,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
     {
       word: "Already registered",
       title: "repository is already registered",
-      buttons: ["Open repository", "Back to Projects"],
+      buttons: ["Back to Projects", "Open repository"],
       tone: "neutral",
     },
   ],
@@ -112,7 +113,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
     {
       word: "Not added",
       title: "This worktree is part of a Project you already have",
-      buttons: ["Show chess", "Back to Projects"],
+      buttons: ["Back to Projects", "Show chess"],
       nothing: "Nothing was created or changed.",
       tone: "neutral",
     },
@@ -123,7 +124,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
       word: "Needs recovery",
       title: "Adding repository was interrupted",
       reference: "REGISTRATION_INCOMPLETE",
-      buttons: ["Show it in the list", "Back to Projects"],
+      buttons: ["Back to Projects", "Show it in the list"],
       tone: "warn",
     },
   ],
@@ -144,7 +145,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
       word: "Not added",
       title: "Ragnarok can't open this folder",
       reference: "REPOSITORY_INACCESSIBLE",
-      buttons: ["Try again", "Choose another folder"],
+      buttons: ["Choose another folder", "Try again"],
       nothing: created,
       tone: "error",
     },
@@ -392,6 +393,8 @@ describe("Add existing repository", () => {
     expect(await heading("Check the Git program")).toBeTruthy();
     expect(fake.steps().at(-1)).toBe("prepare-git");
   });
+  // The title is sp-s1's, kept word for word so that proof stays found. Since AF-B1 the primary
+  // button is drawn last: "Back to Projects" comes first, then "Choose another folder".
   it("SP-B6: keeps the hidden owner's words and offers another folder before Back", async () => {
     const fake = registrationApi({
       prepare: { status: "belongs-to-project", projectId, name: "chess", hiddenFromList: true },
@@ -408,7 +411,7 @@ describe("Add existing repository", () => {
     ).toBeTruthy();
     expect(outcome.getByText("Nothing was created or changed.")).toBeTruthy();
     expect(outcome.queryByText(/^Reference:/)).toBeNull();
-    expect(buttonNames(title)).toEqual(["Choose another folder", "Back to Projects"]);
+    expect(buttonNames(title)).toEqual(["Back to Projects", "Choose another folder"]);
     expect(screen.queryByRole("button", { name: "Show chess" })).toBeNull();
     await press(user, "Choose another folder");
     await heading("Do you trust this repository?");
@@ -926,6 +929,75 @@ describe("Add existing repository: the sheet", () => {
     },
   );
 
+  /** The names of the buttons in `foot`, in page order, and of those with the primary look. */
+  const footButtons = (foot: HTMLElement) => {
+    const buttons = within(foot).getAllByRole("button");
+    return {
+      names: buttons.map((button) => button.textContent),
+      primary: buttons
+        .filter((button) => button.classList.contains(seixo["primary"] ?? ""))
+        .map((button) => button.textContent),
+    };
+  };
+  const primaryLast: ReadonlyArray<
+    Readonly<{
+      word: string;
+      site: Site;
+      answer: ProjectRegistrationResult;
+      title: string;
+      names: readonly string[];
+    }>
+  > = [
+    {
+      word: "Added",
+      site: "confirm",
+      answer: { status: "registered", projectId, name: "repository" },
+      title: "repository was added",
+      names: ["Add another repository", "Open Project"],
+    },
+    {
+      word: "Not added",
+      site: "prepare",
+      answer: { status: "rejected", code: "NOT_WORKING_TREE" },
+      title: "This folder can't be added as a Project",
+      names: ["Back to Projects", "Choose another folder"],
+    },
+    {
+      word: "Busy",
+      site: "confirm",
+      answer: { status: "unavailable", code: "REGISTRY_BUSY" },
+      title: "Projects are busy",
+      names: ["Cancel", "Try again"],
+    },
+    {
+      word: "Unknown result",
+      site: "prepare",
+      answer: { status: "broken", code: "INTERNAL_FAILURE" },
+      title: "Ragnarok couldn't confirm what happened",
+      names: ["Back to Projects"],
+    },
+  ];
+  it.each(primaryLast)(
+    "AF-B1: draws the primary button of the $word outcome last",
+    async ({ site, answer, title, names }) => {
+      await reach(site, registrationApi({ [site]: answer }));
+      const buttons = footButtons(outcomeOf(await heading(title)));
+      expect(buttons.names).toEqual(names);
+      expect(buttons.primary).toEqual(names.slice(-1));
+    },
+  );
+
+  it("AF-B1: keeps a step's foot as Cancel, then the primary button", async () => {
+    await startAdding();
+    await heading("Do you trust this repository?");
+    const foot = sheet().querySelector("footer");
+    if (foot === null) throw new Error("The step has no foot.");
+    expect(footButtons(foot)).toEqual({
+      names: ["Cancel", "Trust and continue"],
+      primary: ["Trust and continue"],
+    });
+  });
+
   it("AS-B1: leaves no dialog after the flow closes", async () => {
     const { user } = await startAdding();
     await heading("Do you trust this repository?");
@@ -1112,7 +1184,7 @@ describe("Add existing repository: the sheet", () => {
     expect(outcomeOf(title).getAttribute("data-tone")).toBe("success");
     expect(dialog.contains(outcomeOf(title))).toBe(true);
     expect(dialog.getAttribute("data-kind")).toBe("outcome");
-    expect(buttonNames(title)).toEqual(["Open Project", "Add another repository"]);
+    expect(buttonNames(title)).toEqual(["Add another repository", "Open Project"]);
   });
 
   /** The path the icon component draws for the stave `name`. */
@@ -1430,6 +1502,53 @@ describe("Add existing repository: the sheet", () => {
     await screen.findByRole("button", { name: "Add existing repository" });
     expect(await addEndingUnknown(user)).toBe(true);
     expect(await addEndingUnknown(user)).toBe(true);
+  });
+
+  /**
+   * Presses "Add existing repository" and, while the folder choice has not answered, makes the
+   * page announce "Loading saved Projects…" (Refresh pressed during a list read that is held);
+   * then the folder choice answers and the sheet opens on the trust step.
+   */
+  async function openAfterPageAnnouncement() {
+    const folder = { choose: (_choice: RepositoryChoiceResult): void => undefined };
+    const choice = new Promise<RepositoryChoiceResult>((resolve) => {
+      folder.choose = resolve;
+    });
+    const fake = registrationApi({}, choice);
+    exposeApi(fake.api);
+    render(<App />);
+    const user = userEvent.setup();
+    const add = await screen.findByRole("button", { name: "Add existing repository" });
+    await waitFor(() => expect(fake.listProjects).toHaveBeenCalledTimes(1));
+    await settled();
+    fake.listProjects.mockReturnValueOnce(new Promise<ProjectListResult>(() => undefined));
+    await user.click(add);
+    await press(user, "Refresh");
+    await press(user, "Refresh");
+    expect(await announced("Loading saved Projects…")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    folder.choose({
+      status: "repository-selected",
+      repositorySelectionId: "44444444-4444-4444-8444-444444444444",
+      directory: "C:\\work\\repository",
+    });
+    await heading("Do you trust this repository?");
+    return user;
+  }
+
+  it("AF-B2: keeps an announcement made while the folder is being chosen out of the sheet", async () => {
+    await openAfterPageAnnouncement();
+    const live = liveOf(sheet());
+    await settled();
+    expect(live.textContent).toBe("");
+  });
+
+  it("AF-B2: still copies what the flow announces after such an announcement", async () => {
+    const user = await openAfterPageAnnouncement();
+    const live = liveOf(sheet());
+    await reachPreparation(user);
+    await heading("Ready to add repository");
+    await waitFor(() => expect(live.textContent).toBe("Ready to add repository."));
   });
 
   it("AS-B7: announces the same outcome again when a retry in the same sheet ends the same way", async () => {

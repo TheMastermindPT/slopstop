@@ -10,6 +10,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./app.js";
+import sidebarStyles from "./projects/projects-sidebar.module.css";
 import { workHeadingId } from "./shell/focus-headings.js";
 import { exposeApi, readyApi } from "./test-api.js";
 
@@ -490,7 +491,7 @@ describe("Projects list: the row in view", () => {
       await openChess([listOf(project(chessId, "chess"))], {}, access);
       const open = await openButton("chess");
       const label = access === "read-write" ? "Read-write" : "Read-only";
-      expect(within(open).getByText(`Active · ${label}`)).toBeTruthy();
+      expect(stateLine(open).text).toBe(`Active · ${label}`);
       expect(within(rowOf(open)).queryByText("Storage healthy")).toBeNull();
       expect(open.getAttribute("aria-current")).toBe("true");
       expect(toneOf(open)).toBe("frost");
@@ -515,9 +516,62 @@ describe("Projects list: the row in view", () => {
     ]);
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     const open = await openButton("chess");
-    expect(await within(open).findByText(line)).toBeTruthy();
+    await waitFor(() => expect(stateLine(open).text).toBe(line));
     expect(toneOf(open)).toBe("amber");
     expect(open.getAttribute("aria-current")).toBe("true");
+  });
+
+  /** The state line of a row's button: its text, its part elements' texts, and their class. */
+  function stateLine(open: HTMLElement) {
+    const line = open.querySelector(`.${sidebarStyles["state"]}`);
+    if (line === null) throw new Error("The row has no state line.");
+    const parts = [...line.children];
+    return {
+      text: line.textContent,
+      parts: parts.map((part) => part.textContent),
+      whole: parts.map((part) => part.classList.contains(sidebarStyles["part"] ?? "")),
+    };
+  }
+  const missing = { location: { status: "missing", code: "REPOSITORY_NOT_FOUND" } };
+  it.each([
+    {
+      case: "open read-write, repository missing",
+      access: "read-write" as const,
+      later: project(chessId, "chess", missing),
+      text: "Active · Read-write · Repository missing",
+      parts: ["Active", "· Read-write", "· Repository missing"],
+    },
+    {
+      case: "open read-only",
+      access: "read-only" as const,
+      later: project(chessId, "chess"),
+      text: "Active · Read-only",
+      parts: ["Active", "· Read-only"],
+    },
+  ])("AF-B3: keeps each part of the state line whole ($case)", async (row) => {
+    const { user } = await openChess(
+      [listOf(project(chessId, "chess")), listOf(row.later)],
+      {},
+      row.access,
+    );
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    const open = await openButton("chess");
+    await waitFor(() => expect(stateLine(open).text).toBe(row.text));
+    expect(stateLine(open)).toEqual({
+      text: row.text,
+      parts: row.parts,
+      whole: row.parts.map(() => true),
+    });
+    expect(within(rowOf(open)).queryByText("Read-write")).toBeNull();
+  });
+
+  it("AF-B3: keeps each part of the state line whole (listed, not open)", async () => {
+    renderWithList(listOf(project(chessId, "chess")));
+    expect(stateLine(await openButton("chess"))).toEqual({
+      text: "Storage healthy",
+      parts: ["Storage healthy"],
+      whole: [true],
+    });
   });
 
   it("SL-B3: marks a Project shown in safe mode as current, still openable and removable", async () => {

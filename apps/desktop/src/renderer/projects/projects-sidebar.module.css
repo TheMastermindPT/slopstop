@@ -305,6 +305,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A part stays whole while it fits the row: the line wraps between parts, not at a hyphen. */
+.part {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .row[data-tone="amber"] .state {
   color: var(--ember);
 }
@@ -454,6 +460,11 @@
 
 .sidebar .noticeButton:hover {
   background: var(--button-secondary-hover);
+}
+
+/* Its own lift would replace the Seixo ring (same specificity, later sheet): the ring goes above it. */
+.sidebar .noticeButton:focus-visible {
+  box-shadow: var(--focus-ring), var(--shadow-button-lift);
 }
 
 .sidebar .noticeButton[aria-disabled="true"] {

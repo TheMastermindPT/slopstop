@@ -70,14 +70,25 @@ export function ProjectsWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(undefined);
   const capability = useRegistrationCapability(ready, attempt);
-  /** The latest announcement, numbered: the Sheet copies only the ones made after it was asked for. */
+  /** The latest announcement, numbered: the Sheet copies only the ones later than `sheetSince`. */
   const [announcement, setAnnouncement] = useState<SheetMessage>({ sequence: 0, text: "" });
-  const announce = useCallback(
-    (text: string) => setAnnouncement((last) => ({ sequence: last.sequence + 1, text })),
-    [],
-  );
-  /** The number of the last announcement made before the add Sheet was asked for. */
+  /**
+   * The number of the last announcement the add Sheet must not copy: the last one made before it
+   * was asked for, or a later one the page made while the Sheet was still closed (the folder
+   * dialog was open). What the flow itself announces as the Sheet opens stays later than it.
+   */
   const [sheetSince, setSheetSince] = useState(0);
+  const lastSequence = useRef(0);
+  /** Whether the add Sheet is open, for an announcement made outside a render. */
+  const sheetOpen = useRef(false);
+  const say = useCallback((text: string, fromFlow: boolean) => {
+    lastSequence.current += 1;
+    const sequence = lastSequence.current;
+    setAnnouncement({ sequence, text });
+    if (!fromFlow && !sheetOpen.current) setSheetSince(sequence);
+  }, []);
+  const announce = useCallback((text: string) => say(text, false), [say]);
+  const announceInFlow = useCallback((text: string) => say(text, true), [say]);
   const names = useRef(new Map<ProjectId, string>());
   const [newProjectId, setNewProjectId] = useState<ProjectId | undefined>(undefined);
   const [destination, setDestination] = useState<Destination>("projects");
@@ -256,11 +267,12 @@ export function ProjectsWorkspace({
       },
       restored: () => void refresh(),
       open: (projectId) => void open(projectId),
-      announce,
+      announce: announceInFlow,
       showProjects,
     }),
     ready,
   );
+  sheetOpen.current = flow.screen.kind !== "idle";
 
   const removal = useRemoveFromList(
     workspaceRemovalHost({
@@ -305,7 +317,7 @@ export function ProjectsWorkspace({
         run: () => (blocked === undefined ? void refresh() : announce(blocked)),
       }}
       onAdd={() => {
-        setSheetSince(announcement.sequence);
+        setSheetSince(lastSequence.current);
         upgrade.clear();
         flow.start();
       }}

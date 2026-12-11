@@ -18,6 +18,9 @@ const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) =>
   "retry-confirm": () => "Try again",
 };
 
+/** The outcome's buttons in page order: its first action is the primary one and is drawn last. */
+const drawn = (actions: readonly OutcomeAction[]) => [...actions.slice(1), ...actions.slice(0, 1)];
+
 /** The seal's stave: the tone's, with the drawing's own for four outcomes. */
 function sealOf(outcome: Outcome): RunaIconName {
   if (outcome.tone === "broken") return "triangle-alert";
@@ -65,11 +68,11 @@ export function OutcomeView(
             <p className={styles["reference"]}>Reference: {outcome.reference}</p>
           )}
           <div className={styles["buttons"]}>
-            {outcome.actions.map((action, index) => (
+            {drawn(outcome.actions).map((action, index, all) => (
               <button
                 key={action}
                 type="button"
-                className={buttonLook(index === 0 ? "primary" : "secondary")}
+                className={buttonLook(index === all.length - 1 ? "primary" : "secondary")}
                 onClick={() => props.onAction(action)}
               >
                 {labels[action](outcome, subject)}
