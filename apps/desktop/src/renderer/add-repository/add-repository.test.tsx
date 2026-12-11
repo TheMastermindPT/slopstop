@@ -894,6 +894,38 @@ describe("Add existing repository: the sheet", () => {
     expect(within(sheet()).getByText("git --version")).toBeTruthy();
   });
 
+  const markedSteps: ReadonlyArray<
+    Readonly<{ step: string; presses: readonly string[]; marks: readonly string[] }>
+  > = [
+    { step: "trust", presses: [], marks: ["done", "current", "upcoming", "upcoming", "upcoming"] },
+    {
+      step: "Git version",
+      presses: ["Trust and continue"],
+      marks: ["done", "done", "current", "upcoming", "upcoming"],
+    },
+    {
+      step: "proposal",
+      presses: ["Trust and continue", "Run version check", "Allow 6 queries"],
+      marks: ["done", "done", "done", "done", "current"],
+    },
+  ];
+  it.each(markedSteps)(
+    "AL-B1: marks the progress steps on the $step step",
+    async ({ presses, marks }) => {
+      const { user } = await startAdding();
+      for (const name of presses) await user.click(await screen.findByRole("button", { name }));
+      await waitFor(() => {
+        const items = within(within(sheet()).getByRole("list", { name: "Progress" })).getAllByRole(
+          "listitem",
+        );
+        expect(items.map((item) => item.getAttribute("data-mark"))).toEqual(marks);
+        expect(items.findIndex((item) => item.getAttribute("aria-current") === "step")).toBe(
+          marks.indexOf("current"),
+        );
+      });
+    },
+  );
+
   it("AS-B1: leaves no dialog after the flow closes", async () => {
     const { user } = await startAdding();
     await heading("Do you trust this repository?");

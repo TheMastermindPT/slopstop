@@ -2,7 +2,7 @@ import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import styles from "../sheet/sheet.module.css";
 import type { ScreenOf } from "./flow-screens.js";
 import type { Outcome, OutcomeAction } from "./outcomes.js";
-import { SheetHead, SheetHeading } from "./sheet-parts.js";
+import { buttonLook, SheetHead, SheetHeading } from "./sheet-parts.js";
 
 const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) => string>> = {
   open: (outcome, name) => (outcome.word === "Added" ? "Open Project" : `Open ${name}`),
@@ -43,24 +43,35 @@ export function OutcomeView(
       <SheetHead selection={props.screen.selection} />
       <div className={styles["outcome"]} data-tone={outcome.tone}>
         <div className={styles["body"]}>
-          <RunaIcon name={sealOf(outcome)} />
-          <p>{outcome.word}</p>
+          <span className={styles["seal"]} aria-hidden="true">
+            <RunaIcon name={sealOf(outcome)} />
+          </span>
+          <p className={styles["word"]}>{outcome.word}</p>
           <SheetHeading focusKey={`outcome-${outcome.title}`}>{outcome.title}</SheetHeading>
           {outcome.body.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}
           {outcome.nothing === undefined ? null : (
-            <p>
+            <p className={styles["nothing"]}>
               <RunaIcon name="minus" />
               {outcome.nothing}
             </p>
           )}
         </div>
         <footer className={styles["foot"]}>
-          {outcome.reference === undefined ? <span /> : <p>Reference: {outcome.reference}</p>}
+          {outcome.reference === undefined ? (
+            <span />
+          ) : (
+            <p className={styles["reference"]}>Reference: {outcome.reference}</p>
+          )}
           <div className={styles["buttons"]}>
-            {outcome.actions.map((action) => (
-              <button key={action} type="button" onClick={() => props.onAction(action)}>
+            {outcome.actions.map((action, index) => (
+              <button
+                key={action}
+                type="button"
+                className={buttonLook(index === 0 ? "primary" : "secondary")}
+                onClick={() => props.onAction(action)}
+              >
                 {labels[action](outcome, subject)}
               </button>
             ))}

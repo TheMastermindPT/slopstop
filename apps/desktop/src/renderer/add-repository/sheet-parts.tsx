@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { RunaIcon } from "../icons/runa-icon.js";
 import styles from "../sheet/sheet.module.css";
 import { sheetHeading } from "../shell/focus-headings.js";
+import seixo from "../theme/seixo.module.css";
 import type { Selection } from "./use-add-repository.js";
 
 const steps = ["Folder", "Trust", "Git version", "Git access", "Confirm"] as const;
@@ -21,6 +22,12 @@ const hintId = "sheet-hint";
 /** What a sheet button carries while a step runs: focusable, unavailable, and saying why. */
 const whileBusy = (busy: boolean) =>
   busy ? ({ "aria-disabled": "true", "aria-describedby": hintId } as const) : {};
+
+/** A sheet button's look: the Seixo button (its unavailable look and ring) in one of three fills. */
+export const buttonLook = (fill: "primary" | "secondary" | "ghost") =>
+  fill === "primary"
+    ? `${seixo["button"]} ${seixo["primary"]} ${styles["button"]} ${styles["primary"]}`
+    : `${seixo["button"]} ${styles["button"]} ${styles[fill]}`;
 
 /** The sheet's heading: it names the dialog and takes focus whenever a new step or state shows. */
 export function SheetHeading({
@@ -52,7 +59,7 @@ export function SheetHead(
     <header className={styles["head"]}>
       <p className={styles["srOnly"]}>Add existing repository</p>
       {selection === undefined ? null : (
-        <div>
+        <div className={styles["subject"]}>
           <RunaIcon name="folder-git-2" />
           <span className={styles["srOnly"]}>Selected folder</span>{" "}
           <strong>{selection.folder}</strong> <code>{selection.directory}</code>
@@ -61,6 +68,7 @@ export function SheetHead(
       {close === undefined ? null : (
         <button
           type="button"
+          className={`${seixo["button"]} ${styles["close"]}`}
           aria-label="Cancel"
           {...whileBusy(close.busy)}
           onClick={close.busy ? undefined : close.onCancel}
@@ -79,13 +87,15 @@ export function Progress({ current }: Readonly<{ current: number }>) {
       {steps.map((label, index) => {
         if (index === current)
           return (
-            <li key={label} aria-current="step">
+            <li key={label} aria-current="step" data-mark="current">
+              <span className={styles["node"]} aria-hidden="true" />
               {label}
               <span className={styles["srOnly"]}> (current, step {index + 1} of 5)</span>
             </li>
           );
         return (
-          <li key={label}>
+          <li key={label} data-mark={index < current ? "done" : "upcoming"}>
+            <span className={styles["node"]} aria-hidden="true" />
             {label}
             {index < current ? <span className={styles["srOnly"]}> (done)</span> : null}
           </li>
@@ -98,7 +108,7 @@ export function Progress({ current }: Readonly<{ current: number }>) {
 /** The six queries, folded until asked for; open while they run. */
 export function Queries({ open }: Readonly<{ open: boolean }>) {
   return (
-    <details open={open || undefined}>
+    <details className={styles["queries"]} open={open || undefined}>
       <summary>
         <RunaIcon name="chevron-right" />
         The six read-only queries
@@ -124,12 +134,24 @@ export function SheetFoot(
   const { busy } = props;
   return (
     <footer className={styles["foot"]}>
-      <span id={hintId}>{busy ? "Running — cannot be cancelled" : "Esc cancels"}</span>
+      <span id={hintId} className={styles["hint"]} data-busy={busy || undefined}>
+        {busy ? "Running — cannot be cancelled" : "Esc cancels"}
+      </span>
       <div className={styles["buttons"]}>
-        <button type="button" {...whileBusy(busy)} onClick={busy ? undefined : props.onCancel}>
+        <button
+          type="button"
+          className={buttonLook("ghost")}
+          {...whileBusy(busy)}
+          onClick={busy ? undefined : props.onCancel}
+        >
           Cancel
         </button>
-        <button type="button" {...whileBusy(busy)} onClick={busy ? undefined : props.onPrimary}>
+        <button
+          type="button"
+          className={buttonLook("primary")}
+          {...whileBusy(busy)}
+          onClick={busy ? undefined : props.onPrimary}
+        >
           {props.primary}
         </button>
       </div>

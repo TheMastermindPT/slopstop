@@ -59,7 +59,7 @@ function TrustScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"trust">; flo
         local configuration. That configuration can include other files, even ones outside this
         folder.
       </p>
-      <div role="note">
+      <div role="note" className={styles["note"]} data-tone="warn">
         <RunaIcon name="triangle-alert" />
         <strong>This version doesn't protect against a hostile Git configuration</strong>
         <p>
@@ -92,7 +92,7 @@ function GitVersionScreen({
     >
       <SheetHeading focusKey={`git-version-${screen.busy}`}>Check the Git program</SheetHeading>
       <p>Ragnarok will run this Git program once, only to read its version.</p>
-      <div>
+      <div className={styles["program"]}>
         <span>Git program</span>{" "}
         <strong>
           <RunaIcon name="cpu" /> git.exe
@@ -106,7 +106,11 @@ function GitVersionScreen({
         It runs outside the repository, so nothing in <strong>{screen.selection.folder}</strong> is
         read yet.
       </p>
-      {screen.busy ? <p role="status">Checking the Git version…</p> : null}
+      {screen.busy ? (
+        <p role="status" className={styles["busy"]}>
+          Checking the Git version…
+        </p>
+      ) : null}
     </Step>
   );
 }
@@ -132,7 +136,7 @@ function GitAccessScreen({
         Ragnarok needs six read-only Git queries to recognise this repository and to check whether
         it already belongs to a Project.
       </p>
-      <dl>
+      <dl className={styles["facts"]}>
         <dt>Git program</dt>
         <dd>
           <code>{screen.git.executablePath}</code>
@@ -169,7 +173,9 @@ function PreparingScreen({ screen }: Readonly<{ screen: ScreenOf<"preparing"> }>
       onCancel={nothing}
     >
       <SheetHeading focusKey="preparing">Identifying {screen.selection.folder}…</SheetHeading>
-      <p role="status">Running the six read-only queries…</p>
+      <p role="status" className={styles["busy"]}>
+        Running the six read-only queries…
+      </p>
       <Queries open />
     </Step>
   );
@@ -188,7 +194,7 @@ function ProposalScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"proposal"
     >
       <SheetHeading focusKey={`proposal-${screen.busy}`}>Ready to add {proposal.name}</SheetHeading>
       <p>Check the details, then confirm.</p>
-      <dl>
+      <dl className={styles["facts"]}>
         <dt>Project name</dt>
         <dd>
           {proposal.name} <span>from the folder name</span>
@@ -202,7 +208,7 @@ function ProposalScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"proposal"
         <dt>Git</dt>
         <dd>{proposal.gitVersion}</dd>
       </dl>
-      <div>
+      <div className={styles["note"]} data-tone="info">
         <RunaIcon name="info" />
         <strong>What confirming does</strong>
         <p>
@@ -211,7 +217,11 @@ function ProposalScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"proposal"
         </p>
       </div>
       <p>Just before creating the Project, Ragnarok checks the folder and Git again.</p>
-      {screen.busy ? <p role="status">Checking again and creating the Project…</p> : null}
+      {screen.busy ? (
+        <p role="status" className={styles["busy"]}>
+          Checking again and creating the Project…
+        </p>
+      ) : null}
     </Step>
   );
 }
