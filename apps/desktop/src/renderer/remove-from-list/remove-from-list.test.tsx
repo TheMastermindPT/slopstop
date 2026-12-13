@@ -11,8 +11,10 @@ import {
 } from "@slopstop/protocol";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../app.js";
+import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { sheetHeadingId } from "../shell/focus-headings.js";
 import { exposeApi, readyApi, watchFocus } from "../test-api.js";
 
@@ -771,6 +773,44 @@ describe("Remove from list: the removal sheet", () => {
       });
     },
   );
+
+  const seals: ReadonlyArray<
+    Readonly<{ failure: string; stave: RunaIconName; answer: RemovalAnswer }>
+  > = [
+    { failure: "Busy", stave: "clock", answer: busyAnswer },
+    {
+      failure: "owner's rejection",
+      stave: "circle-x",
+      answer: { status: "rejected", code: "PROJECT_ACTIVE" },
+    },
+    {
+      failure: "damaged registry",
+      stave: "triangle-alert",
+      answer: { status: "broken", code: "REGISTRY_CORRUPT" },
+    },
+    {
+      failure: "Unknown result",
+      stave: "triangle-alert",
+      answer: { status: "broken", code: "INTERNAL_FAILURE" },
+    },
+  ];
+  it.each(seals)("RL-B1: seals the $failure with the $stave stave", async ({ stave, answer }) => {
+    const drawn = render(createElement(RunaIcon, { name: stave }));
+    const expected = drawn.container.querySelector("path")?.getAttribute("d");
+    drawn.unmount();
+    expect(expected).toBeTruthy();
+    await confirmRemoval([answer]);
+    const outcome = await waitFor(() => {
+      // The question's effect lines carry a tone too: only the outcome's counts.
+      const found = document.querySelector('dialog[data-kind="outcome"] [data-tone]');
+      if (found === null) throw new Error("No outcome yet.");
+      return found;
+    });
+    const first = outcome.querySelector("svg path");
+    expect(first?.getAttribute("d")).toBe(expected);
+    // The seal itself is hidden, not only its icon.
+    expect(first?.closest("svg")?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+  });
 
   it("RS-B5: Try again on Busy sends one more removal call and shows it running", async () => {
     const { user, registerProject } = await confirmRemoval([busyAnswer, never()]);

@@ -5,20 +5,31 @@ import {
   SheetHeading,
   useEscape,
 } from "../add-repository/sheet-parts.js";
-import { RunaIcon } from "../icons/runa-icon.js";
+import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { Sheet, type SheetMessage } from "../sheet/sheet.js";
 import styles from "../sheet/sheet.module.css";
 import { sheetHeadingId } from "../shell/focus-headings.js";
-import type { RemovalScreen, useRemoveFromList } from "./use-remove-from-list.js";
+import type { RemovalFailure, RemovalScreen, useRemoveFromList } from "./use-remove-from-list.js";
 
 type Removal = ReturnType<typeof useRemoveFromList>;
 
 const effects = [
-  ["minus", "It disappears from your Projects list."],
-  ["circle-check", "Its Ragnarok data stays saved on this computer."],
-  ["circle-check", "The repository and its files are not changed."],
-  ["info", "Adding the same folder again brings this Project back: the same Project, not a copy."],
+  ["minus", "out", "It disappears from your Projects list."],
+  ["circle-check", "kept", "Its Ragnarok data stays saved on this computer."],
+  ["circle-check", "kept", "The repository and its files are not changed."],
+  [
+    "info",
+    "info",
+    "Adding the same folder again brings this Project back: the same Project, not a copy.",
+  ],
 ] as const;
+
+/** The stave of a failure's seal: every failure of one tone has the same. */
+const seals: Readonly<Record<RemovalFailure["tone"], RunaIconName>> = {
+  warn: "clock",
+  error: "circle-x",
+  broken: "triangle-alert",
+};
 
 /**
  * The question, in the sheet: the Project in the head with the close button, the flow's name, the
@@ -39,10 +50,10 @@ function Confirmation({
         <SheetHeading focusKey={`remove-${screen.target.projectId}-${screen.busy}`}>
           Remove {screen.target.name} from the list?
         </SheetHeading>
-        <ul>
-          {effects.map(([icon, line]) => (
-            <li key={line}>
-              <RunaIcon name={icon} /> {line}
+        <ul className={styles["effects"]}>
+          {effects.map(([icon, tone, line]) => (
+            <li key={line} data-tone={tone}>
+              <RunaIcon name={icon} /> <span>{line}</span>
             </li>
           ))}
         </ul>
@@ -63,8 +74,9 @@ function Confirmation({
 }
 
 /**
- * A removal that did not happen, as an outcome in the sheet: no close button, the status word, the
- * heading, what it means, the reference and the buttons, the primary one last. Esc goes back.
+ * A removal that did not happen, as an outcome in the sheet: no close button, the seal (decoration),
+ * the status word, the heading, what it means, the reference and the buttons, the primary one last.
+ * Esc goes back.
  */
 function Failure({
   screen,
@@ -78,6 +90,9 @@ function Failure({
       <SheetHead project={target} />
       <div className={styles["outcome"]} data-tone={failure.tone}>
         <div className={styles["body"]}>
+          <span className={styles["seal"]} aria-hidden="true">
+            <RunaIcon name={seals[failure.tone]} />
+          </span>
           <p className={styles["word"]}>{failure.word}</p>
           <SheetHeading focusKey={`removal-${failure.title}`}>{failure.title}</SheetHeading>
           <p>{failure.body}</p>

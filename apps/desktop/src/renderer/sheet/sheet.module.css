@@ -73,6 +73,11 @@
   color: var(--frost);
 }
 
+/* A name alone, with no path or short id under it, is level with the icon. */
+.sheet .subject:not(:has(code)) svg {
+  grid-row: auto;
+}
+
 .sheet .subject strong {
   overflow: hidden;
   font-weight: 600;
@@ -369,6 +374,59 @@
   font-size: 13px;
 }
 
+/* What a removal does: an iron panel, each icon in its own column so a long line wraps under its text. */
+.sheet .effects {
+  display: grid;
+  gap: 10px;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--iron);
+  list-style: none;
+}
+
+.sheet .effects li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: var(--space-3);
+  line-height: 20px;
+}
+
+.sheet .effects svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.sheet .effects [data-tone="out"] {
+  color: var(--ink);
+}
+
+.sheet .effects [data-tone="kept"] svg {
+  color: var(--moss);
+}
+
+.sheet .effects [data-tone="info"] svg {
+  color: var(--frost);
+}
+
+/*
+ * A running removal's line stays at the bottom edge of the scrolled body, over what scrolls under
+ * it. A column, not the body's grid: a sticky grid item never leaves its own row.
+ */
+.sheet .body:has(> .effects + .busy) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.sheet .body > .effects + .busy {
+  position: sticky;
+  bottom: 0;
+  margin-top: calc(var(--space-2) * -1);
+  padding: var(--space-2) 0 var(--space-6);
+  background: var(--forged);
+}
+
 /* ---------- Foot: a plate with the hint and the buttons ---------- */
 .sheet .foot {
   display: flex;
@@ -574,6 +632,7 @@
   .sheet .facts,
   .sheet .note,
   .sheet .queries,
+  .sheet .effects,
   .sheet .seal {
     border: 1px solid CanvasText;
   }
