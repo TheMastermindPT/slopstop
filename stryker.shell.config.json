@@ -3,6 +3,7 @@
   "mutate": [
     "apps/desktop/src/renderer/shell/title-bar.tsx",
     "apps/desktop/src/renderer/shell/use-zone-keys.ts",
+    "apps/desktop/src/renderer/shell/use-narrow-window.ts",
     "apps/desktop/src/renderer/shell/skip-link.tsx",
     "apps/desktop/src/renderer/shell/rail.tsx",
     "apps/desktop/src/renderer/shell/harness-strip.tsx",

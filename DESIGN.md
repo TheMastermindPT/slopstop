@@ -276,7 +276,7 @@ Conversation content sits in one centred column with a measure of 720px; the hea
 Breakpoints:
 - **Below 1280px:** the rail loses its labels; the sidebar narrows to 248px and the panel to 320px.
 - **Below 1100px:** the right panel becomes an overlay and starts closed; the Decisions detail stacks under its board.
-- **Below 860px:** the sidebar hides.
+- **Below 860px:** the sidebar hides. The rail's current item opens it over the centre, beside the rail and under the harness strip, and closes it again; Esc, a press on the dimmed centre, opening a Project and focus moving into the centre close it too. It starts open while no Project is in view.
 
 The map is a derived layered graph. Rows come from dependencies, with at most 3 nodes per row and visible wrapping; nodes shrink to fit when the panel opens. Edges are routed orthogonally in the gaps between rows and never cross a node or its text.
 

@@ -104,22 +104,16 @@ const frameRows = [
     sidebar: 248,
     labels: false,
   },
-  { name: "minimum window", size: undefined, rail: 56, sidebar: 248, labels: false },
+  // The last width at which the sidebar has its column.
+  { name: "860 by 800", size: { width: 860, height: 800 }, rail: 56, sidebar: 248, labels: false },
 ] as const;
 
-/** Sizes the window for `row`: its content size, or the whole window at the minimum 640 by 480. */
-async function sizeFor(
-  application: ElectronApplication,
-  page: Page,
-  row: (typeof frameRows)[number],
-) {
-  if (row.size !== undefined)
-    return sizeContent(application, page, row.size.width, row.size.height);
-  await application.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.setSize(640, 480);
-  });
-  await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(640);
-}
+/** Waits two frames, so the page has answered its new width before a row reads that nothing moved. */
+const framePainted = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
 
 for (const row of frameRows) {
   test(`SH-B4: lays out the rail, the sidebar and the centre: ${row.name}`, async () => {
@@ -127,7 +121,8 @@ for (const row of frameRows) {
     await inShellWindow(async (application, page) => {
       const rail = page.getByRole("navigation", { name: "Activity" });
       await expect(rail).toBeVisible();
-      await sizeFor(application, page, row);
+      await sizeContent(application, page, row.size.width, row.size.height);
+      await framePainted(page);
       const boxes = await frameBoxes(page);
       expect(frameLayout(boxes)).toEqual(placed);
       expect({ rail: width(boxes.rail), sidebar: width(boxes.sidebar) }).toEqual({
@@ -138,10 +133,211 @@ for (const row of frameRows) {
         await expect(rail.getByRole("button", { name, exact: true })).toBeVisible();
         const label = rail.getByText(name, { exact: true });
         await (row.labels ? expect(label).toBeVisible() : expect(label).toBeHidden());
+        expect(await rail.getByRole("button", { name }).getAttribute("aria-expanded")).toBeNull();
       }
     });
   });
 }
+
+/**
+ * Waits until the frame is drawn for a narrow window. The viewport has its new size a moment before
+ * the page hears of it, so a read right after a resize or a zoom can still find the wide frame.
+ */
+const drawnNarrow = (page: Page) => expect(page.locator("[data-sidebar]")).toHaveCount(1);
+
+const railProjects = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Activity" })
+    .getByRole("button", { name: "Projects", exact: true });
+
+/** What is drawn at a point: the sidebar, the dimmed area, the centre, or something else. */
+const drawnAt = (page: Page, point: Readonly<{ x: number; y: number }>) =>
+  page.evaluate(({ x, y }) => {
+    const element = document.elementFromPoint(x, y);
+    if (element?.closest("aside")) return "sidebar";
+    if (element?.closest("[data-frame-dim]")) return "dimmed";
+    if (element?.closest('section[aria-label="Project workspace"]')) return "centre";
+    return element?.tagName ?? "nothing";
+  }, point);
+
+const centreSelector = 'section[aria-label="Project workspace"]';
+/** The centre's box: the work area's section fills its place. */
+const centrePlace = async (page: Page) => {
+  const box = await page.locator(centreSelector).boundingBox();
+  if (box === null) throw new Error("The centre has no box.");
+  return box;
+};
+
+/** Where a narrow window's sidebar and centre sit against the rail and the viewport. */
+async function narrowLayout(page: Page) {
+  const boxes = await frameBoxes(page);
+  const centre = await centrePlace(page);
+  return {
+    sidebarAtRail: near(boxes.sidebar.left, boxes.rail.right),
+    sidebarWidth: Math.round(width(boxes.sidebar)),
+    centreAtRail: near(centre.x, boxes.rail.right),
+    centreToRightEdge: near(centre.x + centre.width, boxes.viewport.width),
+    documentFits:
+      boxes.document.width <= boxes.viewport.width &&
+      boxes.document.height <= boxes.viewport.height,
+  };
+}
+
+const overCentre = {
+  sidebarAtRail: true,
+  sidebarWidth: 248,
+  centreAtRail: true,
+  centreToRightEdge: true,
+  documentFits: true,
+};
+
+test("NW-B7: draws the sidebar over the centre below 860, and a press on the dimmed centre closes it", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    await sizeContent(application, page, 859, 800);
+    await expect.poll(() => narrowLayout(page)).toEqual(overCentre);
+    const { sidebar, viewport } = await frameBoxes(page);
+    const beside = { x: (sidebar.right + viewport.width) / 2, y: viewport.height / 2 };
+    expect([
+      await drawnAt(page, { x: (sidebar.left + sidebar.right) / 2, y: viewport.height / 2 }),
+      await drawnAt(page, beside),
+    ]).toEqual(["sidebar", "dimmed"]);
+    const before = await centrePlace(page);
+    await page.mouse.click(beside.x, beside.y);
+    await expect(page.locator("aside")).toHaveCount(0);
+    expect(await centrePlace(page)).toEqual(before);
+    await expect(railProjects(page)).toBeFocused();
+    // 859.33 CSS px, still below 860: a `max-width: 859px` query would call it wide.
+    await sizeContent(application, page, 1289, 800);
+    await expect(page.locator('aside[aria-label="Projects"]')).toBeVisible();
+    await setZoom(application, page, { factor: 1.5, width: 1289, height: 800 });
+    await expect.poll(() => narrowLayout(page)).toEqual(overCentre);
+  });
+});
+
+/** Presses the mouse at the middle of the message box, reading the box's place as it is held. */
+async function pressMessage(page: Page) {
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.scrollIntoViewIfNeeded();
+  const place = () => box.boundingBox();
+  const before = await place();
+  if (before === null) throw new Error("The message box has no box.");
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  const held = await place();
+  await page.mouse.up();
+  return { before, held };
+}
+
+test("NW-B7: keeps the message box out of reach under the dimmed centre, and in reach when stacked", async () => {
+  test.setTimeout(240_000);
+  await inShellWindow(async (application, page) => {
+    const message = page.getByRole("textbox", { name: "Message" });
+    const sidebar = page.locator('aside[aria-label="Projects"]');
+    await sizeContent(application, page, 859, 800);
+    await drawnNarrow(page);
+    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+    await expect(message).toBeVisible();
+    await expect(page.locator("aside")).toHaveCount(0);
+    await railProjects(page).click();
+    await expect(sidebar).toBeVisible();
+    await pressMessage(page);
+    await expect(page.locator("aside")).toHaveCount(0);
+    await expect(railProjects(page)).toBeFocused();
+    // The minimum window, closed: the centre has the whole width beside the rail.
+    await application.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(640, 480);
+    });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(640);
+    const boxes = await frameBoxes(page);
+    const centre = await centrePlace(page);
+    expect({
+      sidebars: await page.locator("aside").count(),
+      middle: await drawnAt(page, {
+        x: centre.x + centre.width / 2,
+        y: centre.y + centre.height / 2,
+      }),
+      centreAtRail: near(centre.x, boxes.rail.right),
+      centreToRightEdge: near(centre.x + centre.width, boxes.viewport.width),
+      rail: width(boxes.rail),
+    }).toEqual({
+      sidebars: 0,
+      middle: "centre",
+      centreAtRail: true,
+      centreToRightEdge: true,
+      rail: 56,
+    });
+    for (const name of ["Projects", "Attention"])
+      await expect(
+        page
+          .getByRole("navigation", { name: "Activity" })
+          .getByRole("button", { name, exact: true }),
+      ).toBeVisible();
+    // 320 CSS px, closed: the centre is directly under the strip's place.
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    expect(await page.locator("aside").count()).toBe(0);
+    expect(
+      await page.evaluate(() => {
+        const strip = document.querySelector("main > div")?.getBoundingClientRect().bottom;
+        const place = document
+          .querySelector('section[aria-label="Project workspace"]')
+          ?.getBoundingClientRect().top;
+        return (place ?? Number.NaN) - (strip ?? Number.NaN);
+      }),
+    ).toBe(0);
+    // Stacked, the sidebar covers nothing: the box takes the press and the sidebar stays (D61).
+    await railProjects(page).click();
+    await expect(sidebar).toBeVisible();
+    const press = await pressMessage(page);
+    expect(press.held).toEqual(press.before);
+    await expect(message).toBeFocused();
+    await expect(sidebar).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("aside")).toHaveCount(0);
+  }, seedTwoProjects);
+});
+
+test("NW-B8: closes a stacked sidebar that a zoom would draw over the focused message box", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    const message = page.getByRole("textbox", { name: "Message" });
+    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+    await expect(message).toBeVisible();
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    await drawnNarrow(page);
+    await railProjects(page).click();
+    await message.click();
+    await expect(message).toBeFocused();
+    await expect(page.locator("aside")).toHaveCount(1);
+    await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+    await expect(page.locator("aside")).toHaveCount(0);
+    await expect(message).toBeFocused();
+  }, seedTwoProjects);
+});
+
+test("NW-B7: scrolls nothing sideways at 640 by 480 and zoom 300%", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 3, width: 640, height: 480 });
+    await drawnNarrow(page);
+    expect(
+      await page.evaluate(() => {
+        const overflow = (element: Element | null) =>
+          element === null ? Number.NaN : element.scrollWidth - element.clientWidth;
+        const add = document.querySelector("#add-repository")?.getBoundingClientRect();
+        return {
+          document: overflow(document.documentElement),
+          work: overflow(document.querySelector("main")),
+          sidebar: overflow(document.querySelector('aside[aria-label="Projects"]')),
+          addWhole: add !== undefined && add.left >= 0 && add.right <= innerWidth,
+        };
+      }),
+    ).toEqual({ document: 0, work: 0, sidebar: 0, addWhole: true });
+  });
+});
 
 /** The rail's two buttons, top to bottom, as boxes in CSS px. */
 function railButtonBoxes(page: Page) {
@@ -162,6 +358,7 @@ test("SH-B4: lays out the rail, the sidebar and the centre: 640 by 480 at zoom 2
     await expect(page.getByRole("navigation", { name: "Activity" })).toBeVisible();
     await sizeContent(application, page, 640, 480);
     await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    await drawnNarrow(page);
     const boxes = await frameBoxes(page);
     const [projects, attention] = await railButtonBoxes(page);
     expect({
@@ -171,6 +368,13 @@ test("SH-B4: lays out the rail, the sidebar and the centre: 640 by 480 at zoom 2
       sidebarToRightEdge: near(boxes.sidebar.right, boxes.viewport.width),
       noSidewaysScroll: boxes.document.width <= boxes.viewport.width,
       sidebarAboveCentre: boxes.sidebar.bottom <= boxes.centre.top,
+      workFits: await page.evaluate(() => {
+        const work = document.querySelector("main");
+        return work !== null && work.scrollWidth <= work.clientWidth;
+      }),
+      dimmedTakesNoRoom: await page.evaluate(
+        () => document.querySelector("[data-frame-dim]")?.getClientRects().length === 0,
+      ),
       railColumn:
         near(boxes.rail.left, 0) &&
         projects !== undefined &&
@@ -183,6 +387,8 @@ test("SH-B4: lays out the rail, the sidebar and the centre: 640 by 480 at zoom 2
       sidebarToRightEdge: true,
       noSidewaysScroll: true,
       sidebarAboveCentre: true,
+      workFits: true,
+      dimmedTakesNoRoom: true,
       railColumn: true,
     });
   });
@@ -776,7 +982,11 @@ test("SH-B15: draws the Attention head and the rune rule as approved, whole down
       BrowserWindow.getAllWindows()[0]?.setSize(640, 480);
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(640);
+    await drawnNarrow(page);
     const small = await attentionLook(page);
+    // NW-B7: with no Project in view the sidebar stays, over the centre, at the rail's edge.
+    const railRight = (await frameBoxes(page)).rail.right;
+    expect(near(small.boxes.aside.left, railRight)).toBe(true);
     expect(Math.abs(small.boxes.aside.right - small.boxes.aside.left - 248) <= 1).toBe(true);
     expect(attentionStack(small)).toEqual(stacked);
   });

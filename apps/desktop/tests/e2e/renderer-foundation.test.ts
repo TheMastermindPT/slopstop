@@ -411,6 +411,15 @@ test("gives the whole window the theme tokens", async () => {
       overflowsByMoreThan120: true,
       focused: "projects-heading",
     });
+    // NW-B3: an overlay sidebar closed and opened again from the rail keeps its position too.
+    await rail.getByRole("button", { name: "Projects", exact: true }).click();
+    await expect(page.locator("aside")).toHaveCount(0);
+    await rail.getByRole("button", { name: "Projects", exact: true }).click();
+    expect(await sidebarScroll(page)).toEqual({
+      scrollTop: 120,
+      overflowsByMoreThan120: true,
+      focused: "projects-heading",
+    });
     // SL-B4 in the real window: a blocked Remove's reason is hidden until the pointer asks (S3).
     const projects = page.locator('aside[aria-label="Projects"]');
     await projects.evaluate((sidebar) => sidebar.scrollTo({ top: 0 }));
@@ -418,6 +427,8 @@ test("gives the whole window the theme tokens", async () => {
     const message = page.getByRole("textbox", { name: "Message" });
     await expect(message).toBeVisible();
     await message.hover();
+    // Opening a Project closed the narrow window's sidebar.
+    await rail.getByRole("button", { name: "Projects", exact: true }).click();
     const reason = projects.locator('[id^="reason-"]');
     await expect(reason).toHaveCount(1);
     await expect(reason).toBeHidden();

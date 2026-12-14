@@ -66,6 +66,14 @@ function stripBoxes(page: Page) {
       return {
         banner: box(document.querySelector(banner)),
         sidebar: box(document.querySelector('aside[aria-label="Projects"]')),
+        // What the strip stands beside: the sidebar's column, or the rail when there is none.
+        leftNeighbour: box(
+          document.querySelector(
+            document.querySelector("[data-sidebar]") === null
+              ? 'aside[aria-label="Projects"]'
+              : 'nav[aria-label="Activity"]',
+          ),
+        ),
         place: box(strip.parentElement),
         region: box(strip.isConnected ? strip : null),
         text: box(strip.querySelector("div")),
@@ -113,10 +121,10 @@ function partsInView(boxes: StripBoxes, parts: readonly Box[]) {
   return parts.every((part) => encloses(boxes.region, part) && encloses(viewport, part));
 }
 
-/** The strip's gaps: to the banner above, to the sidebar on its left, to the window's right edge. */
+/** The strip's gaps: to the banner above, to its left neighbour, to the window's right edge. */
 const stripGaps = (boxes: StripBoxes) => ({
   top: boxes.region.top - boxes.banner.bottom,
-  left: boxes.region.left - boxes.sidebar.right,
+  left: boxes.region.left - boxes.leftNeighbour.right,
   right: boxes.viewport.width - boxes.region.right,
 });
 
@@ -125,7 +133,7 @@ function stripFit(boxes: StripBoxes, withAlert: boolean) {
   const parts = [boxes.word, boxes.detail, boxes.retry, ...(withAlert ? [boxes.alert] : [])];
   const gaps = stripGaps(boxes);
   return {
-    // Beside the sidebar and under the banner, at the strip's gap (SH-B23's).
+    // Beside the sidebar's column (or the rail) and under the banner, at the strip's gap (SH-B23's).
     besideSidebar: near(gaps.left, gaps.right),
     underBanner: near(gaps.top, gaps.right),
     partsWhole: partsInView(boxes, parts),
@@ -154,27 +162,85 @@ async function setMinimumWindow(application: ElectronApplication, page: Page) {
   await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(640);
 }
 
+/** Waits until the frame is drawn for a narrow window, which is a moment after the resize. */
+const drawnNarrow = (page: Page) => expect(page.locator("[data-sidebar]")).toHaveCount(1);
+
+/** `place`: the width of the strip's place where the row pins it. */
 const fitRows = [
-  { name: "minimum window with the retry alert", minimum: true, zoom: 1, alert: true, under: true },
-  { name: "1280 by 800", minimum: false, zoom: 1, alert: false, under: false },
-  { name: "minimum window", minimum: true, zoom: 1, alert: false, under: true },
-  { name: "1280 by 800 at zoom 200%", minimum: false, zoom: 2, alert: false, under: true },
+  {
+    name: "minimum window with the retry alert",
+    size: undefined,
+    zoom: 1,
+    alert: true,
+    under: false,
+    place: 584,
+  },
+  {
+    name: "1280 by 800",
+    size: { width: 1280, height: 800 },
+    zoom: 1,
+    alert: false,
+    under: false,
+    place: undefined,
+  },
+  { name: "minimum window", size: undefined, zoom: 1, alert: false, under: false, place: 584 },
+  {
+    name: "1280 by 800 at zoom 200%",
+    size: { width: 1280, height: 800 },
+    zoom: 2,
+    alert: false,
+    under: false,
+    place: 584,
+  },
+  // 512 CSS px: the strip's place is narrow enough for Retry to go under the text.
+  {
+    name: "640 by 480 at zoom 125%",
+    size: { width: 640, height: 480 },
+    zoom: 1.25,
+    alert: false,
+    under: true,
+    place: 456,
+  },
 ] as const;
+
+/** Under an open overlay sidebar: whether the strip is above it, and what is drawn on the strip. */
+function stripUncovered(page: Page) {
+  return page.evaluate((region) => {
+    const strip = document.querySelector(region);
+    const retry = strip?.querySelector("button");
+    const drawnOn = (element: Element | null | undefined) => {
+      const box = element?.getBoundingClientRect();
+      if (box === undefined) return null;
+      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    };
+    const aside = document.querySelector('aside[aria-label="Projects"]');
+    return {
+      overlay: document.querySelector('[data-sidebar="overlay"]') !== null,
+      sidebarUnderStrip:
+        (aside?.getBoundingClientRect().top ?? Number.NaN) >=
+        (strip?.getBoundingClientRect().bottom ?? Number.NaN),
+      retryOnTop: retry?.contains(drawnOn(retry)) === true,
+      wordOnTop: strip?.contains(drawnOn(strip.querySelector("p"))) === true,
+    };
+  }, regionSelector);
+}
 
 for (const row of fitRows) {
   test(`SH-B9: fits the strip above the work: ${row.name}`, async () => {
     test.setTimeout(240_000);
     await withUnavailableHarness(async (application, page) => {
-      if (row.minimum) await setMinimumWindow(application, page);
-      else await sizeContent(application, page, 1280, 800);
-      if (row.zoom !== 1)
-        await setZoom(application, page, { factor: row.zoom, width: 1280, height: 800 });
+      if (row.size === undefined) await setMinimumWindow(application, page);
+      else await sizeContent(application, page, row.size.width, row.size.height);
+      if (row.size !== undefined && row.zoom !== 1)
+        await setZoom(application, page, { factor: row.zoom, ...row.size });
+      if (row.place !== undefined) await drawnNarrow(page);
       if (row.alert) await refuseRetry(application, page);
       const boxes = await stripBoxes(page);
       expect(stripFit(boxes, row.alert)).toEqual(fits);
       // Whole means uncut too: no part overflows or ends in an ellipsis.
       expect(await cutParts(page)).toBe(0);
-      if (row.minimum) expect(near(boxes.place.right - boxes.place.left, 336)).toBe(true);
+      if (row.place !== undefined)
+        expect(near(boxes.place.right - boxes.place.left, row.place)).toBe(true);
       // Narrow: the button under the text, level with it. Wide: beside the text, at the right.
       const layout = row.under
         ? {
@@ -186,6 +252,15 @@ for (const row of fitRows) {
             atRight: boxes.region.right - boxes.retry.right <= 24,
           };
       expect(Object.values(layout)).toEqual([true, true]);
+      if (row.place === undefined) return;
+      // NW-B7: the open sidebar never covers the strip, and a press on Retry is Retry's.
+      expect(await stripUncovered(page)).toEqual({
+        overlay: true,
+        sidebarUnderStrip: true,
+        retryOnTop: true,
+        wordOnTop: true,
+      });
+      if (!row.alert) await refuseRetry(application, page);
     });
   });
 }
@@ -297,5 +372,21 @@ test("SH-B23: drops the gap when the frame stacks: 640 by 480 at zoom 200% with 
       // Pedro's accepted exception: the strip ends 6px above the fold.
       aboveFold: Math.abs(strip.aboveFold - 6) <= 1,
     }).toEqual({ margins: ["0px", "0px", "0px"], aboveFold: true });
+    // NW-B7: the open sidebar comes after the strip in the stack, and can be read and reached.
+    const boxes = await stripBoxes(page);
+    expect(boxes.sidebar.top).toBeGreaterThanOrEqual(boxes.region.bottom);
+    const heading = page.getByRole("heading", { name: "Projects", exact: true });
+    const inView = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+    };
+    await heading.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    expect(await heading.evaluate(inView)).toBe(true);
+    await page.locator(regionSelector).getByRole("button", { name: "Retry harness" }).focus();
+    await page.keyboard.press("Tab");
+    const next = page.locator(":focus");
+    await expect(next).toHaveCount(1);
+    expect(await next.evaluate((element) => element.closest("aside") !== null)).toBe(true);
+    expect(await next.evaluate(inView)).toBe(true);
   });
 });

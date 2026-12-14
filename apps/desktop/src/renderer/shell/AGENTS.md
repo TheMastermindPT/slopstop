@@ -20,11 +20,20 @@ The renderer's window chrome: skip button, rune title bar (the banner), frame gr
 
 ## Module Structure
 
-- Layout: `shell-frame.tsx` owns `<main>` and the grid (rail 72px, sidebar 272px; 56/248px below 1280px; stacked below 480px).
+- Layout: `shell-frame.tsx` owns `<main>` and the grid (rail 72px, sidebar 272px; 56/248px below 1280px; stacked below 480px) and the narrow window's `data-sidebar` mark.
+- Width: `use-narrow-window.ts`, the one owner of the 860 CSS px threshold.
 - Title bar and skip: `title-bar.tsx` (the page's only `<h1>`), `skip-link.tsx` (first Tab stop, a `<button>` because navigation is denied).
 - Navigation: `rail.tsx` (`aria-pressed` on the current destination), `attention-sidebar.tsx`.
 - Harness strip: `harness-strip.tsx` (one polite `role="status"` line; shows after 1 s while starting, at once otherwise; Retry while retrying or crashed).
 - Focus and keyboard: `focus-headings.ts`, `use-zone-keys.ts`.
+
+## Narrow Window (Below 860 CSS px)
+
+The workspace owns whether the sidebar is open (`useSidebar` in `../projects-workspace.tsx`); the shell only draws it. `ShellFrame` takes `sidebarPlace` and writes it as `data-sidebar` on the frame: absent in a wide window, `overlay` (over the centre, beside the rail, under the strip, with the dimmed area `data-frame-dim` behind it) or `closed` (no sidebar in the page). The style sheet follows that mark and never asks for 860 itself. `useNarrowWindow` asks the page at every mount; a page with no `matchMedia` is wide.
+
+The rail's current item carries two states: `aria-pressed` says which destination is current (F6 finds the item by it) and, in a narrow window only, `aria-expanded` says whether its sidebar is shown.
+
+Below 480 CSS px the frame stacks, which is the style's own rule: an open sidebar sits between the strip and the centre, a closed one leaves no gap, and the dimmed area takes no room. The mark keeps its two values there; the workspace asks the dimmed area's `display` to know that the sidebar covers nothing.
 
 ## Focus Headings (One Owner)
 
@@ -48,4 +57,5 @@ The whole `.bar` drags; only the Project name button is `no-drag`. The skip butt
 - NO preload calls in the shell; callbacks come from `app.tsx` or the workspace.
 - When the strip unmounts while Retry has focus, focus moves to `#ws-heading`.
 - Forced colours replace fills with borders; reduced motion turns transitions off; below 1280px the rail hides labels but keeps `aria-label`.
+- NO 860 query in a style sheet or another component: ask `useNarrowWindow` or follow `data-sidebar`.
 - The zoom floor lives in main (`src/main/zoom-floor.ts`), not here.

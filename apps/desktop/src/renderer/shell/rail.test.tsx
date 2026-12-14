@@ -35,4 +35,15 @@ describe("the activity rail", () => {
     await userEvent.setup().click(rail.getByRole("button", { name: "Attention" }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("attention");
   });
+
+  it.each([
+    { name: "shown", sidebarShown: true, expanded: "true" },
+    { name: "not shown", sidebarShown: false, expanded: "false" },
+    { name: "a wide window", sidebarShown: undefined, expanded: null },
+  ])("NW-B3: only the current item says its sidebar's state: $name", (row) => {
+    render(<Rail current="attention" sidebarShown={row.sidebarShown} onSelect={vi.fn()} />);
+    const state = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect([state("Projects"), state("Attention")]).toEqual([null, row.expanded]);
+  });
 });

@@ -20,12 +20,22 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 - Entry and app state: `main.tsx`, `app.tsx`, `window.d.ts`.
 - Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx` (the region and its three centres), `safe-mode-view.tsx` (a Project in view that cannot be written: its head and the card "Writes unavailable", with a line for each database or the failed release's reason), `workspace-hooks.ts`.
 - Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx` (a failed update, shown only inside the safe-mode card; the running line in that card is `aria-hidden`, since the workspace's progress paragraph announces it), `add-repository-button.tsx`.
-- `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule and the sidebar's scroll position.
+- `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule, the sidebar's scroll position, and whether a narrow window has the sidebar in the page.
 - `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow.
 - `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries, foot and the Esc hook, which the removal's Sheet also uses, `registration-fake.ts`). `outcomes.ts` owns the Unknown result and no-answer words (`unknownResult`) for both flows.
 - `remove-from-list/`: the removal flow, shown as a Sheet over the centre (`use-remove-from-list.ts` and `removal-view.tsx` as the Sheet's content: the confirmation, then a failure as an outcome).
 - Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/seixo.module.css`, legacy `global.css` and `legacy-shell.css`.
 - Test support: `test-api.ts`, `test-setup.ts`.
+
+## Narrow Window Rules (`useSidebar` in `projects-workspace.tsx`)
+
+Below 860 CSS px the sidebar is over the centre or not in the page.
+
+- Start rule, asked when the window becomes narrow: open while a Sheet shows or no Project is in view (an open that still waits counts as one). A changed harness connection clears the view, so it opens.
+- It closes on Esc, on a press on the dimmed centre, when focus moves into the centre (not when stacked below 480 CSS px, where it covers nothing) and as a Project opens. Nothing closes it while a Sheet is open; the strip and an open Sheet do not count as the centre. A repeated keydown of a held Esc closes nothing.
+- An overlay never covers focus in the centre. A resize or a zoom sends no focus event, so `useUncoveredFocus` asks on `resize` too: the sidebar closes, or, while the start rule needs it open, its heading takes the focus.
+- Focus: a sidebar that leaves with focus inside hands it to the rail's current item; an open hands it to the work area's heading, and again to the new heading if the view replaced it; the strip that leaves for a new connection loses it to the sidebar's heading.
+- The Projects scroll position is read in the element's ref cleanup, so every way out is covered. A flow's hand-back (`showProjects`) opens the sidebar and sets no position back.
 
 ## Flow Hook (Screen Union, Host Port, Run Token)
 

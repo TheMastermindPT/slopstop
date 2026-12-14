@@ -1,6 +1,12 @@
 /*
  * The shell frame (DESIGN.md:266-278): rail 72px and sidebar 272px at 1280px and wider, 56px and
- * 248px below. The sidebar stays at every width in this work (Q8 (a)). Unlayered.
+ * 248px below. Unlayered.
+ *
+ * In a narrow window the frame carries `data-sidebar` (`shell/use-narrow-window.ts` owns the width;
+ * no query here repeats it). The sidebar then has no column: "overlay" draws it over the centre,
+ * beside the rail and under the strip, with the dimmed area over the rest of the centre; "closed"
+ * has no sidebar in the page. Below 480 CSS px the frame stacks, which this file owns: an open
+ * sidebar sits between the strip and the centre and nothing is dimmed.
  */
 .frame {
   display: grid;
@@ -45,6 +51,10 @@
   min-height: 0;
 }
 
+.dim {
+  display: none;
+}
+
 @media (max-width: 1279.98px) {
   .frame {
     grid-template-columns: 56px minmax(0, 1fr);
@@ -52,6 +62,31 @@
 
   .work {
     grid-template-columns: 248px minmax(0, 1fr);
+  }
+}
+
+.frame[data-sidebar] .work {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.frame[data-sidebar] :is(.strip, .centre) {
+  grid-column: 1;
+}
+
+@media not (max-width: 479.98px) {
+  .frame[data-sidebar] .side {
+    grid-row: 2;
+    z-index: 2;
+    width: 248px;
+    background: var(--canvas);
+  }
+
+  .dim {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+    z-index: 1;
+    background: rgb(from var(--canvas) r g b / 0.6);
   }
 }
 
