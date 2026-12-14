@@ -97,7 +97,7 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:37-126",
+    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:38-131",
     "first": "function healthTone(status: ProjectDatabaseHealth[\"status\"]): \"accepted\" | \"amber\" | \"fault\" {",
     "last": "}"
   },

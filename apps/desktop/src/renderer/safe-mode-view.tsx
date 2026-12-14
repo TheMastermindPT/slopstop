@@ -4,6 +4,7 @@ import type {
   ProjectId,
 } from "@slopstop/protocol";
 import { type ReactNode, useId } from "react";
+import { RunaIcon } from "./icons/runa-icon.js";
 import { databaseWords } from "./projects-list.js";
 import styles from "./safe-mode-view.module.css";
 import { workHeading } from "./shell/focus-headings.js";
@@ -45,8 +46,8 @@ function DatabaseLine(props: Readonly<{ name: string; health: ProjectDatabaseHea
   const words = databaseWords(health.status);
   return (
     <li className={styles["line"]} data-tone={healthTone(health.status)}>
-      <span>{name}</span>
-      <span>{words.charAt(0).toUpperCase() + words.slice(1)}</span>
+      <span className={styles["database"]}>{name}</span>
+      <span className={styles["state"]}>{words.charAt(0).toUpperCase() + words.slice(1)}</span>
       {health.status === "healthy" ? null : (
         <>
           <span className={styles["reason"]}>{health.diagnostic.message}</span>
@@ -57,34 +58,35 @@ function DatabaseLine(props: Readonly<{ name: string; health: ProjectDatabaseHea
   );
 }
 
-/** Why a Project opened without writes: what is wrong, then each of its databases. */
-function StorageProblem(props: Readonly<{ view: SafeModeProject }>) {
+/** What is wrong, in one sentence under the card's title. */
+const sentences = {
+  "safe-mode": "Storage needs attention before this Project can be used.",
+  "release-failed": "This Project could not be closed, so writes stay unavailable.",
+} as const;
+
+/** Why the Project could not be closed, while that try is the latest one. */
+function ReleaseProblem(props: Readonly<{ diagnostic: ReleaseFailure["diagnostic"] }>) {
+  const { diagnostic } = props;
   return (
-    <>
-      <p className={styles["text"]}>Storage needs attention before this Project can be used.</p>
-      <ul className={styles["lines"]}>
-        <DatabaseLine name="Canonical" health={props.view.canonical} />
-        <DatabaseLine name="Runtime" health={props.view.runtime} />
-      </ul>
-    </>
+    <div className={styles["failure"]}>
+      <RunaIcon name="circle-x" />
+      <div className={styles["alert"]} role="alert">
+        <p className={styles["text"]}>{diagnostic.message}</p>
+        <p className={styles["code"]}>Reference: {diagnostic.code}</p>
+      </div>
+    </div>
   );
 }
 
-/** Why a Project that could not be closed stays in view without writes. */
-function ReleaseProblem(props: Readonly<{ view: ReleaseFailedProject }>) {
-  const { diagnostic } = props.view;
+/** Each database of a Project that opened without writes, or why one could not be closed. */
+function CardDetails({ view }: Readonly<{ view: UnwritableProject }>) {
+  if (view.mode === "release-failed")
+    return view.diagnostic === undefined ? null : <ReleaseProblem diagnostic={view.diagnostic} />;
   return (
-    <>
-      <p className={styles["text"]}>
-        This Project could not be closed, so writes stay unavailable.
-      </p>
-      {diagnostic === undefined ? null : (
-        <div className={styles["alert"]} role="alert">
-          <p className={styles["text"]}>{diagnostic.message}</p>
-          <p className={styles["code"]}>Reference: {diagnostic.code}</p>
-        </div>
-      )}
-    </>
+    <ul className={styles["lines"]}>
+      <DatabaseLine name="Canonical" health={view.canonical} />
+      <DatabaseLine name="Runtime" health={view.runtime} />
+    </ul>
   );
 }
 
@@ -100,22 +102,25 @@ export function SafeModeView(
   const title = useId();
   return (
     <div className={`${seixo["seixo"]} ${styles["view"]}`}>
-      <h2 {...workHeading} className={styles["name"]} tabIndex={-1}>
-        {`Project ${view.name}`}
-      </h2>
-      <p className={styles["text"]}>{view.label}</p>
-      <code className={styles["code"]}>{view.projectId}</code>
+      <div className={styles["head"]}>
+        <h2 {...workHeading} className={styles["name"]} tabIndex={-1}>
+          {`Project ${view.name}`}
+        </h2>
+        <p className={styles["label"]}>{view.label}</p>
+        <code className={styles["code"]}>{view.projectId}</code>
+      </div>
       <section className={styles["card"]} aria-labelledby={title}>
-        <h3 id={title} className={styles["title"]}>
-          Writes unavailable
-        </h3>
-        {view.mode === "safe-mode" ? (
-          <StorageProblem view={view} />
-        ) : (
-          <ReleaseProblem view={view} />
-        )}
+        <div className={styles["top"]}>
+          <RunaIcon name="triangle-alert" />
+          <h3 id={title} className={styles["title"]}>
+            Writes unavailable
+          </h3>
+          <p className={styles["sentence"]}>{sentences[view.mode]}</p>
+        </div>
+        <CardDetails view={view} />
         {updating ? (
-          <p className={styles["text"]} aria-hidden="true">
+          <p className={styles["running"]} aria-hidden="true">
+            <RunaIcon name="loader-circle" />
             {updatingText}
           </p>
         ) : null}

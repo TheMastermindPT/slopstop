@@ -20,6 +20,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { upgradeResultForRow } from "../shared/upgrade-result-fixtures.js";
 import { App } from "./app.js";
+import { RunaIcon, type RunaIconName } from "./icons/runa-icon.js";
 import { exposeApi, readyApi, readyStatus } from "./test-api.js";
 
 const olderId = "00000000-0000-4000-8000-000000000010";
@@ -1154,6 +1155,37 @@ describe("SM-B5: a switch that did not release the open Project keeps it open", 
   });
 });
 
+describe("SV-B2: a refused target leaves the next switch with the Project that stayed open", () => {
+  it("SV-B2: switches from alpha again, with no second activate call", async () => {
+    const request = { from: { projectId: alphaId, activationId: activationOf(alphaId) } };
+    const refused = switchAnswer(betaId, {
+      status: "target-result",
+      sourceReleased: false,
+      target: {
+        status: "unavailable",
+        request: { projectId: betaId },
+        diagnostic: {
+          code: "PROJECT_STORAGE_UNAVAILABLE",
+          message: "Target unavailable",
+          retryable: true,
+        },
+      },
+    });
+    const { api, ask } = await openAlphaThen("beta", { switch: [refused, staleActivation] });
+    expect((await screen.findByRole("alert")).textContent).toContain("Target unavailable");
+    expect(within(workspace()).getByRole("heading", { name: "Project alpha" })).toBeTruthy();
+
+    await ask("beta");
+    await screen.findByText("The activation is stale.");
+    expect(api.switchSources).toEqual([request.from, request.from]);
+    expect(api.projectCalls()).toEqual([
+      `activate ${alphaId}`,
+      `switch ${alphaId} -> ${betaId}`,
+      `switch ${alphaId} -> ${betaId}`,
+    ]);
+  });
+});
+
 describe("SM-B6: every other failed switch keeps the centre's error line", () => {
   it.each([
     ["stale-activation", "PROJECT_ACTIVATION_STALE", "The activation is stale."],
@@ -1183,4 +1215,57 @@ describe("SM-B6: every other failed switch keeps the centre's error line", () =>
     expect(alertTexts()).toEqual([message]);
     expect(queryCard()).toBeNull();
   }
+});
+
+describe("SV-B1: the safe-mode card and each state in it carry their icon", () => {
+  const names = ["triangle-alert", "circle-x", "rotate-ccw", "loader-circle"] as const;
+
+  /** The names of the icons inside `element`, in order; each must be hidden. */
+  function icons(element: Element): (RunaIconName | undefined)[] {
+    const drawn = render(names.map((name) => <RunaIcon key={name} name={name} />));
+    const staves = Array.from(drawn.container.querySelectorAll("path"), (path) =>
+      path.getAttribute("d"),
+    );
+    drawn.unmount();
+    return Array.from(element.querySelectorAll("svg"), (svg) => {
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+      return names[staves.indexOf(svg.querySelector("path")?.getAttribute("d") ?? "")];
+    });
+  }
+
+  it("SV-B1: marks the card, the failure and Try again", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.verificationFailed)] });
+    await within(workspace()).findByText(sentence);
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "circle-x", "rotate-ccw"]);
+    expect(icons(within(card).getByRole("alert"))).toEqual([]);
+    expect(icons(within(card).getByRole("button", { name: "Try again" }))).toEqual(["rotate-ccw"]);
+  });
+
+  it("SV-B1: marks the running line", async () => {
+    await openOldDb({
+      activate: [needsUpdate],
+      upgrade: [gate<ProjectUpgradeResult>().promise],
+    });
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "loader-circle"]);
+    expect(icons(within(card).getByText(updating))).toEqual(["loader-circle"]);
+  });
+
+  it("SV-B1: marks a failure that cannot be tried again, with no button", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.unsupported)] });
+    await within(workspace()).findByText(sentence);
+    expect(icons(await findCard())).toEqual(["triangle-alert", "circle-x"]);
+  });
+
+  it("SV-B1: marks a failed release while its reason shows", async () => {
+    const { ask } = await openAlphaThen("beta", {
+      switch: [releaseFailed, gate<CanonicalProjectSwitchResult>().promise],
+    });
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "circle-x"]);
+    await ask("old-db");
+    expect(screen.queryByText(releaseReason)).toBeNull();
+    expect(icons(await findCard())).toEqual(["triangle-alert"]);
+  });
 });
