@@ -18,7 +18,6 @@
     "@fontsource/cascadia-code": "catalog:",
     "@fontsource/cinzel": "catalog:",
     "@fontsource/red-hat-text": "catalog:",
-    "@phosphor-icons/react": "catalog:",
     "@sentry/electron": "catalog:",
     "@slopstop/protocol": "workspace:*",
     "effect": "catalog:",

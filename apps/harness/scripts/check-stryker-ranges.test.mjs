@@ -443,7 +443,7 @@ it("passes on the repository's own configs and anchors", () => {
   expect(checkStrykerRanges({ root: repository })).toEqual({
     ok: true,
     configs: [
-      { config: "stryker.config.json", ranges: 21, wholeFiles: 35 },
+      { config: "stryker.config.json", ranges: 22, wholeFiles: 35 },
       { config: "stryker.conversation.config.json", ranges: 0, wholeFiles: 7 },
       { config: "stryker.desktop-s6.config.json", ranges: 7, wholeFiles: 6 },
       { config: "stryker.desktop-s7.config.json", ranges: 6, wholeFiles: 3 },

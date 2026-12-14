@@ -6,7 +6,7 @@ import "@fontsource/cascadia-code/400.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.js";
-import "./global.css";
+import "./theme/base.css";
 import "./theme/tokens.css";
 
 const root = document.getElementById("root");

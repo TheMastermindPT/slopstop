@@ -61,8 +61,10 @@ export type WindowChromeService<Window extends ChromeWindow> = Readonly<{
   open(request: WindowRequest): Effect.Effect<Window>;
 }>;
 
-/** The theme's canvas with ink-muted symbols (DESIGN.md). */
-const themeColours = { color: "#050606", symbolColor: "#9aa3ab" };
+/** The theme's canvas (DESIGN.md): the native window before the page paints, and the overlay. */
+export const canvasColour = "#050606";
+/** The canvas with ink-muted symbols. */
+const themeColours = { color: canvasColour, symbolColor: "#9aa3ab" };
 /** Readable under any high-contrast theme: the pair when a system colour is unreadable. */
 const safeColours = { color: "#000000", symbolColor: "#ffffff" };
 

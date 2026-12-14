@@ -1,6 +1,6 @@
 /*
- * The activity rail (DESIGN.md:343; prototype components.css "Rail"). Unlayered, so it wins over
- * the old shell's layered rules; the `seixo` class on the rail gives the Seixo focus ring.
+ * The activity rail (DESIGN.md:343; prototype components.css "Rail"). The `seixo` class on the rail
+ * gives the Seixo reset and focus ring.
  */
 .rail {
   display: flex;

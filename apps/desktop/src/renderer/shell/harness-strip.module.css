@@ -1,6 +1,6 @@
 /*
  * The harness strip (the approved ui-ux shots): the state above the work while the harness is not
- * ready. Unlayered; the `seixo` class keeps the old shell's values off it and gives Retry the ring.
+ * ready. The `seixo` class gives it the Seixo reset and Retry the focus ring.
  */
 
 /* The one polite status is read, not seen. */

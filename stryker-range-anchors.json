@@ -73,31 +73,37 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:77-354",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:76-353",
     "first": "const inCentre = (element: Element | null) =>",
     "last": "});"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:430-430",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:429-429",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:443-443",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:442-442",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:455-456",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:454-455",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:671-682",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:490-502",
+    "first": "    if (result.status === \"target-result\") {",
+    "last": "    }"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:669-680",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
@@ -121,7 +127,7 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:105-152",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:105-153",
     "first": "function ActiveWorkspace(",
     "last": "}"
   },

@@ -44,7 +44,6 @@ import {
   workspaceRemovalHost,
 } from "./workspace-hooks.js";
 import { type View, WorkspaceSection } from "./workspace-view.js";
-import "./legacy-shell.css";
 
 type Active = Extract<CanonicalProjectActivationResult, { status: "active" }>;
 const progressText = { opening: "Opening Project…", updating: updatingText, idle: "" };
@@ -660,7 +659,6 @@ export function ProjectsWorkspace({
         sidebarPlace={sidebar.narrow?.place}
         sidebarRef={sidebar.sidebarRef}
         sidebar={sidebar.destination === "projects" ? projectsSidebar : <AttentionSidebar />}
-        workClassName={styles["shell"]}
       >
         <p className={styles["srOnly"]} aria-live="polite">
           {announcement.text}

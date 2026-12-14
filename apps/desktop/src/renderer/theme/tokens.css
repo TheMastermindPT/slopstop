@@ -1,7 +1,6 @@
 /*
- * The Ragnarok theme tokens (DESIGN.md), owned here once, on the page root and outside every
- * layer, so the whole window has them: the Conversation region, the old shell and every later
- * screen. No other renderer style sheet declares one.
+ * The Ragnarok theme tokens (DESIGN.md), owned here once, on the page root, so the whole window has
+ * them. No other renderer style sheet declares one.
  */
 :root {
   --canvas: #050606;

@@ -1,75 +1,91 @@
-/* The old shell (design G22): layered, so the Conversation region wins. */
-@layer legacy-shell {
-  /* `<main>`'s old look until PORT-PLAN slice 3; its layout is the frame's (`shell/shell-frame`). */
-  .shell {
-    color: var(--legacy-ink);
-    background: var(--legacy-night);
-    font-size: 0.875rem;
-  }
-  .shell button {
-    font: inherit;
-    color: inherit;
-    background: var(--legacy-raised);
-    border: 1px solid var(--legacy-line-strong);
-    border-radius: 0.35rem;
-    padding: 0.5rem 0.7rem;
-  }
-  .shell button:hover:not(:disabled) {
-    background: var(--legacy-panel);
-  }
-  .shell button:disabled {
-    cursor: not-allowed;
-    color: var(--legacy-muted);
-  }
+/*
+ * The workspace in the centre: its section, the notes above the view and the two live paragraphs.
+ * Unlayered, theme tokens only. Every selector is one compound of classes: the section holds the
+ * screens, so anything wider would win over their own classes.
+ */
+.workspace {
+  min-width: 0;
+  padding: var(--space-8);
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
   .workspace {
-    min-width: 0;
-    padding: 2rem;
-    overflow-y: auto;
+    padding: var(--space-4);
   }
-  .workspace p {
-    line-height: 1.6;
-    max-width: 65ch;
-    color: var(--legacy-muted);
-  }
-  /* The Conversation region fills the workspace edge to edge; notes above it keep the padding. */
-  .workspace.regionShown {
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-  }
-  .noteStrip {
-    padding: 2rem 2rem 0;
-    /* The Seixo canvas token (DESIGN.md colors.canvas): the strip and the region read as one surface. */
-    background: var(--canvas);
-  }
-  .workspace .error {
-    color: var(--legacy-danger);
-    border: 1px solid var(--legacy-line-strong);
-    padding: 0.8rem;
-  }
-  @media (max-width: 760px) {
-    .workspace {
-      padding: 1rem;
-    }
-  }
-  .srOnly {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .cancelNote {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .progress {
-    position: absolute;
-    right: 2rem;
-    bottom: 1rem;
-    margin: 0;
-    color: var(--legacy-muted);
+}
+
+/* The Conversation region fills the section edge to edge, at every width. */
+.workspace.regionShown {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+/* The notes above the Conversation region keep the padding; both read as one surface. */
+.noteStrip {
+  padding: var(--space-8) var(--space-8) 0;
+  background: var(--canvas);
+}
+
+/* ---------- The note and the error line: the look of the list's notices ---------- */
+.note,
+.error {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 65ch;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-row);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  background: var(--forged);
+}
+
+.error {
+  background: var(--blood-tint);
+}
+
+.noteIcon,
+.errorIcon {
+  width: 16px;
+  height: 16px;
+}
+
+.errorIcon {
+  color: var(--blood);
+}
+
+/* ---------- The two live paragraphs ---------- */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The safe-mode view's sheet keeps these words off its card (`safe-mode-view.module.css`). */
+.progress {
+  position: absolute;
+  right: var(--space-8);
+  bottom: var(--space-4);
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+/* A tint goes under forced colours, so each notice gets a border. */
+@media (forced-colors: active) {
+  .note,
+  .error {
+    border: 1px solid CanvasText;
   }
 }

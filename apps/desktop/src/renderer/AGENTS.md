@@ -6,7 +6,7 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 
 ## Architectural Dependencies
 
-- React and `react-dom`; CSS Modules; `@phosphor-icons/react`; `@fontsource/*` fonts.
+- React and `react-dom`; CSS Modules; `@fontsource/*` fonts.
 - The preload API `window.slopstop`, typed by `window.d.ts` from `../shared/desktop-api.ts`.
 - `@slopstop/protocol` types and pure helpers. `effect` only as the pure `Match` matcher; no Effect runtime.
 
@@ -24,7 +24,7 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 - `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow.
 - `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries, foot and the Esc hook, which the removal's Sheet also uses, `registration-fake.ts`). `outcomes.ts` owns the Unknown result and no-answer words (`unknownResult`) for both flows.
 - `remove-from-list/`: the removal flow, shown as a Sheet over the centre (`use-remove-from-list.ts` and `removal-view.tsx` as the Sheet's content: the confirmation, then a failure as an outcome).
-- Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/seixo.module.css`, legacy `global.css` and `legacy-shell.css`.
+- Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/base.css` (the window-wide rules), `theme/seixo.module.css`.
 - Test support: `test-api.ts`, `test-setup.ts`.
 
 ## Narrow Window Rules (`useSidebar` in `projects-workspace.tsx`)
@@ -61,13 +61,14 @@ Views never call the preload; focus, announce and refresh come through a `Host` 
 
 ## Seixo Tokens (One Owner, Checked Against DESIGN.md)
 
-`theme/tokens.css` holds every custom property in one `:root` rule, with values equal to the `DESIGN.md` front matter (`theme/seixo-tokens.test.ts`). No colour literals outside tokens; derived tones use `rgb(from var(--x) r g b / a)`. Region selectors are scoped to a module class. `.seixo` resets with `all: revert` so legacy values do not leak in.
+`theme/tokens.css` holds every custom property in one `:root` rule, with values equal to the `DESIGN.md` front matter (`theme/seixo-tokens.test.ts`). No colour literals outside tokens; derived tones use `rgb(from var(--x) r g b / a)`. Region selectors are scoped to a module class. `.seixo` resets its descendants with `all: revert`, with no specificity, so each class wins over it.
 
 ## Critical Invariants and Boundaries
 
 - NO Electron or Node imports in renderer source: all I/O goes through `window.slopstop` (no gate enforces this; the package tsconfig includes `node` types).
 - NO Effect runtime; pure `Match` is the only `effect` use.
-- `legacy-shell.css`, `global.css` and `projects-workspace.module.css` are transitional, inside `@layer legacy-shell`, and may only use `--legacy-*` properties that `legacy-shell.css` declares (until PORT-PLAN slice 3).
+- `theme/base.css` owns the window-wide rules: the page, the selection, the scrollbars and the focus line of anything no screen styles (a container that scrolls). It names NO element of a screen, such as a button or a heading: such a rule would win over the Seixo reset. No sheet uses a layer.
+- `projects-workspace.module.css` holds the section every screen sits in, so each of its selectors is one compound of classes, with no combinator and no element.
 - Accessibility: `aria-disabled` with an announced reason instead of `disabled`; one polite live region in the page fed by `host.announce`, and the Sheet's own, which copies only the announcements numbered after the Sheet was asked for, and none the page made while the Sheet was still closed (the page behind a modal dialog is not read); step headings take focus; every icon is `aria-hidden`.
 - The Sheet renders inside the frame's work area (the focus ring rule lives there) and the centre keeps the Project view behind it. The removal is a Sheet too; only one of the two can be open, since the page behind a modal Sheet cannot be reached. The add flow shows no Sheet while its folder choice is pending (`choosing`); a row's Remove is unavailable then (`aria-disabled`, says why when pressed), so a removal can never start under an add.
 

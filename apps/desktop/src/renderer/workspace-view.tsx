@@ -1,8 +1,8 @@
-import { MinusCircleIcon } from "@phosphor-icons/react";
 import type { ProjectActivationId, ProjectId } from "@slopstop/protocol";
 import { flowRunning } from "./add-repository/flow-view.js";
 import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
+import { RunaIcon } from "./icons/runa-icon.js";
 import { ChooseProject } from "./projects/choose-project.js";
 import styles from "./projects-workspace.module.css";
 import type { RemovalScreen, useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
@@ -132,18 +132,19 @@ function ActiveWorkspace(
   );
 }
 
-/** The latest note of what just happened, and the selection error, in their current markup. */
+/** The latest note of what just happened, and the selection error, as the list's notices look. */
 function WorkspaceNotes(props: Readonly<{ note: string | undefined; error: string | null }>) {
   return (
     <>
       {props.note === undefined ? null : (
-        <p className={styles["cancelNote"]} role="status">
-          <MinusCircleIcon size={16} aria-hidden="true" />
+        <p className={styles["note"]} role="status">
+          <RunaIcon name="info" className={styles["noteIcon"]} />
           {props.note}
         </p>
       )}
       {props.error ? (
         <p className={styles["error"]} role="alert">
+          <RunaIcon name="circle-x" className={styles["errorIcon"]} />
           {props.error}
         </p>
       ) : null}

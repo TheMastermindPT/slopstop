@@ -1,7 +1,7 @@
 /*
- * Seixo, scoped to the Conversation region root (design G22). The old shell is wrapped in
- * `@layer legacy-shell`; this unlayered, zero-specificity reset removes every legacy value from
- * region elements, while SVG presentation attributes and custom properties stay.
+ * Seixo, scoped to the roots that carry the class (design G22). This reset takes the browser's own
+ * values for every element under a root, with no specificity, so each class wins over it; SVG
+ * presentation attributes and custom properties stay.
  */
 :where(.seixo *:not(svg, svg *)) {
   all: revert;

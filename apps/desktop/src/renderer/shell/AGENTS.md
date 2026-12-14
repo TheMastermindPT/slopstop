@@ -7,7 +7,7 @@ The renderer's window chrome: skip button, rune title bar (the banner), frame gr
 ## Architectural Dependencies
 
 - React function components with `Readonly<>` props; only `useEffect`, `useLayoutEffect`, `useRef`, `useState`. No Effect runtime.
-- One CSS Module per component, unlayered so it wins over the legacy shell's layered rules; shares `../theme/seixo.module.css` and theme tokens.
+- One CSS Module per component, with no layer; shares `../theme/seixo.module.css` and theme tokens. The window-wide rules are `../theme/base.css`'s and name no element of a screen.
 - Electron drag regions through CSS only (`app-region`, `env(titlebar-area-*)`), which work because main sets `titleBarStyle: "hidden"` plus `titleBarOverlay`.
 - From protocol, only the `HarnessStatus` type. No shell file calls `window.slopstop`.
 

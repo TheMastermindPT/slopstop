@@ -136,7 +136,7 @@ Each guide below has a `CLAUDE.md` shim beside it. Read the closest one before c
 
 - `apps/desktop/AGENTS.md`: Electron root, Forge and Vite configs, preload bridge, shared code, desktop integration tests.
 - `apps/desktop/src/main/AGENTS.md`: main process, runtime, harness supervision, gated IPC, security, zoom and package-smoke proofs.
-- `apps/desktop/src/renderer/AGENTS.md`: React workspace, add and removal flows, theme tokens and legacy styles.
+- `apps/desktop/src/renderer/AGENTS.md`: React workspace, add and removal flows, theme tokens and window-wide styles.
 - `apps/desktop/src/renderer/shell/AGENTS.md`: window chrome, focus headings, F6 zones, drag regions.
 - `apps/desktop/src/renderer/conversation/AGENTS.md`: conversation memory, save outcomes and status line.
 - `apps/desktop/tests/e2e/AGENTS.md`: Playwright journeys and the packaged-app smoke.

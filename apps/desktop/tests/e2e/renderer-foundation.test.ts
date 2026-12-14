@@ -1,6 +1,6 @@
 import { readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
-import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   axeViolations,
   cspViolations,
@@ -11,6 +11,7 @@ import {
   sizeContent,
   workspaceSelector,
 } from "./accessibility.js";
+import { replaceHandlers } from "./conversation-window.js";
 import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
 import { seedProjectsNamed, seedTwoProjects } from "./harness-seed.js";
 import { temporaryRoot } from "./temporary-root.js";
@@ -308,25 +309,56 @@ test("passes the accessibility harness on the region frame", async () => {
   await expectNoHarnessRequestFailure(userData);
 });
 
-/**
- * The old shell's look that is left to read: the body's computed values on `main` at `6a41350`,
- * which S4a must keep. The old button look has no button this
- * journey can show since the removal became a Sheet (`sp-s4-removal-sheet`, intent D36); the body
- * facts stay until `sp-s7-legacy-layer-out`.
- */
-const legacyLook = {
-  bodyBackground: "rgb(16, 20, 17)",
-  bodyColor: "rgb(240, 242, 239)",
-  bodyOverflow: "hidden",
-};
+const inkMuted = "rgb(154, 163, 171)";
+const noBackground = "rgba(0, 0, 0, 0)";
 
-function legacyFacts(page: Page) {
-  return page.evaluate(() => {
+/**
+ * The window's own look and the centre's idle layout, with no Project open and nothing running: the
+ * hidden announcer and the empty progress text take no room beside the workspace section.
+ */
+function windowLook(page: Page) {
+  return page.evaluate((workspace) => {
+    const root = getComputedStyle(document.documentElement);
     const body = getComputedStyle(document.body);
+    const found = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`Nothing matches ${selector}.`);
+      return element;
+    };
+    const main = found("main");
+    const section = found(workspace);
+    const progress = found("#ws-progress");
+    const announcer = found("[data-frame-centre] > p:not(#ws-progress)");
+    const box = (element: Element | null) => JSON.stringify(element?.getBoundingClientRect());
     return {
-      bodyBackground: body.backgroundColor,
-      bodyColor: body.color,
-      bodyOverflow: body.overflow,
+      colourScheme: root.colorScheme,
+      firstFont: root.fontFamily.split(",")[0]?.replaceAll('"', ""),
+      background: body.backgroundColor,
+      colour: body.color,
+      overflow: body.overflow,
+      mainBackground: getComputedStyle(main).backgroundColor,
+      progress: {
+        text: progress.textContent,
+        background: getComputedStyle(progress).backgroundColor,
+        padding: getComputedStyle(progress).padding,
+      },
+      announcer: [announcer.clientWidth, announcer.clientHeight],
+      sectionFillsCentre: box(section) === box(section.parentElement),
+    };
+  }, workspaceSelector);
+}
+
+/** The progress text: what it says, how it looks and how far it is from the window's edges. */
+function progressFacts(page: Page) {
+  return page.locator("#ws-progress").evaluate((progress) => {
+    const style = getComputedStyle(progress);
+    const box = progress.getBoundingClientRect();
+    return {
+      text: progress.textContent,
+      colour: style.color,
+      fontSize: style.fontSize,
+      fromRight: window.innerWidth - box.right,
+      fromBottom: window.innerHeight - box.bottom,
     };
   });
 }
@@ -334,6 +366,149 @@ function legacyFacts(page: Page) {
 function workspacePadding(page: Page) {
   return page.locator(workspaceSelector).evaluate((section) => getComputedStyle(section).padding);
 }
+
+/** The width of the Projects sidebar's vertical scrollbar. */
+function sidebarScrollbar(page: Page) {
+  return page.locator('aside[aria-label="Projects"]').evaluate((sidebar: HTMLElement) => {
+    const style = getComputedStyle(sidebar);
+    const borders =
+      Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth);
+    return sidebar.offsetWidth - sidebar.clientWidth - borders;
+  });
+}
+
+type Stop = Readonly<{
+  name: string;
+  /** Whether its content is higher than its box. */
+  scrolls: boolean;
+  outline: Readonly<{ style: string; width: string; colour: string; offset: string }>;
+}>;
+
+/** More presses than any window of these journeys has stops. */
+const mostStops = 60;
+
+/**
+ * Reads the element that has focus once the frame has settled, and marks it with its place in
+ * `data-stop`; `null` for one already marked.
+ */
+function readStop(page: Page, place: number): Promise<Stop | null> {
+  return page.evaluate(async (mark) => {
+    for (let frame = 0; frame < 2; frame += 1)
+      await new Promise((settled) => requestAnimationFrame(settled));
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement)) throw new Error("Nothing has focus.");
+    if (element.dataset["stop"] !== undefined) return null;
+    element.dataset["stop"] = String(mark);
+    const words = element instanceof HTMLButtonElement ? element.textContent : "";
+    const style = getComputedStyle(element);
+    return {
+      name: `${element.tagName.toLowerCase()} ${element.ariaLabel ?? words}`.trim(),
+      scrolls: element.scrollHeight > element.clientHeight,
+      outline: {
+        style: style.outlineStyle,
+        width: style.outlineWidth,
+        colour: style.outlineColor,
+        offset: style.outlineOffset,
+      },
+    };
+  }, place);
+}
+
+/** Presses Tab from the page's first stop until a stop repeats, and reads each stop. */
+async function tabStops(page: Page): Promise<Stop[]> {
+  await page.locator("#skip-to-attention").focus();
+  const stops: Stop[] = [];
+  for (let press = 0; press < mostStops; press += 1) {
+    const stop = await readStop(page, press);
+    if (stop === null) return stops;
+    stops.push(stop);
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(
+    `no stop repeated in ${mostStops} presses: ${stops.map((stop) => stop.name).join(", ")}`,
+  );
+}
+
+const namesOf = (stops: readonly Stop[]) => stops.map((stop) => stop.name);
+const automaticOutlines = (stops: readonly Stop[]) =>
+  namesOf(stops.filter((stop) => stop.outline.style === "auto"));
+
+/** The window-wide focus line: frost, drawn inside the edge where the window cannot cut it. */
+const focusLine = { style: "solid", width: "2px", colour: "rgb(156, 201, 224)", offset: "-2px" };
+
+/**
+ * Requires a workspace section whose content is higher than its box, so it scrolls; then walks every
+ * stop, requires the section among them and reads its focus line.
+ */
+async function expectSectionStop(page: Page) {
+  const tooHigh = await page
+    .locator(workspaceSelector)
+    .evaluate((section) => section.scrollHeight > section.clientHeight);
+  expect(tooHigh, "the section does not scroll").toBe(true);
+  const stops = await tabStops(page);
+  const section = stops.find((stop) => stop.name === "section Project workspace");
+  expect(section, `the section is not a Tab stop: ${namesOf(stops).join(", ")}`).toBeDefined();
+  expect(section?.scrolls, "the section no longer scrolls once it has focus").toBe(true);
+  expect.soft(section?.outline).toEqual(focusLine);
+  expect.soft(automaticOutlines(stops)).toEqual([]);
+}
+
+/** The computed look of the centre's note or error line. */
+function noticeLook(notice: Locator) {
+  return notice.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const icon = element.querySelector("svg");
+    return {
+      background: style.backgroundColor,
+      radius: style.borderRadius,
+      borders: style.borderWidth,
+      colour: style.color,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      iconColour: icon === null ? "no icon" : getComputedStyle(icon).color,
+    };
+  });
+}
+
+/** The list notice's text, which the note and the error line share. */
+const noticeText = {
+  radius: "12px",
+  borders: "0px",
+  colour: inkMuted,
+  fontSize: "12px",
+  lineHeight: "16px",
+};
+
+/** Whether each side of an element has a border that is drawn. */
+const hasVisibleBorder = (notice: Locator) =>
+  notice.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return ["top", "right", "bottom", "left"].every(
+      (side) =>
+        style.getPropertyValue(`border-${side}-style`) !== "none" &&
+        Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
+    );
+  });
+
+/** Whether each line of a notice's text is inside its box, and whether the section scrolls sideways. */
+function longCodeFacts(notice: Locator) {
+  return notice.evaluate((element, workspace) => {
+    const section = element.closest(workspace);
+    const box = element.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return {
+      textInside: [...text.getClientRects()].every(
+        (line) => line.left >= box.left && line.right <= box.right,
+      ),
+      sectionScrollsSideways: section === null || section.scrollWidth > section.clientWidth,
+    };
+  }, workspaceSelector);
+}
+
+const centreNote = (page: Page) =>
+  page.locator(workspaceSelector).getByRole("status").filter({ hasText: "Cancelled." });
+const centreError = (page: Page) => page.locator(workspaceSelector).getByRole("alert");
 
 const globalTokens = {
   "--canvas": "#050606",
@@ -475,20 +650,49 @@ test("gives the whole window the theme tokens", async () => {
   await expectNoHarnessRequestFailure(userData);
 });
 
-test("keeps the old shell's look", async () => {
-  test.setTimeout(150_000);
-  const { application, page, errors, proof, userData, projects } = await seededLaunch();
+/** The window at 1280 by 800 with its Projects listed, so the next press is taken. */
+async function projectsListed(application: ElectronApplication, page: Page) {
+  await sizeContent(application, page, 1280, 800);
+  await expect(
+    page.getByRole("button", { name: "Open Project repository-a", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+}
+
+test("LO-B1: gives the window Ragnarok's own look and keeps the centre's layout", async () => {
+  test.setTimeout(240_000);
+  const seed = await temporaryRoot("sp-s7-look-");
+  const seeded = path.join(seed, "user-data");
+  const [first] = await seedProjectsNamed(seeded, manyProjects);
+  if (first === undefined) throw new Error("Seeded Projects missing");
+  const { application, page, errors, proof, userData } = await launch(seeded);
   try {
+    await projectsListed(application, page);
+    expect.soft(await windowLook(page)).toEqual({
+      colourScheme: "dark",
+      firstFont: "Red Hat Text",
+      background: "rgb(5, 6, 6)",
+      colour: "rgb(236, 239, 241)",
+      overflow: "hidden",
+      mainBackground: noBackground,
+      progress: { text: "", background: noBackground, padding: "0px" },
+      announcer: [1, 1],
+      sectionFillsCentre: true,
+    });
+    expect.soft(await workspacePadding(page)).toBe("32px");
+    await sizeContent(application, page, 700, 800);
+    expect.soft(await workspacePadding(page)).toBe("16px");
+    await sizeContent(application, page, 640, 480);
+    expect.soft(await sidebarScrollbar(page)).toBe(10);
+
+    await openReadWrite(application, page);
+    for (const width of [1280, 700]) {
+      await sizeContent(application, page, width, 800);
+      expect.soft(await workspacePadding(page)).toBe("0px");
+      expect.soft((await regionGeometry(page)).fills).toBe(true);
+    }
+
     await sizeContent(application, page, 1280, 800);
-    await expect(
-      page.getByRole("button", { name: "Open Project repository-a", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
-    expect(await legacyFacts(page)).toEqual(legacyLook);
-    expect(await workspacePadding(page)).toBe("32px");
-    const [first] = projects;
-    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
-    await expect(page.getByText("Read-write", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Open Project repository-b", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Project repository-b", exact: true }),
@@ -505,7 +709,21 @@ test("keeps the old shell's look", async () => {
     await expect(safeProject).toContainText("Runtime missing");
     await safeProject.click();
     await expect(page.getByText("Writes unavailable", { exact: false })).toBeVisible();
-    expect(await workspacePadding(page)).toBe("32px");
+    expect.soft(await workspacePadding(page)).toBe("32px");
+
+    await replaceHandlers(application, [
+      { channel: "projects:activate", answers: ["hang"] },
+      { channel: "projects:switch", answers: ["hang"] },
+    ]);
+    await page.getByRole("button", { name: "Open Project repository-b", exact: true }).click();
+    await expect(page.locator("#ws-progress")).not.toBeEmpty();
+    expect.soft(await progressFacts(page)).toEqual({
+      text: "Opening Project…",
+      colour: inkMuted,
+      fontSize: "14px",
+      fromRight: 32,
+      fromBottom: 16,
+    });
     expect(errors).toEqual([]);
   } finally {
     await application.close();
@@ -525,6 +743,147 @@ async function cancelAnAdd(application: ElectronApplication, page: Page, folder:
     page.locator(workspaceSelector).getByText("Cancelled. Nothing was run.", { exact: true }),
   ).toBeVisible();
 }
+
+test("LO-B1: draws a line of its own at every Tab stop with a Project open", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, userData } = await seededLaunch();
+  try {
+    await openReadWrite(application, page);
+    const stops = await tabStops(page);
+    const rail = page.getByRole("navigation", { name: "Activity" });
+    for (const stop of [
+      rail.getByRole("button", { name: "Projects", exact: true }),
+      rail.getByRole("button", { name: "Attention", exact: true }),
+      page.getByRole("button", { name: "Refresh", exact: true }),
+      page.getByRole("textbox", { name: "Message" }),
+    ])
+      await expect.soft(stop).toHaveAttribute("data-stop");
+    expect.soft(automaticOutlines(stops)).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+test("LO-B1: draws the focus line on the workspace section when it scrolls", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, proof, userData } = await seededLaunch();
+  try {
+    await projectsListed(application, page);
+    await cancelAnAdd(application, page, proof);
+    await setZoom(application, page, { factor: 2, width: 1280, height: 800 });
+    await expectSectionStop(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+test("LO-B1: draws the focus line on the workspace section below a stacked sidebar", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, userData } = await seededLaunch();
+  try {
+    await projectsListed(application, page);
+    await page
+      .getByRole("navigation", { name: "Activity" })
+      .getByRole("button", { name: "Attention", exact: true })
+      .click();
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    await expect(page.locator('aside[aria-label="Attention"]')).toBeVisible();
+    await expectSectionStop(page);
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+test("LO-B2: draws the note as the list's notices", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, proof, userData } = await seededLaunch();
+  try {
+    await projectsListed(application, page);
+    await cancelAnAdd(application, page, proof);
+    const notice = centreNote(page);
+    expect
+      .soft(await noticeLook(notice))
+      .toMatchObject({ background: "rgb(16, 18, 20)", ...noticeText });
+    await page.emulateMedia({ forcedColors: "active" });
+    expect.soft(await hasVisibleBorder(notice), "the note's border").toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+test("LO-B2: draws the error line as the list's notices, below a note", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, proof, userData, projects } = await seededLaunch();
+  const unavailable = {
+    status: "unavailable",
+    diagnostic: {
+      code: "PROJECT_STORAGE_UNAVAILABLE",
+      message: "Storage is unavailable.",
+      retryable: true,
+    },
+  };
+  try {
+    await openReadWrite(application, page);
+    await cancelAnAdd(application, page, proof);
+    const target = { ...unavailable, request: { projectId: projects[1].projectId } };
+    await replaceHandlers(application, [
+      { channel: "projects:activate", answers: [unavailable] },
+      {
+        channel: "projects:switch",
+        answers: [{ status: "target-result", sourceReleased: false, target }],
+      },
+    ]);
+    await page.getByRole("button", { name: "Open Project repository-b", exact: true }).click();
+    const error = centreError(page);
+    await expect(error).toHaveText("PROJECT_STORAGE_UNAVAILABLE: Storage is unavailable.");
+    await expect(page.locator(regionSelector)).toBeVisible();
+    const strip = await centreNote(page).evaluate((element) => {
+      const below = element.nextElementSibling;
+      return {
+        padding: element.parentElement && getComputedStyle(element.parentElement).padding,
+        errorIsNext: below?.getAttribute("role") === "alert",
+        gap: (below?.getBoundingClientRect().top ?? 0) - element.getBoundingClientRect().bottom,
+      };
+    });
+    expect.soft(strip).toMatchObject({ padding: "32px 32px 0px", errorIsNext: true });
+    expect.soft(strip.gap).toBeGreaterThanOrEqual(8);
+
+    // A reload leaves no Project open, so the same answer comes from the first open.
+    await page.reload();
+    await projectsListed(application, page);
+    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+    await expect(error).toHaveText("PROJECT_STORAGE_UNAVAILABLE: Storage is unavailable.");
+    await expect(
+      page.getByRole("heading", { name: "Choose a Project", exact: true }),
+    ).toBeVisible();
+    expect.soft(await noticeLook(error)).toEqual({
+      background: "rgb(42, 21, 19)",
+      ...noticeText,
+      iconColour: "rgb(229, 118, 106)",
+    });
+    await page.emulateMedia({ forcedColors: "active" });
+    expect.soft(await hasVisibleBorder(error), "the error line's border").toBe(true);
+    await page.emulateMedia({ forcedColors: "none" });
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    expect
+      .soft(await longCodeFacts(error))
+      .toEqual({ textInside: true, sectionScrollsSideways: false });
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
 
 /** The colours, borders and font where the idle-note strip meets the region. */
 function noteStripSeam(page: Page) {

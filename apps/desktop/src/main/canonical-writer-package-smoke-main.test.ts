@@ -667,7 +667,7 @@ describe("the window chrome in main", () => {
     );
   });
 
-  it("creates the main window through the window chrome", async () => {
+  it("LO-B5: creates the main window through the window chrome", async () => {
     await onPlatform("win32", ordinaryLaunch);
     expect(ports.window).toHaveBeenCalledExactlyOnceWith({
       width: 1120,
@@ -675,7 +675,7 @@ describe("the window chrome in main", () => {
       minWidth: 640,
       minHeight: 480,
       show: false,
-      backgroundColor: "#101411",
+      backgroundColor: "#050606",
       titleBarStyle: "hidden",
       titleBarOverlay: { color: "#050606", symbolColor: "#9aa3ab", height: 44 },
       webPreferences: {

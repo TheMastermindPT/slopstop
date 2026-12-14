@@ -57,7 +57,7 @@ async function overlayArea(page: Page): Promise<Area> {
   return area ?? noArea;
 }
 
-/** The banner, its heading, its mark and the old shell, measured in the page. */
+/** The banner, its heading, its mark and the frame under it, measured in the page. */
 function barLayout(page: Page) {
   return page.evaluate((selector) => {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -303,7 +303,7 @@ test("keeps the real window locked down", async () => {
           backgroundColor: window?.getBackgroundColor().toLowerCase(),
         };
       }),
-    ).toEqual({ minimumSize: [640, 480], backgroundColor: "#101411" });
+    ).toEqual({ minimumSize: [640, 480], backgroundColor: "#050606" });
     // Read through the main process: the page's own frame still waits for the refused navigation.
     const afterRefusal: unknown = await application.evaluate(
       ({ BrowserWindow }, selector) =>

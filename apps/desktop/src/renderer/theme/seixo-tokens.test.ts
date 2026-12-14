@@ -103,24 +103,38 @@ const rendererStyleSheets = readdirSync(renderer, { recursive: true, withFileTyp
   .filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
   .map((entry) => path.join(entry.parentPath, entry.name));
 
+/** A style sheet without its comments, with every other line where it was. */
+const withoutComments = (css: string) =>
+  css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ""));
+
 /** The custom properties a style sheet declares, comments removed, in order. */
 const customProperties = (css: string) =>
-  [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[\s;{])(--[\w-]+)\s*:/g)].map(
-    (match) => match[1] ?? "",
-  );
+  [...withoutComments(css).matchAll(/(?:^|[\s;{])(--[\w-]+)\s*:/g)].map((match) => match[1] ?? "");
 
-type Rule = { selector: string; body: string; media: string | null };
+/** The 1-based line of `index` in `source`, whose own first line is `first`. */
+const lineAt = (source: string, index: number, first = 1) =>
+  first + source.slice(0, index).split("\n").length - 1;
 
-/** The style rules of a CSS file, with the `@media` query that contains each, if any. */
-function rules(css: string): Rule[] {
-  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+type Rule = { selector: string; body: string; media: string | null; line: number };
+
+/**
+ * The style rules of a CSS file, each with the line its selector starts on and the `@media` query
+ * that contains it, if any.
+ */
+function rules(css: string, first = 1): Rule[] {
+  const source = withoutComments(css);
   const found: Rule[] = [];
   const pattern = /(@media[^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}|([^{}@]+)\{([^{}]*)\}/g;
   for (const match of source.matchAll(pattern)) {
     if (match[1] !== undefined) {
-      for (const inner of rules(match[2] ?? "")) found.push({ ...inner, media: match[1].trim() });
+      const line = lineAt(source, match.index + match[1].length + 1, first);
+      for (const inner of rules(match[2] ?? "", line))
+        found.push({ ...inner, media: match[1].trim() });
     } else {
-      found.push({ selector: (match[3] ?? "").trim(), body: match[4] ?? "", media: null });
+      const selector = match[3] ?? "";
+      const start = match.index + selector.length - selector.trimStart().length;
+      const line = lineAt(source, start, first);
+      found.push({ selector: selector.trim(), body: match[4] ?? "", media: null, line });
     }
   }
   return found;
@@ -143,11 +157,6 @@ function selectorList(selector: string): string[] {
   return [...parts, current.trim()];
 }
 
-const legacyClasses = new Set(
-  [
-    ...read(path.join(renderer, "projects-workspace.module.css")).matchAll(/\.([a-zA-Z][\w-]*)/g),
-  ].map((match) => match[1]),
-);
 const conversation = path.join(renderer, "conversation");
 const regionModules = [
   path.join(renderer, "theme/seixo.module.css"),
@@ -233,6 +242,110 @@ function contrast(pair: { foreground: ToneName; background: ToneName }): number 
 
 const token = (name: ToneName) => tokenDeclarations(`--${name}`).values[0] ?? "";
 
+/** A renderer file's path as the LO-B3 rows name it. */
+const nameOf = (file: string) => path.relative(renderer, file).replaceAll("\\", "/");
+
+/** Every match of `pattern` in a file's source, as "file:line: match". */
+const matchesIn = (file: string, pattern: RegExp, source = withoutComments(read(file))) =>
+  [...source.matchAll(pattern)].map(
+    (match) => `${nameOf(file)}:${lineAt(source, match.index)}: ${match[0]}`,
+  );
+
+/** Every fault `faultsOf` finds in a sheet's rules, as "file:line: selector: fault". */
+const ruleFaults = (file: string, faultsOf: (rule: Rule) => string[]) =>
+  rules(read(file)).flatMap((rule) =>
+    faultsOf(rule).map((fault) => `${nameOf(file)}:${rule.line}: ${rule.selector}: ${fault}`),
+  );
+
+const declarationsIn = (rule: Rule) =>
+  rule.body
+    .split(";")
+    .map(normalise)
+    .filter((declaration) => declaration !== "");
+
+/** The declarations of a rule that hold a colour literal not derived from a token. */
+const ownColours = (rule: Rule) =>
+  declarationsIn(rule).filter((declaration) =>
+    holdsColour(declaration.replace(/\brgb\(from var\(--[\w-]+\) r g b \/ [\d.]+%?\)/g, "")),
+  );
+
+/** What the window-wide sheet may name: the page itself, never an element of a screen. */
+const windowWide =
+  /^(?::root|html|body|#root|\*|:where\(:focus-visible\)|::selection|::-webkit-scrollbar(?:-[a-z]+)?)$/;
+
+/** All that two window-wide rules may declare, in alphabetical order. */
+const windowWideValues: Readonly<Record<string, string[]>> = {
+  "*": ["box-sizing: border-box"],
+  "::selection": ["background: rgb(from var(--frost) r g b / 0.28)", "color: var(--ink)"],
+};
+const scrollbarThumb = "::-webkit-scrollbar-thumb";
+
+/** What is wrong with one rule of the window-wide sheet. */
+function windowWideFaults(rule: Rule): string[] {
+  const declarations = declarationsIn(rule).sort();
+  const background = declarations.find((declaration) =>
+    /^background(?:-color)?:/.test(declaration),
+  );
+  return selectorList(rule.selector).flatMap((selector) => {
+    const faults = windowWide.test(selector) ? ownColours(rule) : ["names more than the page"];
+    const expected = windowWideValues[selector];
+    if (expected !== undefined && declarations.join() !== expected.join())
+      faults.push(`is not "${expected.join("; ")}"`);
+    if (selector === scrollbarThumb && !background?.endsWith(": var(--line-strong)"))
+      faults.push("is not the strong line's token");
+    return faults;
+  });
+}
+
+/** One compound of classes, pseudo-classes allowed: nothing wider than a screen's own classes. */
+const oneCompound = /^(?:\.[a-zA-Z][\w-]*)+(?::[\w-]+(?:\([^\s>+~]*\))?)*$/;
+
+describe("a renderer without the old layer", () => {
+  it("LO-B3: uses only custom properties that tokens.css declares", () => {
+    const declared = new Set(customProperties(tokens));
+    const undeclared = rendererStyleSheets
+      .flatMap((file) => matchesIn(file, /(?<=var\(\s*)--[\w-]+/g))
+      .filter((use) => !declared.has(use.slice(use.lastIndexOf(" ") + 1)));
+    expect(undeclared).toEqual([]);
+  });
+
+  it("LO-B3: has no layer in any style sheet", () => {
+    expect(rendererStyleSheets.flatMap((file) => matchesIn(file, /@layer[^{;]*/g))).toEqual([]);
+  });
+
+  it("LO-B3: keeps the window-wide sheet to the page and to the tokens", () => {
+    const base = path.join(renderer, "theme/base.css");
+    const faults = existsSync(base)
+      ? ruleFaults(base, windowWideFaults)
+      : [`${nameOf(base)}: missing`];
+    expect(faults).toEqual([]);
+    const selectors = rules(read(base)).flatMap((rule) => selectorList(rule.selector));
+    expect(selectors).toEqual(
+      expect.arrayContaining([...Object.keys(windowWideValues), scrollbarThumb]),
+    );
+  });
+
+  it("LO-B3: keeps the workspace's sheet to one compound of classes and to the tokens", () => {
+    const faults = ruleFaults(path.join(renderer, "projects-workspace.module.css"), (rule) => [
+      ...selectorList(rule.selector)
+        .filter((selector) => !oneCompound.test(selector))
+        .map((selector) => `"${selector}" is not one compound of classes`),
+      ...ownColours(rule),
+    ]);
+    expect(faults).toEqual([]);
+  });
+
+  it("LO-B3: imports no Phosphor icon", () => {
+    const imports = readdirSync(renderer, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name))
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .flatMap((file) =>
+        matchesIn(file, /(?:from|import)\s*\(?\s*["']@phosphor-icons[^"']*/g, read(file)),
+      );
+    expect(imports).toEqual([]);
+  });
+});
+
 describe("the Seixo theme module", () => {
   it.each([
     ["colors", 18],
@@ -262,16 +375,11 @@ describe("the Seixo theme module", () => {
     expect(elsewhere).toEqual([]);
   });
 
-  it("declares every custom property in the one root rule of tokens.css", () => {
+  it("LO-B3: declares every custom property in the one root rule of tokens.css", () => {
     const owned = new Set(customProperties(tokens));
     const outside = rendererStyleSheets
       .filter((file) => file !== tokensFile)
-      .flatMap((file) =>
-        customProperties(read(file))
-          .filter((property) => !owned.has(property))
-          .filter((property) => !/^--(?:surface|signal|legacy-[\w-]+)$/.test(property))
-          .map((property) => `${path.relative(renderer, file)}: ${property}`),
-      );
+      .flatMap((file) => matchesIn(file, /(?<=^|[\s;{])--[\w-]+(?=\s*:)/g));
     expect(outside).toEqual([]);
     expect(rules(tokens).map((rule) => rule.selector)).toEqual([":root"]);
     expect(customProperties(tokens)).toEqual([...owned]);
@@ -342,8 +450,6 @@ describe("the Seixo theme module", () => {
         for (const selector of selectorList(rule.selector)) {
           expect(selector).toMatch(/\.[a-zA-Z][\w-]*/);
           expect(selector).not.toMatch(/:root|:global\(|(^|[\s>+~(])(html|body)\b/);
-          const classes = [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((match) => match[1]);
-          expect(classes.filter((name) => legacyClasses.has(name))).toEqual([]);
         }
       }
     }

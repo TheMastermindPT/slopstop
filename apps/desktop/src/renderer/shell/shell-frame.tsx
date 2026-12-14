@@ -24,14 +24,12 @@ export function ShellFrame(
     /** The element that holds the sidebar, in the page only while the sidebar is. */
     sidebarRef?: Ref<HTMLDivElement> | undefined;
     children: ReactNode;
-    /** The work area's look while the old shell's styles still apply to it. */
-    workClassName?: string | undefined;
   }>,
 ) {
   return (
     <div className={styles["frame"]} data-sidebar={props.sidebarPlace}>
       {props.rail}
-      <main className={[styles["work"], props.workClassName].filter(Boolean).join(" ")}>
+      <main className={styles["work"]}>
         <div className={styles["strip"]}>{props.strip}</div>
         {props.sidebarPlace === "closed" ? null : (
           <div ref={props.sidebarRef} className={styles["side"]}>

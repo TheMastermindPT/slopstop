@@ -64,7 +64,7 @@ import {
 } from "./project-storage-package-smoke.js";
 import { runRegistrationPackageSmoke } from "./registration-package-smoke.js";
 import { configureSessionSecurity, lockNavigation } from "./security.js";
-import type { WindowChromeService } from "./window-chrome.js";
+import { canvasColour, type WindowChromeService } from "./window-chrome.js";
 import { reopenWindowWhenNoneIsOpen } from "./window-reopen.js";
 import { broadcastWorkspaceNotification, registerWorkspaceIpc } from "./workspace-ipc.js";
 import { writeWriterProofReport } from "./writer-proof-report.js";
@@ -468,7 +468,7 @@ function createActiveWindow(
   const options: WindowOptions = {
     width: 1120,
     height: 720,
-    backgroundColor: "#101411",
+    backgroundColor: canvasColour,
     devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
     viteName: MAIN_WINDOW_VITE_NAME,
     preload: path.join(__dirname, "preload.js"),
