@@ -317,6 +317,110 @@ test("NW-B8: closes a stacked sidebar that a zoom would draw over the focused me
   }, seedTwoProjects);
 });
 
+/** Notes the width and the frame's mark as each `resize` event arrives; the answer reads them. */
+async function resizeArrivals(page: Page) {
+  const log = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    window.addEventListener("resize", () => {
+      const mark = document.querySelector("[data-sidebar]")?.getAttribute("data-sidebar");
+      seen.push(`${innerWidth} ${mark ?? "wide"}`);
+    });
+    return seen;
+  });
+  return () => log.jsonValue();
+}
+
+test("NL-B1: leaves focus in the centre of a window that becomes wide in one jump", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    const jump = async (content: number, cssWidth: number) => {
+      await application.evaluate(({ BrowserWindow }, contentWidth) => {
+        BrowserWindow.getAllWindows()[0]?.setContentSize(contentWidth, 800);
+      }, content);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(cssWidth);
+    };
+    const work = page.getByRole("heading", { name: "Choose a Project", exact: true });
+    // A render between the new width and the `resize` event hides the fault, so the app is at rest.
+    await expect(page.getByRole("status")).toContainText("Harness ready");
+    await expect(page.getByText("No saved Projects yet.")).toBeVisible();
+    const arrivals = await resizeArrivals(page);
+    const stackWithFocusInTheCentre = async () => {
+      await sizeContent(application, page, 640, 480);
+      await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+      await drawnNarrow(page);
+      await work.evaluate((heading: HTMLElement) => heading.focus());
+      await expect(page.locator('[data-sidebar="overlay"]')).toHaveCount(1);
+      await expect(page.locator("[data-frame-dim]")).toBeHidden();
+      await expect(work).toBeFocused();
+    };
+    for (let round = 1; round <= 3; round += 1) {
+      await stackWithFocusInTheCentre();
+      await jump(1800, 900);
+      await expect(page.locator("[data-sidebar]")).toHaveCount(0);
+      await framePainted(page);
+      const seen = (await arrivals()).join(", ");
+      await expect(work, `round ${round}; the page at each resize: ${seen}`).toBeFocused();
+      await setZoom(application, page, { factor: 1, width: 1800, height: 800 });
+    }
+    // At least one resize came while the sidebar was still drawn over the centre: the fault's order.
+    expect(
+      await arrivals(),
+      "no focus was lost, but the fault's order never came, so the rounds prove nothing",
+    ).toContain("900 overlay");
+    // Still narrow, the sidebar covers the centre, so its heading takes the focus (NW-B8).
+    await stackWithFocusInTheCentre();
+    await jump(1200, 600);
+    await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeFocused();
+    expect(await arrivals()).toContain("600 overlay");
+  });
+});
+
+/** The open sidebar's own plane and right edge, as the page computes them. */
+const sidebarPlane = (page: Page, name: string) =>
+  page.locator(`aside[aria-label="${name}"]`).evaluate((sidebar) => {
+    const style = getComputedStyle(sidebar);
+    return {
+      background: style.backgroundColor,
+      edge: `${style.borderRightWidth} ${style.borderRightStyle}`,
+    };
+  });
+
+test("NL-B5: draws the sidebar on the iron plane only while it is over the centre", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    const rail = page.getByRole("navigation", { name: "Activity" });
+    const iron = await computedValue(page, "backgroundColor", "var(--iron)");
+    const canvas = await computedValue(page, "backgroundColor", "var(--canvas)");
+    const edge = "1px solid";
+    for (const name of ["Projects", "Attention"]) {
+      const selector = `aside[aria-label="${name}"]`;
+      await sizeContent(application, page, 1280, 800);
+      await rail.getByRole("button", { name, exact: true }).click();
+      await expect(page.locator(selector)).toBeVisible();
+      await expect(page.locator("[data-sidebar]")).toHaveCount(0);
+      await expect.poll(() => sidebarPlane(page, name)).toEqual({ background: canvas, edge });
+      await sizeContent(application, page, 853, 800);
+      await drawnNarrow(page);
+      expect(await sidebarPlane(page, name)).toEqual({ background: iron, edge });
+      expect(await axeViolations(page, { selector })).toEqual([]);
+      // Forced colours paint no shadow: the border is the open sidebar's one edge.
+      await page.emulateMedia({ forcedColors: "active" });
+      expect((await sidebarPlane(page, name)).edge).toBe(edge);
+      const edgeColour = await page
+        .locator(selector)
+        .evaluate((sidebar) => getComputedStyle(sidebar).borderRightColor);
+      expect(edgeColour).not.toBe("rgba(0, 0, 0, 0)");
+      expect(await axeViolations(page, { selector, forcedColors: true })).toEqual([]);
+      await page.emulateMedia({ forcedColors: "none" });
+      // Stacked, it covers nothing.
+      await sizeContent(application, page, 640, 480);
+      await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+      await expect.poll(() => sidebarPlane(page, name)).toEqual({ background: canvas, edge });
+      await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+    }
+  });
+});
+
 test("NW-B7: scrolls nothing sideways at 640 by 480 and zoom 300%", async () => {
   test.setTimeout(150_000);
   await inShellWindow(async (application, page) => {
@@ -468,6 +572,61 @@ test("SH-B5: gives the current rail item the forged look, the ring under focus a
     expect(forcedText.failures).toEqual([]);
     expect(await axeViolations(page, { selector: railSelector, forcedColors: true })).toEqual([]);
   });
+});
+
+test("NL-B4: draws the current rail item as an outline while its sidebar is closed", async () => {
+  test.setTimeout(150_000);
+  await inShellWindow(async (application, page) => {
+    const look = async () => {
+      const { background, shadow } = await railButtonLook(page, "Projects");
+      return { background, shadow };
+    };
+    const outline = () =>
+      railProjects(page).evaluate((button) => getComputedStyle(button).outlineStyle);
+    const shadowOf = (value: string) => computedValue(page, "boxShadow", value);
+    const none = await computedValue(page, "backgroundColor", "transparent");
+    const closed = {
+      background: none,
+      shadow: await shadowOf("inset 0 0 0 1px var(--line-strong)"),
+    };
+    const forged = {
+      background: await computedValue(page, "backgroundColor", "var(--forged)"),
+      shadow: await shadowOf("var(--shadow-row-lift)"),
+    };
+    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+    await sizeContent(application, page, 853, 800);
+    await drawnNarrow(page);
+    await expect(page.locator("aside")).toHaveCount(0);
+    // The item's background has a transition, so each look is read until it settles.
+    await expect.poll(look).toEqual(closed);
+    await tabTo(page, "Projects");
+    await expect
+      .poll(look)
+      .toEqual({ background: none, shadow: await shadowOf("var(--focus-ring)") });
+    expect(await axeViolations(page, { selector: railSelector })).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("aside")).toHaveCount(1);
+    await expect.poll(look).toEqual(forged);
+    await page.keyboard.press("Escape");
+    await expect(railProjects(page)).toBeFocused();
+    await page.emulateMedia({ forcedColors: "active" });
+    const highlight = await computedValue(page, "borderTopColor", "Highlight");
+    const marked = await railButtonLook(page, "Projects");
+    expect([marked.borderStyle, marked.borderColor]).toEqual(["solid", highlight]);
+    expect(await outline()).toBe("solid");
+    expect(await axeViolations(page, { selector: railSelector, forcedColors: true })).toEqual([]);
+    await page.getByRole("textbox", { name: "Message" }).focus();
+    expect(await outline()).toBe("none");
+    await page.emulateMedia({ forcedColors: "none" });
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    await expect.poll(look).toEqual(closed);
+    await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+    await sizeContent(application, page, 1280, 800);
+    await expect(page.locator("[data-sidebar]")).toHaveCount(0);
+    await expect.poll(look).toEqual(forged);
+  }, seedTwoProjects);
 });
 
 test("SH-B13: hands focus to the next Project after a removal is confirmed", async () => {

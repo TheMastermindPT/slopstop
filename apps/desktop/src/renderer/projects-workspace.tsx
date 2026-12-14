@@ -34,7 +34,7 @@ import { type Destination, Rail } from "./shell/rail.js";
 import { centreSelector, dimSelector, ShellFrame, type SidebarPlace } from "./shell/shell-frame.js";
 import { SkipLink } from "./shell/skip-link.js";
 import { TitleBar } from "./shell/title-bar.js";
-import { useNarrowWindow } from "./shell/use-narrow-window.js";
+import { isNarrowNow, useNarrowWindow } from "./shell/use-narrow-window.js";
 import { useZoneKeys } from "./shell/use-zone-keys.js";
 import { type Busy, needsUpgrade, useProjectUpgrade } from "./use-project-upgrade.js";
 import {
@@ -82,8 +82,8 @@ const inCentre = (element: Element | null) =>
 const headingIdOf = (destination: Destination) =>
   destination === "projects" ? projectsHeadingId : attentionHeadingId;
 
-const focusHeadingOf = (destination: Destination) =>
-  document.getElementById(headingIdOf(destination))?.focus();
+const focusHeadingOf = (destination: Destination, options?: FocusOptions) =>
+  document.getElementById(headingIdOf(destination))?.focus(options);
 
 const focusWorkHeading = () => document.getElementById(workHeadingId)?.focus();
 
@@ -143,7 +143,7 @@ function useClosingRules(
 /**
  * Keeps focus from staying under a sidebar that a resize or a zoom draws over the centre: no focus
  * event tells of it. The start rule decides: while the sidebar must be open its heading takes the
- * focus, else the sidebar closes and focus stays.
+ * focus, with no scroll of its list, else the sidebar closes and focus stays.
  */
 function useUncoveredFocus(
   sidebar: Readonly<{ narrow: boolean; over: boolean; destination: Destination }>,
@@ -152,8 +152,10 @@ function useUncoveredFocus(
 ) {
   const { narrow, over, destination } = sidebar;
   const uncover = useEffectEvent(() => {
-    if (!over || !underSidebar(document.activeElement)) return;
-    if (startsOpen) focusHeadingOf(destination);
+    // `over` is the last render's answer; a window that is wide by now covers nothing.
+    const covers = over && isNarrowNow();
+    if (!covers || !underSidebar(document.activeElement)) return;
+    if (startsOpen) focusHeadingOf(destination, { preventScroll: true });
     else close();
   });
   useLayoutEffect(() => {

@@ -73,31 +73,31 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:77-352",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:77-354",
     "first": "const inCentre = (element: Element | null) =>",
     "last": "});"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:428-428",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:430-430",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:441-441",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:443-443",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:453-454",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:455-456",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:669-680",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:671-682",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },

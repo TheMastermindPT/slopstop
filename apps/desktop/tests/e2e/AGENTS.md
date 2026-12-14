@@ -39,6 +39,8 @@ Journeys run `.vite/build/main.cjs` with the dev `electron.exe`; only `package-s
 
 `const rows = [...] as const` plus `for (const row of rows) test(...)`; call `sizeContent`, then `setZoom` only when `factor !== 1`, and multiply CSS px by the factor. `page.screenshot` ignores `setZoomFactor`; for page-only zoom shots use `webContents.capturePage()` through `application.evaluate`, handling a missing window without `!`.
 
+The viewport has its new size a moment before the page answers it: after a resize or a zoom that crosses 860 CSS px, wait for the frame's `data-sidebar` mark to come or go before reading the layout.
+
 ## Critical Invariants and Boundaries
 
 - Fresh build under test: journeys need a fresh `.vite/build`; `package:launch-smoke` reuses `out/`, so run it only after packaging.

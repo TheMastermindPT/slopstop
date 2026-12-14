@@ -744,6 +744,22 @@ describe("an overlay sidebar that comes to cover the centre", () => {
     expect(place()).toEqual(overlay);
     expect(focused()).toBe(refresh);
   });
+
+  it("NL-B1: leaves focus in the centre of a window that is wide before its width query says so", async () => {
+    const { user } = await renderAt(narrow);
+    await user.click(rail("Attention"));
+    const work = await heading("Choose a Project");
+    stack(true);
+    act(() => work.focus());
+    // One jump from a stacked window to a wide one: the page resizes first, and covers nothing.
+    page.width = wide;
+    stack(false);
+    await resizeWithin();
+    expect(focused()).toBe(work);
+    await resize(wide);
+    expect(place()).toEqual({ ...inColumn, sidebars: ["Attention"] });
+    expect(focused()).toBe(work);
+  });
 });
 
 const addButton = () => control("Add existing repository");

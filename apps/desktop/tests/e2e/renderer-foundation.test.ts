@@ -376,6 +376,40 @@ function sidebarScroll(page: Page) {
   });
 }
 
+const scrollProjects = (page: Page) =>
+  page
+    .locator('aside[aria-label="Projects"]')
+    .evaluate((sidebar) => sidebar.scrollTo({ top: 120 }));
+
+/** NL-B2: with no Project in view and a list longer than the window. */
+async function narrowingKeepsTheList(application: ElectronApplication, page: Page) {
+  // In a wide window a press on the rail's current item takes its list to the top.
+  await sizeContent(application, page, 1280, 480);
+  await scrollProjects(page);
+  await page
+    .getByRole("navigation", { name: "Activity" })
+    .getByRole("button", { name: "Projects", exact: true })
+    .click();
+  expect(await sidebarScroll(page)).toEqual({
+    scrollTop: 0,
+    overflowsByMoreThan120: true,
+    focused: "projects-heading",
+  });
+  // A sidebar that comes to cover the centre takes its focus and stays where it was.
+  await page
+    .getByRole("heading", { name: "Choose a Project", exact: true })
+    .evaluate((heading: HTMLElement) => heading.focus());
+  await scrollProjects(page);
+  expect(await sidebarScroll(page)).toMatchObject({ scrollTop: 120, focused: "ws-heading" });
+  await sizeContent(application, page, 853, 480);
+  await expect(page.locator("#projects-heading")).toBeFocused();
+  expect(await sidebarScroll(page)).toEqual({
+    scrollTop: 120,
+    overflowsByMoreThan120: true,
+    focused: "projects-heading",
+  });
+}
+
 test("gives the whole window the theme tokens", async () => {
   test.setTimeout(240_000);
   const proof = await temporaryRoot("sp-s2-scroll-");
@@ -390,19 +424,18 @@ test("gives the whole window the theme tokens", async () => {
     });
     // The new sidebar passes the accessibility scan (review V2).
     expect(await axeViolations(page, { selector: 'aside[aria-label="Projects"]' })).toEqual([]);
-    // SL-B9: the Projects list keeps its scroll position across a sidebar swap.
-    await sizeContent(application, page, 640, 480);
+    const rail = page.getByRole("navigation", { name: "Activity" });
     await expect(
       page.getByRole("button", { name: "Open Project repository-h", exact: true }),
     ).toBeAttached();
-    await page
-      .locator('aside[aria-label="Projects"]')
-      .evaluate((sidebar) => sidebar.scrollTo({ top: 120 }));
+    await narrowingKeepsTheList(application, page);
+    // SL-B9: the Projects list keeps its scroll position across a sidebar swap.
+    await sizeContent(application, page, 640, 480);
+    await scrollProjects(page);
     expect(await sidebarScroll(page)).toMatchObject({
       scrollTop: 120,
       overflowsByMoreThan120: true,
     });
-    const rail = page.getByRole("navigation", { name: "Activity" });
     await rail.getByRole("button", { name: "Attention", exact: true }).click();
     await expect(page.locator('aside[aria-label="Attention"]')).toBeVisible();
     await rail.getByRole("button", { name: "Projects", exact: true }).click();

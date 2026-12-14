@@ -1,5 +1,5 @@
 /*
- * The activity rail (DESIGN.md:342; prototype components.css "Rail"). Unlayered, so it wins over
+ * The activity rail (DESIGN.md:343; prototype components.css "Rail"). Unlayered, so it wins over
  * the old shell's layered rules; the `seixo` class on the rail gives the Seixo focus ring.
  */
 .rail {
@@ -44,6 +44,20 @@
 /* The current item keeps its lift under the Seixo ring. */
 .item[aria-pressed="true"]:focus-visible {
   box-shadow: var(--focus-ring), var(--shadow-row-lift);
+}
+
+/*
+ * The current item while its sidebar is closed, in a narrow window: a line in place of the fill,
+ * and the ring alone under focus. The line is a shadow, because the `outline` property is the focus
+ * mark under forced colours.
+ */
+.item[aria-pressed="true"][aria-expanded="false"] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.item[aria-pressed="true"][aria-expanded="false"]:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 
 /*

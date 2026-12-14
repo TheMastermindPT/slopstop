@@ -48,6 +48,7 @@
   --shadow-composer-lift: 0 10px 28px -14px rgb(0 0 0 / 0.9);
   --shadow-row-lift: 0 8px 20px -12px rgb(0 0 0 / 0.9);
   --shadow-overlay: -24px 0 48px -12px rgb(0 0 0 / 0.8);
+  --shadow-left-overlay: 24px 0 48px -12px rgb(0 0 0 / 0.8);
 
   /* The decided focus ring (decisions §33, `ragnarok-hero/access.css:8-17`). */
   --focus-halo: rgb(from var(--frost) r g b / 0.22);

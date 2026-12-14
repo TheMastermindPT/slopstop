@@ -26,7 +26,14 @@ function designBlock(name: "colors" | "rounded" | "spacing"): [string, string][]
 type DesignSource =
   | { component: "button-primary-hover" | "button-secondary-hover" }
   | {
-      shadow: "Soft lift" | "Button lift" | "Frost lift" | "Composer lift" | "Row lift" | "Overlay";
+      shadow:
+        | "Soft lift"
+        | "Button lift"
+        | "Frost lift"
+        | "Composer lift"
+        | "Row lift"
+        | "Overlay"
+        | "Left overlay";
     }
   | { font: "body" | "code" | "wordmark" };
 
@@ -64,6 +71,7 @@ const expectedProperties: [string, string][] = [
   ["--shadow-composer-lift", designValue({ shadow: "Composer lift" })],
   ["--shadow-row-lift", designValue({ shadow: "Row lift" })],
   ["--shadow-overlay", designValue({ shadow: "Overlay" })],
+  ["--shadow-left-overlay", designValue({ shadow: "Left overlay" })],
   ["--font-text", designValue({ font: "body" })],
   ["--font-code", designValue({ font: "code" })],
   ["--font-mark", designValue({ font: "wordmark" })],

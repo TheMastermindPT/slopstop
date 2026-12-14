@@ -33,7 +33,7 @@ Below 860 CSS px the sidebar is over the centre or not in the page.
 
 - Start rule, asked when the window becomes narrow: open while a Sheet shows or no Project is in view (an open that still waits counts as one). A changed harness connection clears the view, so it opens.
 - It closes on Esc, on a press on the dimmed centre, when focus moves into the centre (not when stacked below 480 CSS px, where it covers nothing) and as a Project opens. Nothing closes it while a Sheet is open; the strip and an open Sheet do not count as the centre. A repeated keydown of a held Esc closes nothing.
-- An overlay never covers focus in the centre. A resize or a zoom sends no focus event, so `useUncoveredFocus` asks on `resize` too: the sidebar closes, or, while the start rule needs it open, its heading takes the focus.
+- An overlay never covers focus in the centre. A resize or a zoom sends no focus event, so `useUncoveredFocus` asks on `resize` too: the sidebar closes, or, while the start rule needs it open, its heading takes the focus and the list does not scroll. `resize` can arrive before or after the frame is redrawn for the new width, so a rule that runs on it asks the width again (`isNarrowNow`).
 - Focus: a sidebar that leaves with focus inside hands it to the rail's current item; an open hands it to the work area's heading, and again to the new heading if the view replaced it; the strip that leaves for a new connection loses it to the sidebar's heading.
 - The Projects scroll position is read in the element's ref cleanup, so every way out is covered. A flow's hand-back (`showProjects`) opens the sidebar and sets no position back.
 

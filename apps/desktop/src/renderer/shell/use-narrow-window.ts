@@ -9,7 +9,11 @@ const narrowQuery = "(width < 860px)";
 /** The page's answer, asked each time; `undefined` on a page with no media queries. */
 const answer = () => window.matchMedia?.(narrowQuery);
 
-const isNarrow = () => answer()?.matches ?? false;
+/**
+ * Whether the window is narrow now, for code that runs outside a render: a `resize` event can come
+ * before the render that follows the new width.
+ */
+export const isNarrowNow = () => answer()?.matches ?? false;
 
 function follow(changed: () => void) {
   const list = answer();
@@ -22,5 +26,5 @@ function follow(changed: () => void) {
  * media-query support reads as wide.
  */
 export function useNarrowWindow(): boolean {
-  return useSyncExternalStore(follow, isNarrow);
+  return useSyncExternalStore(follow, isNarrowNow);
 }
