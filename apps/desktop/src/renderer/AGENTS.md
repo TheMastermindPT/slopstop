@@ -18,8 +18,8 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 ## Module Structure
 
 - Entry and app state: `main.tsx`, `app.tsx`, `window.d.ts`.
-- Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx`, `workspace-hooks.ts`.
-- Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx`, `add-repository-button.tsx`.
+- Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx` (the region and its three centres), `safe-mode-view.tsx` (a Project in view that cannot be written: its head and the card "Writes unavailable", with a line for each database or the failed release's reason), `workspace-hooks.ts`.
+- Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx` (a failed update, shown only inside the safe-mode card; the running line in that card is `aria-hidden`, since the workspace's progress paragraph announces it), `add-repository-button.tsx`.
 - `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule and the sidebar's scroll position.
 - `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow.
 - `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries, foot and the Esc hook, which the removal's Sheet also uses, `registration-fake.ts`). `outcomes.ts` owns the Unknown result and no-answer words (`unknownResult`) for both flows.

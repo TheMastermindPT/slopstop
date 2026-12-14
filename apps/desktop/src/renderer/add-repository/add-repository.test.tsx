@@ -693,7 +693,7 @@ async function addThenStayUpdating(afterAdd: ProjectListResult | Promise<Project
   await press(user, "Confirm registration");
   await heading("repository was added");
   await press(user, "Open Project");
-  await screen.findByText("Updating Project…");
+  await screen.findByText("Updating Project…", { selector: "#ws-progress" });
   return { user, fake };
 }
 

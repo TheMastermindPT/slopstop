@@ -15,7 +15,7 @@ The renderer's window chrome: skip button, rune title bar (the banner), frame gr
 
 - `../projects-workspace.tsx` mounts SkipLink, TitleBar, then ShellFrame around Rail, strip and sidebar, and calls `useZoneKeys()`.
 - `../app.tsx` builds the strip (`HarnessStatusLine`, `useStripShown`, `HarnessStrip`) and passes `onRetry`.
-- `workHeading` is imported by `projects/choose-project.tsx`, `conversation/conversation-region.tsx` and `workspace-view.tsx`; `sheetHeading` by `add-repository/sheet-parts.tsx`.
+- `workHeading` is imported by `projects/choose-project.tsx`, `conversation/conversation-region.tsx` and `safe-mode-view.tsx`; `sheetHeading` by `add-repository/sheet-parts.tsx`.
 - Listed in the shell and port-foundation mutation configs.
 
 ## Module Structure

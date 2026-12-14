@@ -20,6 +20,11 @@ export function projectName(project: Entry): string {
     : project.name;
 }
 
+/** The words for a database's state: "migration required". */
+export function databaseWords(status: ProjectDatabaseHealth["status"]): string {
+  return status.replaceAll("-", " ");
+}
+
 export function safeModeLabel(
   canonical: ProjectDatabaseHealth["status"],
   runtime: ProjectDatabaseHealth["status"],
@@ -29,7 +34,7 @@ export function safeModeLabel(
     { name: "Runtime", status: runtime },
   ]
     .filter(({ status }) => status !== "healthy")
-    .map(({ name, status }) => `${name} ${status.replaceAll("-", " ")}`);
+    .map(({ name, status }) => `${name} ${databaseWords(status)}`);
   return ["Safe mode", ...failures].join(" · ");
 }
 

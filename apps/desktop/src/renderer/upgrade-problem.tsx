@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import styles from "./projects-workspace.module.css";
+import styles from "./safe-mode-view.module.css";
+import seixo from "./theme/seixo.module.css";
 import type { UpgradeProblem as Problem } from "./use-project-upgrade.js";
 
 /**
- * Why the update failed, under the safe-mode view: the sentence, the reason and the reference
+ * Why the update failed, inside the safe-mode card: the sentence, the reason and the reference
  * in one alert, then "Try again" only when the diagnostic says the same request can succeed
  * unchanged. Focus moves into the panel.
  */
@@ -15,16 +16,16 @@ export function UpgradeProblem(props: Readonly<{ problem: Problem; onRetry(): vo
     (retry.current ?? first.current)?.focus();
   }, []);
   return (
-    <div className={styles["actions"]}>
-      <div className={styles["error"]} role="alert">
-        <p ref={first} tabIndex={-1}>
+    <div className={styles["problem"]}>
+      <div className={styles["alert"]} role="alert">
+        <p ref={first} className={styles["text"]} tabIndex={-1}>
           This Project could not be updated. Your data is intact.
         </p>
-        <p>{diagnostic.message}</p>
-        <p className={styles["codeLine"]}>Reference: {diagnostic.code}</p>
+        <p className={styles["text"]}>{diagnostic.message}</p>
+        <p className={styles["code"]}>Reference: {diagnostic.code}</p>
       </div>
       {diagnostic.retryable ? (
-        <button ref={retry} type="button" onClick={props.onRetry}>
+        <button ref={retry} type="button" className={seixo["ghostSm"]} onClick={props.onRetry}>
           Try again
         </button>
       ) : null}

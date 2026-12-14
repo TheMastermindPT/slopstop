@@ -108,7 +108,15 @@ describe("desktop shell", () => {
         expect(workspace.getByText(/Safe mode/).textContent).toContain(`Canonical ${canonical}`);
       expect(workspace.queryByText("Read-write")).toBeNull();
       expect(workspace.queryByText(/are connected/)).toBeNull();
-      expect(workspace.getByText(/Writes unavailable/)).toBeTruthy();
+      const card = within(workspace.getByRole("region", { name: "Writes unavailable" }));
+      expect(card.getByRole("heading", { level: 3, name: "Writes unavailable" })).toBeTruthy();
+      if (canonical === "healthy" && runtime === "corrupt") {
+        const line = card.getByText("Canonical").closest("[data-tone]");
+        expect(line?.getAttribute("data-tone")).toBe("accepted");
+        expect(within(line as HTMLElement).getByText("Healthy")).toBeTruthy();
+        const other = card.getByText("Runtime").closest("[data-tone]");
+        expect(other?.getAttribute("data-tone")).toBe("fault");
+      }
       expect(screen.queryByText("Safe mode · healthy")).toBeNull();
     },
   );

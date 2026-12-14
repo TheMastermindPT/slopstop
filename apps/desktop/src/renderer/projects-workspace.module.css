@@ -21,30 +21,15 @@
     cursor: not-allowed;
     color: var(--legacy-muted);
   }
-  .workspace code {
-    font-family: var(--legacy-font-code);
-    font-size: 0.75rem;
-    overflow-wrap: anywhere;
-    color: var(--legacy-muted);
-  }
   .workspace {
     min-width: 0;
     padding: 2rem;
     overflow-y: auto;
   }
-  .workspace h2 {
-    font-size: 1.4rem;
-    margin: 0 0 1rem;
-    font-weight: 600;
-  }
   .workspace p {
     line-height: 1.6;
     max-width: 65ch;
     color: var(--legacy-muted);
-  }
-  .workspace .access {
-    color: var(--legacy-ink);
-    margin-top: 2rem;
   }
   /* The Conversation region fills the workspace edge to edge; notes above it keep the padding. */
   .workspace.regionShown {
@@ -74,21 +59,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  .codeLine {
-    font-family: var(--legacy-font-code);
-    overflow-wrap: anywhere;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
-  }
-  .actions span,
-  .codeLine {
-    font-size: 0.85rem;
-    color: var(--legacy-dim);
   }
   .cancelNote {
     display: flex;

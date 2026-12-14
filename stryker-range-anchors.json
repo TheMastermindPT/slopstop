@@ -67,50 +67,56 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-list.tsx:54-60",
+    "entry": "apps/desktop/src/renderer/projects-list.tsx:59-65",
     "first": "function canOpen(project: Entry): boolean {",
     "last": "}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:135-135",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:144-144",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:148-148",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:157-157",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:160-161",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:169-170",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:370-380",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:385-396",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:48-56",
+    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:37-126",
+    "first": "function healthTone(status: ProjectDatabaseHealth[\"status\"]): \"accepted\" | \"amber\" | \"fault\" {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:45-53",
     "first": "  const regionShown = props.view?.mode === \"active\";",
     "last": "    >"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:79-113",
-    "first": "  const upgradeProblem =",
-    "last": "      {upgradeProblem}"
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:77-101",
+    "first": "  const { view, problem } = props;",
+    "last": "  );"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:117-173",
-    "first": "",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:105-152",
+    "first": "function ActiveWorkspace(",
     "last": "}"
   },
   {

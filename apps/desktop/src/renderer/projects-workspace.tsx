@@ -17,6 +17,7 @@ import { type ListState, safeModeLabel, sharedNames } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
 import { RemovalSheet } from "./remove-from-list/removal-view.js";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
+import { updatingText } from "./safe-mode-view.js";
 import type { SheetMessage } from "./sheet/sheet.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
 import { attentionHeadingId, projectsHeadingId, workHeadingId } from "./shell/focus-headings.js";
@@ -36,7 +37,10 @@ import { type View, WorkspaceSection } from "./workspace-view.js";
 import "./legacy-shell.css";
 
 type Active = Extract<CanonicalProjectActivationResult, { status: "active" }>;
-const progressText = { opening: "Opening Project…", updating: "Updating Project…", idle: "" };
+const progressText = { opening: "Opening Project…", updating: updatingText, idle: "" };
+/** What the centre says when it cannot tell which Project the harness holds open. */
+const selectionNotConfirmed =
+  "Project selection could not be confirmed. Refresh the connection before trying again.";
 type Session =
   | { kind: "none" }
   | { kind: "active"; activation: Active }
@@ -52,6 +56,11 @@ function refreshBlock(ready: boolean, busy: Busy, list: ListState): string | und
   if (!ready) return "Connect to the harness to read saved Projects.";
   if (list.status === "loading") return "Loading saved Projects…";
   return undefined;
+}
+
+/** The view once a new selection starts: an earlier failed release keeps no reason (D44). */
+function withoutReleaseReason(view: View): View {
+  return view?.mode === "release-failed" ? { ...view, diagnostic: undefined } : view;
 }
 
 export function ProjectsWorkspace({
@@ -167,6 +176,8 @@ export function ProjectsWorkspace({
         name: nameOf(result.request.projectId),
         label: safeModeLabel(result.canonicalHealth.status, result.runtimeHealth.status),
         mode: "safe-mode",
+        canonical: result.canonicalHealth,
+        runtime: result.runtimeHealth,
       });
     } else {
       setError(
@@ -192,12 +203,17 @@ export function ProjectsWorkspace({
     });
     if (generation !== epoch.current) return undefined;
     if (result.status === "target-result") {
+      const { target } = result;
       if (result.sourceReleased !== false) {
         setSession({ kind: "none" });
         setView(null);
+      } else if (target.status === "active" || target.status === "safe-mode") {
+        // The open Project is still held, so a target that opened cannot be trusted (D46).
+        setError(selectionNotConfirmed);
+        return undefined;
       }
-      present(result.target);
-      return result.target;
+      present(target);
+      return target;
     }
     if (result.status === "release-failed") {
       setSession({ kind: "release-failed", activation });
@@ -206,8 +222,8 @@ export function ProjectsWorkspace({
         name: nameOf(activation.request.projectId),
         label: "Release failed — writes unavailable",
         mode: "release-failed",
+        diagnostic: result.diagnostic,
       });
-      setError(result.diagnostic.message);
     } else {
       setSession({ kind: "none" });
       setView(null);
@@ -225,6 +241,7 @@ export function ProjectsWorkspace({
     selecting.current = true;
     setBusy(kind);
     setError(null);
+    setView(withoutReleaseReason);
     upgrade.clear();
     const generation = epoch.current;
     try {
@@ -233,9 +250,7 @@ export function ProjectsWorkspace({
       if (generation === epoch.current) {
         setSession({ kind: "none" });
         setView(null);
-        setError(
-          "Project selection could not be confirmed. Refresh the connection before trying again.",
-        );
+        setError(selectionNotConfirmed);
       }
     } finally {
       if (generation === epoch.current) {
@@ -374,6 +389,7 @@ export function ProjectsWorkspace({
             view={view}
             error={error}
             busy={busy !== undefined}
+            updating={busy === "updating"}
             problem={upgrade.problem}
             onRetry={retryUpgrade}
           />
