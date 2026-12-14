@@ -60,7 +60,8 @@ it.runIf(process.env["PC_UI_USER_DATA"] !== undefined)(
           admission: { ...scenario.request, ...trust },
         };
         const proposal = await owner.prepare(preparation);
-        if (proposal.status !== "prepared") throw new Error("No proposal");
+        if (proposal.status !== "prepared")
+          throw new Error(`No proposal: ${JSON.stringify(proposal)}`);
         projects.push(
           decodeStrict(
             RegisteredProjectSchema,
