@@ -1,8 +1,10 @@
 import {
+  type CanonicalProjectActivationResult,
   CanonicalProjectActivationResultSchema,
   decodeStrict,
   type HarnessStatus,
   type ProjectListResult,
+  ProjectListResultSchema,
   type ProjectRegistrationResult,
   type RendererRegistrationRequest,
   type RepositoryChoiceResult,
@@ -10,7 +12,7 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../app.js";
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { sheetHeadingId, workHeadingId } from "../shell/focus-headings.js";
@@ -1728,5 +1730,220 @@ describe("Add existing repository: the harness stops being ready", () => {
     await waitFor(() => expect(fake.listProjects).toHaveBeenCalledTimes(2));
     await settled();
     expect(fake.listProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("TG-B4: ends the second add when the harness stops after the first one's late answer", async () => {
+    const first = unanswered<ProjectRegistrationResult>();
+    const second = unanswered<ProjectRegistrationResult>();
+    let listener: ((status: HarnessStatus) => void) | undefined;
+    const fake = registrationApi({ "decide-trust": [first.answer, second.answer] }, undefined, {
+      subscribeHarnessStatus: (next) => {
+        listener = next;
+        return () => undefined;
+      },
+    });
+    const { user } = await startAdding(fake);
+    await heading("Do you trust this repository?");
+    await press(user, "Trust and continue");
+    await user.keyboard("{Escape}");
+    await press(user, "Add existing repository");
+    await heading("Do you trust this repository?");
+    await press(user, "Trust and continue");
+    expect(fake.steps()).toEqual(["decide-trust", "decide-trust"]);
+    await first.give({ status: "trust-recorded" });
+    act(() => listener?.(degraded));
+    await expectNoAnswer();
+  });
+});
+
+/** A call that stays unanswered until the test gives its answer or rejects it. */
+function unanswered<Answer>() {
+  const call = {
+    resolve: (_answer: Answer): void => undefined,
+    reject: (_reason: Error): void => undefined,
+  };
+  const answer = new Promise<Answer>((resolve, reject) => {
+    call.resolve = resolve;
+    call.reject = reject;
+  });
+  /** Settles the call and lets its handlers run. */
+  const settle = (how: () => void) =>
+    act(async () => {
+      how();
+      await settled();
+    });
+  return {
+    answer,
+    give: (value: Answer) => settle(() => call.resolve(value)),
+    fail: () => settle(() => call.reject(new Error("The preload call rejected."))),
+  };
+}
+
+describe("Add existing repository: what a later step keeps from an earlier one", () => {
+  it.each([
+    ["GIT_CONFIRMATION_REQUIRED", "Confirm Git again"],
+    ["GIT_UNAVAILABLE", "Git can't be started"],
+  ] as const)(
+    "TG-B1: asks for Git approval again in the next add after %s",
+    async (code, title) => {
+      const fake = registrationApi({ confirm: { status: "unavailable", code } });
+      const { user } = await reachProposal(fake);
+      await press(user, "Confirm registration");
+      await heading(title);
+      const asked = fake.steps().length;
+      await press(user, "Cancel");
+      await press(user, "Add existing repository");
+      await heading("Do you trust this repository?");
+      expect(
+        screen.getByText("Trusting runs nothing by itself. Next, you'll approve the Git program."),
+      ).toBeTruthy();
+      await press(user, "Trust and continue");
+      await heading("Check the Git program");
+      expect(fake.steps().slice(asked)).toEqual(["decide-trust", "prepare-git"]);
+    },
+  );
+
+  it("TG-B2: sends each approval as accepted", async () => {
+    const { user, fake } = await reachProposal();
+    await press(user, "Confirm registration");
+    await heading("repository was added");
+    const decisions = fake.calls.flatMap((call) =>
+      "decision" in call ? [[call.step, call.decision]] : [],
+    );
+    expect(decisions).toEqual([
+      ["decide-trust", "accepted"],
+      ["decide-git-version", "accepted"],
+      ["decide-identity-queries", "accepted"],
+    ]);
+  });
+
+  const denied: ProjectRegistrationResult = {
+    status: "unavailable",
+    code: "REPOSITORY_INACCESSIBLE",
+  };
+  const folderRetries: ReadonlyArray<
+    Readonly<{
+      approved: string;
+      site: "prepare" | "prepare-git";
+      next: ProjectRegistrationResult;
+      title: string;
+    }>
+  > = [
+    {
+      approved: "an approved Git",
+      site: "prepare",
+      next: {
+        status: "proposal-prepared",
+        proposalId: "77777777-7777-4777-8777-777777777777",
+        proposalFingerprint: "a".repeat(64),
+        name: "repository",
+        repositoryDirectory: "C:\\work\\repository",
+        worktree: "C:/work/repository",
+        gitVersion: "2.53.0.windows.1",
+      },
+      title: "Ready to add repository",
+    },
+    {
+      approved: "no approved Git",
+      site: "prepare-git",
+      next: {
+        status: "git-prepared",
+        selectionId: "55555555-5555-4555-8555-555555555555",
+        executablePath: gitPath,
+      },
+      title: "Check the Git program",
+    },
+  ];
+  it.each(folderRetries)(
+    "TG-B3: tries a denied folder again from $approved",
+    async ({ site, next, title }) => {
+      const fake = registrationApi({ [site]: [denied, next] });
+      const user = await reach(site, fake);
+      await heading("Ragnarok can't open this folder");
+      const asked = fake.steps().length;
+      await press(user, "Try again");
+      await heading(title);
+      expect(fake.steps().slice(asked)).toEqual([site]);
+    },
+  );
+});
+
+describe("Add existing repository: the workspace behind the sheet", () => {
+  type OlderRead = ReturnType<typeof unanswered<ProjectListResult>>;
+  it.each([
+    {
+      settles: "answers with an empty list",
+      settle: (read: OlderRead) => read.give({ status: "listed", projects: [], hiddenCount: 0 }),
+    },
+    { settles: "is rejected", settle: (read: OlderRead) => read.fail() },
+  ])("TG-B5: keeps the newer list when an older read $settles", async ({ settle }) => {
+    const fake = registrationApi();
+    exposeApi(fake.api);
+    render(<App />);
+    const user = userEvent.setup();
+    await screen.findByText(/No saved Projects yet/);
+    const older = unanswered<ProjectListResult>();
+    fake.listProjects.mockReturnValueOnce(older.answer);
+    await press(user, "Refresh");
+    await press(user, "Add existing repository");
+    await reachPreparation(user);
+    await heading("Ready to add repository");
+    await press(user, "Confirm registration");
+    const added = { name: "Open Project repository, new" };
+    await screen.findByRole("button", added);
+    await settle(older);
+    expect(screen.getByRole("button", added)).toBeTruthy();
+    expect(screen.queryByText("Projects could not be read")).toBeNull();
+  });
+
+  it("TG-B6: opens one Project at a time", async () => {
+    const alphaId = "88888888-8888-4888-8888-888888888888";
+    const listedAlpha = decodeStrict(ProjectListResultSchema, {
+      status: "listed",
+      projects: [
+        {
+          registration: "registered",
+          projectId: alphaId,
+          name: "alpha",
+          repositoryBindingId: alphaId,
+          workspaceId: alphaId,
+          access: "not-assessed",
+          repositoryLocation: { status: "present" },
+          storage: { status: "healthy", storageId: alphaId, generationId: alphaId },
+        },
+      ],
+      hiddenCount: 0,
+    });
+    const choice = unanswered<RepositoryChoiceResult>();
+    const opening = unanswered<CanonicalProjectActivationResult>();
+    const activateProject = vi.fn((_request: object) => opening.answer);
+    const { user } = await startAdding(
+      registrationApi({}, choice.answer, {
+        listProjects: async () => listedAlpha,
+        activateProject,
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Open Project alpha" }));
+    await choice.give({
+      status: "repository-selected",
+      repositorySelectionId: "44444444-4444-4444-8444-444444444444",
+      directory: "C:\\work\\repository",
+    });
+    await reachPreparation(user);
+    await heading("Ready to add repository");
+    await press(user, "Confirm registration");
+    await heading("repository was added");
+    await press(user, "Open Project");
+    await opening.give(
+      decodeStrict(CanonicalProjectActivationResultSchema, {
+        status: "active",
+        request: { projectId: alphaId },
+        access: "read-write",
+        activationId: projectId,
+        writerGeneration: 1,
+      }),
+    );
+    expect(await heading("Project alpha")).toBeTruthy();
+    expect(activateProject.mock.calls).toEqual([[{ projectId: alphaId }]]);
   });
 });

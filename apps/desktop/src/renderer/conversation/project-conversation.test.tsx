@@ -110,6 +110,26 @@ describe("CNV-B18 saves locally and shows Saved only after confirmation", () => 
     expect((view.composer() as HTMLTextAreaElement).value).toBe("");
   });
 
+  it("TG-B12: adds no row for a replayed save", async () => {
+    const reread = gate<ProjectConversationReadResult>();
+    const { user, read } = renderWindow({
+      read: async (request) => (read.mock.calls.length > 1 ? reread.promise : readAnswer(request)),
+      save: async (request) => savedAnswer(request, 4, true),
+    });
+    const view = await openProject(user);
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    await user.type(view.composer(), "Again");
+    await user.click(view.save());
+    await waitFor(() => expect(view.status().textContent).toContain("Saved"));
+    const rows = () => view.messages().filter((text) => text.includes("Again"));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(rows()).toEqual([]);
+    await act(async () =>
+      reread.open(readAnswer(readRequestFor(projectA), { texts: ["Again"], revision: 4 })),
+    );
+    expect(rows()).toHaveLength(1);
+  });
+
   it("sends the composer value unchanged", async () => {
     const pending = gate<ProjectConversationSaveResult>();
     const { user, save } = renderWindow({ save: () => pending.promise });

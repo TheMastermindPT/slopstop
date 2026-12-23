@@ -8,6 +8,7 @@ import {
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { wireListAnswer } from "./add-repository/registration-fake.js";
 import { App } from "./app.js";
 import sidebarStyles from "./projects/projects-sidebar.module.css";
 import { workHeadingId } from "./shell/focus-headings.js";
@@ -842,5 +843,61 @@ describe("Projects list: the scroll position", () => {
     await user.click(railButton("Attention"));
     await user.click(railButton("Projects"));
     expect(sidebar().scrollTop).toBe(0);
+  });
+});
+
+describe("Projects list: answers that must not be mistaken", () => {
+  it("TG-B7: shows a rejected list call as a read failure", async () => {
+    const listProjects = vi
+      .fn(async () => listOf(project(chessId, "chess")))
+      .mockRejectedValueOnce(new Error("The preload call rejected."));
+    exposeApi(readyApi({ listProjects }));
+    render(<App />);
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Projects could not be read")).toBeTruthy();
+    expect(within(alert).getByText("Reference: PROJECT_LIST_TRANSPORT_FAILED")).toBeTruthy();
+    expect(screen.queryByText(/No saved Projects yet/)).toBeNull();
+    await userEvent
+      .setup()
+      .click(within(alert).getByRole("button", { name: "Refresh to try again" }));
+    expect(await openButton("chess")).toBeTruthy();
+  });
+
+  it("TG-B8: offers no Remove on a Project without a repository", async () => {
+    renderWithList(namedAndUnbound);
+    await openButton("without a repository 22222222");
+    const removes = screen.getAllByRole("button", { name: /^Remove / });
+    expect(removes.map((remove) => remove.getAttribute("aria-label"))).toEqual([
+      "Remove chess from list",
+    ]);
+  });
+
+  it("TG-B8: says when an opened Project is not registered", async () => {
+    exposeApi(
+      readyApi({
+        listProjects: async () => listOf(project(chessId, "chess")),
+        activateProject: async (request) =>
+          decodeStrict(CanonicalProjectActivationResultSchema, {
+            status: "not-registered",
+            request,
+          }),
+      }),
+    );
+    render(<App />);
+    await userEvent.setup().click(await openButton("chess"));
+    expect((await screen.findByRole("alert")).textContent).toBe("This Project is not registered.");
+    expect(screen.getByRole("heading", { level: 2, name: "Choose a Project" })).toBeTruthy();
+  });
+
+  it.each([
+    { status: "broken", code: "REGISTRY_BUSY" },
+    { status: "unavailable", code: "REGISTRY_CORRUPT" },
+  ] as const)("TG-B9: reads a list answered $status $code as a read failure", async (answer) => {
+    renderWithList(wireListAnswer(answer));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Projects could not be read")).toBeTruthy();
+    expect(within(alert).getByText(`Reference: ${answer.code}`)).toBeTruthy();
+    expect(screen.queryByText("Saved Projects are busy")).toBeNull();
+    expect((await addButton()).getAttribute("aria-disabled")).toBeNull();
   });
 });

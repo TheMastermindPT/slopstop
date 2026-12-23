@@ -13,6 +13,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { wireAnswer } from "../add-repository/registration-fake.js";
 import { App } from "../app.js";
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { sheetHeadingId } from "../shell/focus-headings.js";
@@ -1103,4 +1104,43 @@ describe("Remove from list: the removal sheet", () => {
       expect(dialogs()).toBe(1);
     },
   );
+
+  it.each([
+    { status: "broken", code: "REGISTRY_BUSY" },
+    { status: "unavailable", code: "REGISTRY_CORRUPT" },
+  ] as const)("TG-B9: reads a removal answered $status $code as Unknown result", async (answer) => {
+    await confirmRemoval([wireAnswer(answer)]);
+    await expectOutcome(unknownRow(answer.code));
+  });
+
+  it.each([
+    { code: "REGISTRY_BUSY", answer: busyAnswer, title: unchanged },
+    { code: "REGISTRY_CORRUPT", answer: corrupt, title: damaged },
+    { code: "PROJECT_NOT_FOUND", answer: notFound, title: unchanged },
+  ])(
+    "TG-B10: reads nothing again after a removal that failed with $code",
+    async ({ answer, title }) => {
+      const { listProjects, readsBefore } = await confirmRemoval([answer]);
+      const outcome = (await heading(title)).closest<HTMLElement>("[data-tone]");
+      const lines = [...(outcome?.querySelectorAll("p") ?? [])].map((line) => line.textContent);
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines).not.toContain("");
+      await settled();
+      expect(listProjects).toHaveBeenCalledTimes(readsBefore);
+    },
+  );
+
+  it("TG-B11: lands focus on Add when the removed Project had already left the list", async () => {
+    const status = drivenStatus();
+    const { user, listProjects } = mountList(three, [betaRemoved], status.api);
+    await openRemoval(user, "beta");
+    listProjects.mockImplementation(async () =>
+      listedAs(three.filter((project) => project.projectId !== beta)),
+    );
+    await status.becomes(degraded);
+    await status.becomes({ state: "ready", attempt: 3, harnessVersion: "0.0.0" });
+    await screen.findByRole("button", { name: "Open Project alpha" });
+    expect(screen.queryByRole("button", { name: "Open Project beta" })).toBeNull();
+    await expectLanding(user, "Add existing repository", pressing("Remove from list"));
+  });
 });

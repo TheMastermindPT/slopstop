@@ -1269,3 +1269,39 @@ describe("SV-B1: the safe-mode card and each state in it carry their icon", () =
     expect(icons(await findCard())).toEqual(["triangle-alert"]);
   });
 });
+
+describe("TG-B6: an answer from before a new harness connection changes nothing", () => {
+  it("TG-B6: drops a switch answered after a new connection", async () => {
+    const switching = gate<CanonicalProjectSwitchResult>();
+    const { api } = await openAlphaThen("beta", { switch: [switching.promise] });
+    expect(progress().textContent).toBe("Opening Project…");
+    await api.restart();
+    await switching.release(
+      switchAnswer(betaId, {
+        status: "target-result",
+        sourceReleased: true,
+        target: active(betaId),
+      }),
+    );
+    const view = within(workspace());
+    expect(view.getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(view.queryByRole("heading", { name: "Project beta" })).toBeNull();
+  });
+
+  it("TG-B6: drops an open rejected after a new connection", async () => {
+    let reject: (reason: Error) => void = () => undefined;
+    const opening = new Promise<CanonicalProjectActivationResult>((_resolve, fail) => {
+      reject = fail;
+    });
+    const api = scripted({ list: namedList, activate: [opening] });
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open Project alpha" }));
+    expect(progress().textContent).toBe("Opening Project…");
+    await api.restart();
+    await act(async () => reject(new Error("IPC call failed")));
+    const view = within(workspace());
+    expect(view.getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(alertTexts()).toEqual([]);
+  });
+});

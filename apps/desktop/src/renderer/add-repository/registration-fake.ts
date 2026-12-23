@@ -27,12 +27,17 @@ type StepAnswer = Held<ProjectRegistrationResult>;
 type ChoiceAnswer = Held<RepositoryChoiceResult>;
 type Answers = Partial<Record<Step, StepAnswer | StepAnswer[]>>;
 
+type WireAnswer = Readonly<{ status: "broken" | "unavailable"; code: string }>;
+
 /**
  * A step answer as it could arrive untyped from the wire, with a code this renderer's protocol
- * version does not know. The cast is deliberate and is the only one: the flow must survive it.
+ * version does not know, or knows only under another status. This cast and {@link wireListAnswer}'s
+ * are deliberate and are the only ones: the flows must survive such an answer.
  */
-export const wireAnswer = (answer: Readonly<{ status: "broken"; code: string }>) =>
-  answer as ProjectRegistrationResult;
+export const wireAnswer = (answer: WireAnswer) => answer as ProjectRegistrationResult;
+
+/** The same for an answer to a read of the Projects list. */
+export const wireListAnswer = (answer: WireAnswer) => answer as ProjectListResult;
 
 /** The next scripted answer: a list answers successive calls in order, its last one repeating. */
 const nextOf = <Answer>(queue: Answer[] | undefined) =>
