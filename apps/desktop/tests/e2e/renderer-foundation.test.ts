@@ -1,6 +1,7 @@
 import { readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { type ElectronApplication, expect, type Locator, type Page, test } from "@playwright/test";
+import { projectUpgradeDiagnostics } from "@slopstop/protocol";
 import {
   axeViolations,
   cspViolations,
@@ -878,6 +879,168 @@ test("LO-B2: draws the error line as the list's notices, below a note", async ()
     expect
       .soft(await longCodeFacts(error))
       .toEqual({ textInside: true, sectionScrollsSideways: false });
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+/** One database's answer in a safe-mode opening; a state other than healthy has a code and a reason. */
+const health = (status: string, code?: string, message?: string) =>
+  code === undefined ? { status } : { status, diagnostic: { code, message } };
+
+/** Five safe-mode openings that between them show all nine database states (SF-B1). */
+const safeModeOpenings = [
+  {
+    canonical: health(
+      "migration-required",
+      "DATABASE_MIGRATION_REQUIRED",
+      "Database migration is required.",
+    ),
+    runtime: health("healthy"),
+  },
+  {
+    canonical: health(
+      "recovery-required",
+      "DATABASE_RECOVERY_REQUIRED",
+      "Database recovery is required.",
+    ),
+    runtime: health("missing", "DATABASE_MISSING", "The database file is missing."),
+  },
+  {
+    canonical: health("corrupt", "DATABASE_CORRUPT", "The database file is corrupt."),
+    runtime: health(
+      "identity-conflict",
+      "DATABASE_IDENTITY_CONFLICT",
+      "The database belongs to another Project.",
+    ),
+  },
+  {
+    canonical: health(
+      "unsupported-newer",
+      "DATABASE_UNSUPPORTED_NEWER",
+      "The database was written by a newer version.",
+    ),
+    runtime: health("unavailable", "DATABASE_UNAVAILABLE", "The database could not be opened."),
+  },
+  {
+    canonical: health("broken", "DATABASE_BROKEN", "The database check failed."),
+    runtime: health(
+      "unsupported-newer",
+      "DATABASE_UNSUPPORTED_NEWER",
+      "The database was written by a newer version.",
+    ),
+  },
+];
+
+const noStorageIdentity = {
+  storageId: null,
+  generationId: null,
+  canonicalDatabaseLineageId: null,
+  runtimeDatabaseLineageId: null,
+};
+
+/** A state as the card writes it: words, first letter capital. */
+const stateWord = (status: string) => {
+  const words = status.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+type WindowSize = Readonly<{ width: number; height: number }>;
+
+/** Moves the window from one content size to another, then zooms it. */
+async function showAt(
+  application: ElectronApplication,
+  page: Page,
+  from: WindowSize,
+  to: WindowSize & Readonly<{ factor: number }>,
+) {
+  await setZoom(application, page, { factor: 1, ...from });
+  await sizeContent(application, page, to.width, to.height);
+  await setZoom(application, page, to);
+}
+
+/** Each text of each database line that is cut, or that lies outside its line's padding box. */
+function cutTexts(card: Locator) {
+  return card.locator("ul > li").evaluateAll((lines) =>
+    lines.flatMap((line) => {
+      const box = line.getBoundingClientRect();
+      const style = getComputedStyle(line);
+      const left = box.left + Number.parseFloat(style.paddingLeft);
+      const right = box.right - Number.parseFloat(style.paddingRight);
+      const database = line.firstElementChild?.textContent ?? "";
+      return [...line.children].flatMap((part) => {
+        const text = part.getBoundingClientRect();
+        const overflows = part.scrollWidth > part.clientWidth;
+        const outside = text.left < left - 0.5 || text.right > right + 0.5;
+        if (!overflows && !outside) return [];
+        const edges = `${Math.round(text.left)}-${Math.round(text.right)} in ${Math.round(left)}-${Math.round(right)}`;
+        return [
+          `${database}: "${part.textContent}" (${edges}, scroll ${part.scrollWidth}/${part.clientWidth})`,
+        ];
+      });
+    }),
+  );
+}
+
+test("SF-B1: fits every text of each database line of the safe-mode card at 100% and 200%", async () => {
+  test.setTimeout(300_000);
+  const { application, page, errors, userData } = await seededLaunch();
+  const sidebar = page.locator('aside[aria-label="Projects"]');
+  const cut: string[] = [];
+  try {
+    await replaceHandlers(application, [
+      {
+        channel: "projects:activate",
+        answers: safeModeOpenings.map(({ canonical, runtime }) => ({
+          status: "safe-mode",
+          identity: noStorageIdentity,
+          canonicalHealth: canonical,
+          runtimeHealth: runtime,
+        })),
+      },
+      {
+        // The first opening starts an update by itself. A failed one keeps its card and does not
+        // activate again, so each opening still takes one activation answer.
+        channel: "projects:upgrade",
+        answers: [{ status: "broken", diagnostic: projectUpgradeDiagnostics.storageBroken }],
+      },
+    ]);
+    await projectsListed(application, page);
+    let current: WindowSize = { width: 1280, height: 800 };
+    for (const { canonical, runtime } of safeModeOpenings) {
+      const opening = `${canonical.status} / ${runtime.status}`;
+      // A reload leaves no Project open, so each opening is a first open, answered in turn.
+      await setZoom(application, page, { factor: 1, ...current });
+      await page.reload();
+      await projectsListed(application, page);
+      current = { width: 1280, height: 800 };
+      await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
+      const card = page.getByRole("region", { name: "Writes unavailable" });
+      const lines = card.locator("ul > li");
+      const words = [stateWord(canonical.status), stateWord(runtime.status)];
+      await expect(lines).toContainText(words);
+      if (canonical.status === "migration-required") {
+        await expect(card.getByRole("alert")).toContainText("could not be updated");
+        await expect(card).not.toContainText("Updating Project…");
+      }
+      for (const size of [
+        { width: 1280, height: 800 },
+        { width: 640, height: 480 },
+      ])
+        for (const factor of [1, 2]) {
+          await showAt(application, page, current, { ...size, factor });
+          current = size;
+          // With a Project in view, the sidebar closes by itself when the window becomes narrow.
+          if (size.width / factor < 860) await expect(sidebar).toHaveCount(0);
+          await expect(lines).toContainText(words);
+          await expect(lines).toHaveCount(2);
+          const place = `${opening} at ${size.width}x${size.height} ${factor * 100}%`;
+          cut.push(...(await cutTexts(card)).map((text) => `${place}: ${text}`));
+        }
+    }
+    expect(cut).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await application.close();

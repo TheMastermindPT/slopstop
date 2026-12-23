@@ -98,6 +98,7 @@
 
 /* ---------- The databases: one iron panel, a hairline between its rows ---------- */
 .lines {
+  container-type: inline-size;
   display: grid;
   gap: 1px;
   padding: 0;
@@ -158,6 +159,36 @@
   font-size: 12px;
   line-height: 18px;
   overflow-wrap: anywhere;
+}
+
+/*
+ * A panel too narrow for the three columns: the database goes above its state. The width is the
+ * columns, gaps and padding (148px), the longest code, DATABASE_MIGRATION_REQUIRED (190px), and a
+ * 2px margin.
+ */
+@container (max-width: 340px) {
+  .line {
+    grid-template-columns: 7px minmax(0, 1fr);
+  }
+
+  .line::before {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .database {
+    grid-column: 2;
+  }
+
+  .state {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .reason,
+  .line .code {
+    grid-column: 2;
+  }
 }
 
 /* ---------- A running update ---------- */
