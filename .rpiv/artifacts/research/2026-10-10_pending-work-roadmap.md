@@ -14,6 +14,8 @@ content_hash: efbb38119911f7254f57d0b4b88c90cd794f41b04aec63653d361e088dd5af46
 
 # Pending-work inventory and roadmap reference point (2026-10-10)
 
+> Superseded on 2026-12-14: order and status now live in `docs/maps/ragnarok-v1.md`. The text below is a snapshot of 2026-11-15.
+
 ## Status and rules
 
 - **Purpose.** The user asked (2026-10-10) for one reference point of everything still to do. It consolidates three read-only sweeps: GitHub issues (open, and deferrals in closed issues), the ADRs with PRODUCT.md, CONTEXT.md and DESIGN.md, and the rpiv artifacts (FRDs, designs, plans, evidence, the decisions log).

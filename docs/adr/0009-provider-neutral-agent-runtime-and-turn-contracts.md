@@ -1,6 +1,6 @@
 # ADR 0009: Provider-Neutral Agent Runtime And Turn Contracts
 
-- Status: Accepted; amended 2026-10-04 (see Amendment 1); amended 2026-10-16 by note (Accepted)
+- Status: Accepted; amended 2026-10-04 (see Amendment 1); amended 2026-10-16 by note (Accepted); amended 2026-12-23 (see Amendment 2, Accepted)
 - Date: 2026-08-26
 - Decision owners: Pedro Mesquita
 
@@ -367,3 +367,23 @@ User decision (decisions log, 2026-10-09): a user may keep both the subscription
 ## Note (2026-10-10): both billing modes in C2
 
 The user decided that the first real-model Conversation (C2) delivers both billing modes of Amendment 1, subscription and api, with one active at a time and no automatic switching (FRD `.rpiv/artifacts/discover/2026-10-10_00-59-10_v1-scope-deferred-decisions.md`; decisions log §31). The governed CLI session machinery therefore lands with C2, not first with Workers. Models start from one default chosen at first install, with overrides per role and per task (model and effort).
+
+## Amendment 2: Conversation Turns Outside A Run
+
+- Status: Accepted (2026-12-23)
+- Date: 2026-12-23
+- Decision owners: Pedro Mesquita
+- Issue: [#136](https://github.com/TheMastermindPT/slopstop/issues/136)
+- Implementation: not built yet; phase p2 of `docs/maps/ragnarok-v1.md` builds it
+
+Line references in this amendment (`:N`) point to the text of this ADR as accepted before the amendment (commit `09efd7b`).
+
+- The `run-absent` target arm gains a third member, `conversation-turn`, with the single purpose `reply`. It names the exact Project, conversation branch, answered message and attempt. It has no Run, no policy epoch, no coordination budget and no workspace input.
+- Execution owns the invocation. Conversation owns the messages.
+- Its seal pins no Run workspace. The working directory is an empty folder that the app owns under `userData`, outside any repository (changes :272 for this member).
+- **Reduced record.** Until p3, one row in `conversation_reply_attempts` stands for the Sealed Invocation, the Invocation context record and the Model attempt of this member. It is stored before the launch and ended once. Deferred by name: `sealed_invocations`, `invocation_context_records`, `model_attempts` and their families.
+- **Sending.** The person's message on stdin is the only input. Stop is an `interrupt` request, then the end of the process if no answer comes within 2 seconds.
+- **Crash (:308).** An attempt with no end is closed at the next opening as failed with code `interrupted`. It is never resumed.
+- **New CLI versions (:303), for this member only.** A minimum tested version is accepted together with every later version, on condition that each session's `init` event reports: no tools, no MCP servers, no skills, no commands, sign-in by subscription and the exact model asked. Anything else ends the session as failed. **Accepted risk:** a change in the text the CLI injects can go unnoticed until the next conformance run.
+- **No other model.** The model is an exact id. The switch on a flagged request is off, and the app compares the model of every message with the one asked.
+- **Note 2026-10-10 ("both modes in C2")** no longer holds: p2 has subscription mode only; API mode is p4 (roadmap, 2026-12-14).

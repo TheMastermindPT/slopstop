@@ -1,6 +1,6 @@
 # ADR 0008: Run Workspace, Mutation Lease, And Process Job Lifecycle
 
-- Status: Accepted; amended 2026-10-16 by note (Accepted)
+- Status: Accepted; amended 2026-10-16 by note (Accepted); amended 2026-12-23 (see Amendment 1, Accepted)
 - Date: 2026-08-26
 - Decision owners: Pedro Mesquita
 
@@ -121,3 +121,18 @@ Execution adds these owner tables to `slopstop.db` under ADR 0006's Project-scop
 - Current-checkout editing remains vulnerable to external human or tool changes because a lease is coordination rather than sandboxing. Fingerprint invalidation makes that limitation visible and protects attribution.
 - Retained worktrees and artifacts may consume disk space until the user acts. Explicit cleanup and quota blocking trade convenience for preservation of failed, cancelled, and uncertain work.
 - Git worktree provisioning, locking, removal, branch cleanup, external-service idempotency, and process-tree control need adapter-level integration tests before implementation can claim this contract.
+
+## Amendment 1: The Process Of A Conversation Turn
+
+- Status: Accepted (2026-12-23)
+- Date: 2026-12-23
+- Decision owners: Pedro Mesquita
+- Issue: [#136](https://github.com/TheMastermindPT/slopstop/issues/136)
+- Implementation: not built yet; phase p2 of `docs/maps/ragnarok-v1.md` builds it
+
+Line references in this amendment (`:N`) point to the text of this ADR as accepted before the amendment (commit `09efd7b`).
+
+- The Application coordinator launches and stops it, like every other process (:57 unchanged).
+- It is a Process job by nature: whole-tree control, a time limit, bounded output and an explicit environment apply. Its principal is the Run-absent `conversation-turn` invocation, a third arm of the principal union (:59), with no Run workspace, physical resource or lease.
+- Until p3 its record is the reply attempt row. `process_jobs` and its family are deferred by name.
+- The Supervisor and Project agent members are not decided here. They may use the same principal when they are built (p7).
