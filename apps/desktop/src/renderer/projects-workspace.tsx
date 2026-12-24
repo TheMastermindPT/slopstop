@@ -28,6 +28,7 @@ import { RemovalSheet } from "./remove-from-list/removal-view.js";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
 import { updatingText } from "./safe-mode-view.js";
 import type { SheetMessage } from "./sheet/sheet.js";
+import { useAfterSheet } from "./sheet/use-after-sheet.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
 import { attentionHeadingId, projectsHeadingId, workHeadingId } from "./shell/focus-headings.js";
 import { type Destination, Rail } from "./shell/rail.js";
@@ -380,7 +381,7 @@ export function ProjectsWorkspace({
   /** The number of the last announcement made before the removal Sheet was asked for. */
   const [removalSince, setRemovalSince] = useState(0);
   const lastSequence = useRef(0);
-  /** Whether the add Sheet is open, for an announcement made outside a render. */
+  /** Whether a Sheet is open, for an announcement made outside a render. */
   const sheetOpen = useRef(false);
   const say = useCallback((text: string, fromFlow: boolean) => {
     lastSequence.current += 1;
@@ -388,8 +389,12 @@ export function ProjectsWorkspace({
     setAnnouncement({ sequence, text });
     if (!fromFlow && !sheetOpen.current) setSheetSince(sequence);
   }, []);
-  const announce = useCallback((text: string) => say(text, false), [say]);
-  const announceInFlow = useCallback((text: string) => say(text, true), [say]);
+  const {
+    announce,
+    announceInFlow,
+    announceAfterSheet,
+    drop: dropWaitingWords,
+  } = useAfterSheet(say, sheetOpen);
   const names = useRef(new Map<ProjectId, string>());
   const [newProjectId, setNewProjectId] = useState<ProjectId | undefined>(undefined);
   useZoneKeys();
@@ -572,11 +577,11 @@ export function ProjectsWorkspace({
       restored: () => void refresh(),
       open: (projectId) => void open(projectId),
       announce: announceInFlow,
+      announceAfterSheet,
       showProjects: () => sidebar.showProjects(),
     }),
     ready,
   );
-  sheetOpen.current = flow.screen.kind !== "idle";
 
   const removal = useRemoveFromList(
     workspaceRemovalHost({
@@ -584,12 +589,14 @@ export function ProjectsWorkspace({
         list.status === "listed" ? list.projects.map((project) => project.projectId) : [],
       refresh,
       announce,
+      announceAfterSheet,
       showProjects: () => sidebar.showProjects(),
     }),
     ready,
   );
 
   const sheetShown = flow.screen.kind !== "idle" || removal.screen.kind !== "idle";
+  sheetOpen.current = sheetShown;
   const sidebar = useSidebar({
     ready,
     attempt,
@@ -612,6 +619,7 @@ export function ProjectsWorkspace({
         run: () => (blocked === undefined ? void refresh() : announce(blocked)),
       }}
       onAdd={() => {
+        dropWaitingWords();
         setSheetSince(lastSequence.current);
         upgrade.clear();
         flow.start();
@@ -626,6 +634,7 @@ export function ProjectsWorkspace({
         onRemove: (project) => {
           if (project.registration === "unbound") return;
           upgrade.clear();
+          dropWaitingWords();
           setRemovalSince(lastSequence.current);
           removal.ask({
             projectId: project.projectId,

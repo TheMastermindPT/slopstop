@@ -41,6 +41,8 @@ export type RemovalHost = Readonly<{
   focusRemove(projectId: ProjectId): boolean;
   focusAdd(): void;
   announce(message: string): void;
+  /** Announces a note about a Sheet that has just closed, after `handBack` has moved focus. */
+  announceAfterSheet(message: string, handBack: () => Promise<void>): void;
 }>;
 
 /** What the removal call gave: its result, or no answer (it rejected, or the harness stopped). */
@@ -147,14 +149,15 @@ export function useRemoveFromList(host: RemovalHost, ready: boolean) {
     if (!host.focusRemove(target.projectId)) host.focusAdd();
   };
 
-  const succeed = async (target: RemovalTarget) => {
+  const succeed = (target: RemovalTarget) => {
     const next = neighbours(host.visibleOrder(), target.projectId);
     const note = `${target.name} was removed from the list. Its data is still saved; adding its folder again brings it back.`;
-    // The dialog leaves the page first: the page's live paragraph speaks in a later commit.
+    // The dialog leaves first; the list is read and focus goes back before the page speaks.
     flushSync(() => setScreen({ kind: "idle", note }));
-    host.announce(note);
-    await host.refresh();
-    if (!next.some((projectId) => host.focusProject(projectId))) host.focusAdd();
+    host.announceAfterSheet(note, async () => {
+      await host.refresh();
+      if (!next.some((projectId) => host.focusProject(projectId))) host.focusAdd();
+    });
   };
 
   const fail = (target: RemovalTarget, answer: RemovalAnswer) => {
@@ -180,9 +183,7 @@ export function useRemoveFromList(host: RemovalHost, ready: boolean) {
     void window.slopstop
       .registerProject({ step: "remove-from-list", projectId: target.projectId })
       .then(
-        landed((result) =>
-          result.status === "removed" ? void succeed(target) : fail(target, result),
-        ),
+        landed((result) => (result.status === "removed" ? succeed(target) : fail(target, result))),
         landed(() => fail(target, { status: "no-answer" })),
       );
   };

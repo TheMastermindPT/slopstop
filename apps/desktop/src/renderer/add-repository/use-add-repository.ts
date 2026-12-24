@@ -64,6 +64,8 @@ export type FlowHost = Readonly<{
   open(projectId: ProjectId): void;
   show(projectId: ProjectId): void;
   announce(message: string): void;
+  /** Announces a note about a Sheet that has just closed, after `handBack` has moved focus. */
+  announceAfterSheet(message: string, handBack: () => void): void;
 }>;
 
 const nothingInFlight = (): void => undefined;
@@ -294,10 +296,10 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const cancel = (note?: string) => {
     run.current += 1;
-    // The Sheet leaves first: the note is announced by the page, in a commit after the dialog left.
+    // The Sheet leaves first: focus goes back to the page, and only then is the note announced there.
     flushSync(() => setScreen(note === undefined ? { kind: "idle" } : { kind: "idle", note }));
-    if (note !== undefined) host.announce(note);
-    host.focusAdd();
+    if (note === undefined) host.focusAdd();
+    else host.announceAfterSheet(note, host.focusAdd);
   };
 
   type OutcomeScreen = Extract<FlowScreen, { kind: "outcome" }>;
