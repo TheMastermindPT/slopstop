@@ -236,6 +236,7 @@ function ProposalScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"proposal"
 /** Whether a step is running and the workspace is busy. */
 export function flowRunning(screen: Flow["screen"]): boolean {
   if (screen.kind === "preparing") return true;
+  if (screen.kind === "outcome") return screen.busy === true;
   return (screen.kind === "git-version" || screen.kind === "proposal") && screen.busy;
 }
 

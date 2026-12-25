@@ -617,6 +617,26 @@
   white-space: nowrap;
 }
 
+/*
+ * A low window, such as 640 by 480 at zoom 200%: the fixed head, progress and foot would leave the
+ * body no room and push the buttons out of the box. The whole sheet scrolls instead, and the body
+ * does not, so there is one scroller; a running removal's line then sticks to the sheet's edge.
+ */
+@media (max-height: 360px) {
+  .sheet[open] {
+    overflow: hidden auto;
+  }
+
+  .sheet .body {
+    flex: none;
+    overflow: visible;
+  }
+
+  .sheet .outcome {
+    flex: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sheet .queries summary svg,
   .sheet .button,

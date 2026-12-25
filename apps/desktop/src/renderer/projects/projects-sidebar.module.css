@@ -536,6 +536,13 @@
   .spin {
     animation: none;
   }
+
+  .sidebar .iconButton,
+  .sidebar .addButton,
+  .sidebar .remove,
+  .sidebar .noticeButton {
+    transition-duration: 0s;
+  }
 }
 
 /* State stays when colour goes: every tinted or edged part gets a system border. */

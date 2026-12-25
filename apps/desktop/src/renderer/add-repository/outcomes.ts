@@ -12,7 +12,7 @@ export type OutcomeAction =
   | "back"
   | "show"
   | "retry-preparation"
-  | "retry-confirm"
+  | "retry-step"
   | "retry-git"
   | "check-git"
   | "cancel";
@@ -64,7 +64,8 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
       "Ragnarok stopped before the Project was fully created. It appears in your list as “Registration incomplete”.",
       "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
     ],
-    actions: ["show", "back"],
+    actions: ["back"],
+    rereadsList: true,
   }),
   REPOSITORY_NOT_FOUND: () => ({
     tone: "error",
@@ -136,7 +137,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
     title: "Projects are busy",
     body: ["Another Ragnarok window is updating your Projects. Wait a moment, then try again."],
     nothing: created,
-    actions: ["retry-confirm", "cancel"],
+    actions: ["retry-step", "cancel"],
   }),
 };
 

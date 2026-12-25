@@ -125,8 +125,9 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
       word: "Needs recovery",
       title: "Adding repository was interrupted",
       reference: "REGISTRATION_INCOMPLETE",
-      buttons: ["Back to Projects", "Show it in the list"],
+      buttons: ["Back to Projects"],
       tone: "warn",
+      reads: 2,
     },
   ],
   [

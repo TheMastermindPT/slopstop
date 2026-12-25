@@ -30,11 +30,26 @@ export function runHarnessSeed(
   );
 }
 
-/** Registers one seed repository per folder name in `names` through the harness. */
+/** The steps a seed wrote as it went, each with the time it started, or why they can't be read. */
+const seedSteps = (userData: string) =>
+  readFile(path.join(userData, "seed-steps.log"), "utf8").catch(
+    (error: unknown) => `No steps to read: ${String(error)}`,
+  );
+
+/**
+ * Registers one seed repository per folder name in `names` through the harness. A seed that fails
+ * or is cut says which steps it had started: the last one is where it stopped.
+ */
 export async function seedProjectsNamed(userData: string, names: readonly string[]) {
-  runHarnessSeed("project-entry-ui-seed.integration.test.ts", "PC_UI_USER_DATA", userData, {
-    PC_UI_REPOSITORY_NAMES: names.join(","),
-  });
+  try {
+    runHarnessSeed("project-entry-ui-seed.integration.test.ts", "PC_UI_USER_DATA", userData, {
+      PC_UI_REPOSITORY_NAMES: names.join(","),
+    });
+  } catch (cause) {
+    throw new Error(`The seed failed. ${String(cause)}\nIts steps:\n${await seedSteps(userData)}`, {
+      cause,
+    });
+  }
   return decodeStrict(
     Schema.Array(RegisteredProjectSchema),
     JSON.parse(await readFile(path.join(userData, "fixture-projects.json"), "utf8")),

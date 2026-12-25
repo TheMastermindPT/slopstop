@@ -57,14 +57,22 @@ export function workspaceRemovalHost(
   };
 }
 
+/** Why a Project's row is not in the page now, in the page's words. */
+type WhyNoRow = Readonly<{ whyNoRow: () => string }>;
+
 /** The add flow's host: focus targets in the document plus the workspace's own actions. */
 export function workspaceFlowHost(
-  actions: Omit<FlowHost, "focusAdd" | "show"> & ShowProjects,
+  actions: Omit<FlowHost, "focusAdd" | "show"> & ShowProjects & WhyNoRow,
 ): FlowHost {
-  const { showProjects: _, ...rest } = actions;
+  const { showProjects: _, whyNoRow, ...rest } = actions;
   return {
     ...rest,
     focusAdd: () => void focusInProjects(actions, "#add-repository"),
-    show: (projectId: ProjectId) => void focusInProjects(actions, `[data-project="${projectId}"]`),
+    // The row's Open is natively disabled for the open Project, among others; its Remove never is.
+    show: (projectId: ProjectId) =>
+      focusInProjects(actions, `[data-project="${projectId}"]`) ||
+      focusInProjects(actions, `[data-remove="${projectId}"]`)
+        ? undefined
+        : whyNoRow(),
   };
 }

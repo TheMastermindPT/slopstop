@@ -44,25 +44,19 @@ export type FlowScreen =
       kind: "outcome";
       outcome: Outcome;
       selection?: Selection;
-      /** The proposal a busy confirmation retries. */
-      confirming?: ProposalScreen;
+      /** "Try again" runs the step again: the outcome stays, and its buttons wait. */
+      busy?: boolean;
     }>;
-
-type ProposalScreen = Readonly<{
-  kind: "proposal";
-  selection: Selection;
-  preparation: Preparation;
-  proposal: Proposal;
-  busy: boolean;
-}>;
 
 export type FlowHost = Readonly<{
   focusAdd(): void;
   registered(projectId: ProjectId): void;
   /** The list must be read again: a removed Project came back, or an outcome asks for it. */
   restored(): void;
-  open(projectId: ProjectId): void;
-  show(projectId: ProjectId): void;
+  /** Opens the Project, or answers why it cannot now. */
+  open(projectId: ProjectId): string | undefined;
+  /** Moves focus to the Project's row, or answers why it is not in the page. */
+  show(projectId: ProjectId): string | undefined;
   /** Shows the note of how the add ended; called in the update that takes the Sheet away. */
   showNote(note: string): void;
   announce(message: string): void;
@@ -93,6 +87,14 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const flights = useRef({ run: 0, count: 0 });
   const readyNow = useRef(ready);
   readyNow.current = ready;
+  /**
+   * The latest render's host. An answer, and a step that is repeated, can come many renders after
+   * the step's own: its host would still read the list of a harness that has stopped since.
+   */
+  const hostNow = useRef(host);
+  hostNow.current = host;
+  /** Makes the latest step's call again: each step sets it as it starts, for "Try again". */
+  const repeatStep = useRef(nothingInFlight);
   const register = (request: RendererRegistrationRequest) => {
     const token = run.current;
     if (flights.current.run !== token) flights.current = { run: token, count: 0 };
@@ -118,15 +120,12 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
       if (token === run.current) next(settled);
     };
 
-  const finish = (
-    outcome: Outcome,
-    rest: Omit<Extract<FlowScreen, { kind: "outcome" }>, "kind" | "outcome"> = {},
-  ) => {
+  const finish = (outcome: Outcome, rest: Readonly<{ selection?: Selection }> = {}) => {
     if (outcome.forgetsGit) approval.current = undefined;
     // The one place that decides a re-read for an outcome; no step handler does.
-    if (outcome.rereadsList) host.restored();
+    if (outcome.rereadsList) hostNow.current.restored();
     setScreen({ kind: "outcome", outcome, ...rest });
-    host.announce(`${outcome.word}. ${outcome.title}`);
+    hostNow.current.announce(`${outcome.word}. ${outcome.title}`);
   };
 
   // A call that rejected ends the wait. It is the second argument of the same `then` as the
@@ -137,6 +136,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const prepare = (selection: Selection, granted: GitApproval) => {
     const token = run.current;
+    repeatStep.current = () => prepare(selection, granted);
     setScreen({ kind: "preparing", selection, approval: granted });
     const preparation: Preparation = {
       step: "prepare",
@@ -149,11 +149,11 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     };
     void register(preparation).then(
       guarded(token, (result) => {
-        if (result.status === "restored-to-list") host.restored();
+        if (result.status === "restored-to-list") hostNow.current.restored();
         if (result.status !== "proposal-prepared")
           return finish(outcomeFor(result, selection.folder), { selection });
         setScreen({ kind: "proposal", selection, preparation, proposal: result, busy: false });
-        host.announce(`Ready to add ${result.name}.`);
+        hostNow.current.announce(`Ready to add ${result.name}.`);
       }),
       guarded(token, noAnswer(selection)),
     );
@@ -161,6 +161,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const prepareGit = (selection: Selection) => {
     const token = run.current;
+    repeatStep.current = () => prepareGit(selection);
     void register({ step: "prepare-git" }).then(
       guarded(token, (git) => {
         if (git.status !== "git-prepared")
@@ -174,6 +175,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const start = () => {
     run.current += 1;
     const token = run.current;
+    repeatStep.current = start;
     setChoosing(token);
     // The choice ended, whatever it answered and whichever run is current by then.
     const chosen = () => setChoosing((current) => (current === token ? undefined : current));
@@ -183,7 +185,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
       guarded(token, (choice) => {
         if (choice.status === "cancelled") {
           setScreen({ kind: "idle" });
-          host.focusAdd();
+          hostNow.current.focusAdd();
           return;
         }
         if (choice.status !== "repository-selected") return finish(outcomeFor(choice, ""));
@@ -205,6 +207,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const trust = (selection: Selection) => {
     const token = run.current;
+    repeatStep.current = () => trust(selection);
     void register({
       step: "decide-trust",
       repositorySelectionId: selection.repositorySelectionId,
@@ -223,6 +226,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const runVersionCheck = (current: Extract<FlowScreen, { kind: "git-version" }>) => {
     const token = run.current;
+    repeatStep.current = () => runVersionCheck(current);
     setScreen({ ...current, busy: true });
     void register({
       step: "decide-git-version",
@@ -249,6 +253,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const allowQueries = (current: Extract<FlowScreen, { kind: "git-access" }>) => {
     const token = run.current;
+    repeatStep.current = () => allowQueries(current);
     const granted: GitApproval = {
       ...current.git,
       observationId: current.observationId,
@@ -276,6 +281,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
 
   const confirm = (current: Extract<FlowScreen, { kind: "proposal" }>) => {
     const token = run.current;
+    repeatStep.current = () => confirm(current);
     setScreen({ ...current, busy: true });
     const { step: _step, ...preparation } = current.preparation;
     void register({
@@ -286,11 +292,8 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
       proposalFingerprint: current.proposal.proposalFingerprint,
     }).then(
       guarded(token, (result) => {
-        if (result.status === "registered") host.registered(result.projectId);
-        finish(outcomeFor(result, current.proposal.name), {
-          selection: current.selection,
-          confirming: current,
-        });
+        if (result.status === "registered") hostNow.current.registered(result.projectId);
+        finish(outcomeFor(result, current.proposal.name), { selection: current.selection });
       }),
       guarded(token, noAnswer(current.selection)),
     );
@@ -308,18 +311,20 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   };
 
   type OutcomeScreen = Extract<FlowScreen, { kind: "outcome" }>;
-  // Leaves the outcome for the workspace, then hands the Project to the host.
-  const toProject = (forward: (projectId: ProjectId) => void) => (current: OutcomeScreen) => {
-    const { projectId } = current.outcome;
-    if (projectId === undefined) return cancel();
-    // The Sheet leaves first: the page's progress text is written after the dialog has left.
-    flushSync(() => setScreen({ kind: "idle" }));
-    forward(projectId);
-  };
+  // Leaves the outcome for the workspace, then hands the Project to the host. A host that refuses
+  // says why: the page speaks it, and focus goes to Add, so the press never ends in silence.
+  const toProject =
+    (forward: (projectId: ProjectId) => string | undefined) => (current: OutcomeScreen) => {
+      const { projectId } = current.outcome;
+      if (projectId === undefined) return cancel();
+      // The Sheet leaves first: the page's progress text is written after the dialog has left.
+      flushSync(() => setScreen({ kind: "idle" }));
+      const refusal = forward(projectId);
+      if (refusal !== undefined) host.announceAfterSheet(refusal, host.focusAdd);
+    };
+  // With no folder, the choice itself is what failed: it is asked for again.
   const withSelection = (next: (selection: Selection) => void) => (current: OutcomeScreen) =>
-    current.selection === undefined ? cancel() : next(current.selection);
-  const retryConfirm = (current: OutcomeScreen) =>
-    current.confirming === undefined ? cancel() : confirm(current.confirming);
+    current.selection === undefined ? start() : next(current.selection);
   const retryPreparation = withSelection((selection) =>
     approval.current === undefined ? prepareGit(selection) : prepare(selection, approval.current),
   );
@@ -333,7 +338,11 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     "retry-git": withSelection(prepareGit),
     "check-git": withSelection(prepareGit),
     "retry-preparation": retryPreparation,
-    "retry-confirm": retryConfirm,
+    "retry-step": (current) => {
+      // A step with a running screen of its own replaces this one in the same update.
+      setScreen({ ...current, busy: true });
+      repeatStep.current();
+    },
   };
   const act = (action: OutcomeAction, current: OutcomeScreen) => actions[action](current);
 

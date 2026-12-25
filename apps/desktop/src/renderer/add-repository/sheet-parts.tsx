@@ -22,8 +22,15 @@ const queries = [
 /** The element that says whether Esc cancels; a button that cannot act points at it. */
 const hintId = "sheet-hint";
 
+/** The foot's words on whether Esc cancels: the reason of every button that waits. */
+export const SheetHint = ({ busy }: Readonly<{ busy: boolean }>) => (
+  <span id={hintId} className={styles["hint"]} data-busy={busy || undefined}>
+    {busy ? "Running — cannot be cancelled" : "Esc cancels"}
+  </span>
+);
+
 /** What a sheet button carries while a step runs: focusable, unavailable, and saying why. */
-const whileBusy = (busy: boolean) =>
+export const whileBusy = (busy: boolean) =>
   busy ? ({ "aria-disabled": "true", "aria-describedby": hintId } as const) : {};
 
 /** A sheet button's look: the Seixo button (its unavailable look and ring) in one of three fills. */
@@ -167,9 +174,7 @@ export function SheetFoot(
   const { busy } = props;
   return (
     <footer className={styles["foot"]}>
-      <span id={hintId} className={styles["hint"]} data-busy={busy || undefined}>
-        {busy ? "Running — cannot be cancelled" : "Esc cancels"}
-      </span>
+      <SheetHint busy={busy} />
       <div className={styles["buttons"]}>
         <button
           type="button"

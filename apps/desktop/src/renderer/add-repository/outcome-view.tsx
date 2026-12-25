@@ -1,12 +1,18 @@
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import styles from "../sheet/sheet.module.css";
 import type { Outcome, OutcomeAction } from "./outcomes.js";
-import { buttonLook, type ScreenOf, SheetHead, SheetHeading } from "./sheet-parts.js";
+import {
+  buttonLook,
+  type ScreenOf,
+  SheetHead,
+  SheetHeading,
+  SheetHint,
+  whileBusy,
+} from "./sheet-parts.js";
 
 const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) => string>> = {
   open: (outcome, name) => (outcome.word === "Added" ? "Open Project" : `Open ${name}`),
-  show: (outcome, name) =>
-    outcome.word === "Needs recovery" ? "Show it in the list" : `Show ${name}`,
+  show: (_outcome, name) => `Show ${name}`,
   "add-another": () => "Add another repository",
   "choose-another": () => "Choose another folder",
   back: () => "Back to Projects",
@@ -14,7 +20,7 @@ const labels: Readonly<Record<OutcomeAction, (outcome: Outcome, name: string) =>
   cancel: () => "Cancel",
   "retry-git": () => "Try again",
   "retry-preparation": () => "Try again",
-  "retry-confirm": () => "Try again",
+  "retry-step": () => "Try again",
 };
 
 /** The outcome's buttons in page order: its first action is the primary one and is drawn last. */
@@ -30,15 +36,19 @@ function sealOf(outcome: Outcome): RunaIconName {
   return outcome.forgetsGit ? "shield-check" : "triangle-alert";
 }
 
+/** The code to report, or an empty place that keeps the buttons at the foot's end. */
+const Reference = ({ code }: Readonly<{ code: string | undefined }>) =>
+  code === undefined ? <span /> : <p className={styles["reference"]}>Reference: {code}</p>;
+
 /**
  * One outcome in the sheet: the head without a close button, then the seal, the status word, the
  * heading, what to do next, the reference and the buttons, all inside the element that carries
- * the tone.
+ * the tone. While "Try again" runs the step again, the buttons wait and the foot says so.
  */
 export function OutcomeView(
   props: Readonly<{ screen: ScreenOf<"outcome">; onAction(action: OutcomeAction): void }>,
 ) {
-  const { outcome } = props.screen;
+  const { outcome, busy = false } = props.screen;
   const subject = outcome.projectName ?? "";
   return (
     <>
@@ -61,18 +71,15 @@ export function OutcomeView(
           )}
         </div>
         <footer className={styles["foot"]}>
-          {outcome.reference === undefined ? (
-            <span />
-          ) : (
-            <p className={styles["reference"]}>Reference: {outcome.reference}</p>
-          )}
+          {busy ? <SheetHint busy /> : <Reference code={outcome.reference} />}
           <div className={styles["buttons"]}>
             {drawn(outcome.actions).map((action, index, all) => (
               <button
                 key={action}
                 type="button"
                 className={buttonLook(index === all.length - 1 ? "primary" : "secondary")}
-                onClick={() => props.onAction(action)}
+                {...whileBusy(busy)}
+                onClick={busy ? undefined : () => props.onAction(action)}
               >
                 {labels[action](outcome, subject)}
               </button>

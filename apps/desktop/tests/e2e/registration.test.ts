@@ -15,7 +15,7 @@ async function launchWithFreshUserData() {
   const userData = path.join(proof, "user-data");
   const repository = path.join(proof, "repository");
   execFileSync(installedGit, ["init", "--quiet", repository]);
-  const application = await launchBuiltDesktop(proof, userData);
+  const application = await launchBuiltDesktop(proof, userData, ["--force-device-scale-factor=1"]);
   return { application, repository, userData };
 }
 
@@ -55,6 +55,47 @@ const sheetFit = (page: Page) =>
       sheet.height > 0;
     return { inside, belowBar: sheet.top >= bar.bottom };
   }, bannerSelector);
+
+/**
+ * At 640x480 and 200% zoom, turns the mouse wheel over the open sheet until the foot's button
+ * `name` is whole inside the sheet's box, and answers the button's centre. The wheel, never a
+ * locator's own scrolling: that one also moves a box the user cannot scroll.
+ */
+async function wheelToFootButton(page: Page, name: string) {
+  const sheet = page.locator("dialog[open]");
+  const button = sheet.locator("footer").getByRole("button", { name, exact: true });
+  const boxes = async () => {
+    const [outer, inner] = [await sheet.boundingBox(), await button.boundingBox()];
+    if (outer === null || inner === null) throw new Error(`The sheet or its ${name} has no box.`);
+    return { outer, inner };
+  };
+  const { outer } = await boxes();
+  await page.mouse.move(outer.x + outer.width / 2, outer.y + outer.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, 400);
+    const now = await boxes();
+    expect(now.inner.y, `${name} starts inside the sheet`).toBeGreaterThanOrEqual(now.outer.y);
+    expect(now.inner.y + now.inner.height, `${name} ends inside the sheet`).toBeLessThanOrEqual(
+      now.outer.y + now.outer.height,
+    );
+  }).toPass({ timeout: 5_000 });
+  const { inner } = await boxes();
+  return [inner.x + inner.width / 2, inner.y + inner.height / 2] as const;
+}
+
+/** FX-B5 on the screen the sheet shows now: each foot button is in reach at 640x480 and 200%. */
+const footInReachWhenLow = (
+  application: ElectronApplication,
+  page: Page,
+  names: readonly string[],
+) =>
+  test.step(`FX-B5: ${names.join(" and ")} in reach at 640x480 and 200%`, async () => {
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+    for (const name of names) await wheelToFootButton(page, name);
+    await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+    await sizeContent(application, page, 1280, 800);
+  });
 
 /**
  * Runs every registration step from the renderer through the preload API; serialised into
@@ -240,6 +281,20 @@ test("adds a repository through the add flow in the real window and opens it", a
       await expect(heading("Do you trust this repository?")).toBeFocused();
     });
 
+    await test.step("FX-B5 (AS-B10): every button is in reach at 640x480 and 200%", async () => {
+      await sizeContent(application, page, 640, 480);
+      await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+      expect(await sheetFit(page)).toEqual({ inside: true, belowBar: true });
+      await wheelToFootButton(page, "Trust and continue");
+      await page.mouse.click(...(await wheelToFootButton(page, "Cancel")));
+      await expect(sheet).toHaveCount(0);
+      await expect(add).toBeFocused();
+      await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+      await sizeContent(application, page, 1280, 800);
+      await add.click();
+      await expect(heading("Do you trust this repository?")).toBeFocused();
+    });
+
     await test.step("AS-B5: Esc on the trust step closes the sheet onto Add", async () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toHaveCount(0);
@@ -250,12 +305,16 @@ test("adds a repository through the add flow in the real window and opens it", a
     await expect(heading("Do you trust this repository?")).toBeFocused();
     await page.getByRole("button", { name: "Trust and continue" }).click();
     await expect(heading("Check the Git program")).toBeFocused();
+    await footInReachWhenLow(application, page, ["Cancel", "Run version check"]);
     await page.getByRole("button", { name: "Run version check" }).click();
     await expect(heading("Allow Git to identify repository?")).toBeFocused();
+    await footInReachWhenLow(application, page, ["Cancel", "Allow 6 queries"]);
     await page.getByRole("button", { name: "Allow 6 queries" }).click();
     await expect(heading("Ready to add repository")).toBeFocused();
+    await footInReachWhenLow(application, page, ["Cancel", "Confirm registration"]);
     await page.getByRole("button", { name: "Confirm registration" }).click();
     await expect(heading("repository was added")).toBeFocused();
+    await footInReachWhenLow(application, page, ["Add another repository", "Open Project"]);
     await expect(page.getByRole("button", { name: "Open Project repository, new" })).toBeVisible();
 
     await test.step("AS-B9: Esc twice leaves an outcome open", async () => {
@@ -327,6 +386,19 @@ test("removes a Project from the list in the real window and brings it back by r
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog")).toHaveCount(0);
       await expect(remove).toBeFocused();
+    });
+
+    await remove.click();
+    await test.step("FX-B5: every button of the removal is in reach at 640x480 and 200%", async () => {
+      await sizeContent(application, page, 640, 480);
+      await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+      expect(await sheetFit(page)).toEqual({ inside: true, belowBar: true });
+      await wheelToFootButton(page, "Remove from list");
+      await page.mouse.click(...(await wheelToFootButton(page, "Cancel")));
+      await expect(page.locator("dialog")).toHaveCount(0);
+      await expect(remove).toBeFocused();
+      await setZoom(application, page, { factor: 1, width: 640, height: 480 });
+      await sizeContent(application, page, 1280, 800);
     });
 
     await remove.click();

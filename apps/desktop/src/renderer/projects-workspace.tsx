@@ -56,6 +56,12 @@ type Session =
   | { kind: "active"; activation: Active }
   | { kind: "release-failed"; activation: Active };
 
+/** Why nothing can be read or opened while the harness is not ready. */
+const notConnected = "Connect to the harness to read saved Projects.";
+
+/** Why an outcome's Show found no row, when the list was read: it failed, or it is an old one. */
+const rowNotShown = "This Project isn't in the list on screen. Use Refresh to read the list again.";
+
 /**
  * Why a user's button (Refresh, or the read-failure notice's) may not start a list read now, first
  * match wins; `undefined` when it may. The workspace's own re-reads are not under this rule: only a
@@ -63,7 +69,7 @@ type Session =
  */
 function refreshBlock(ready: boolean, busy: Busy, list: ListState): string | undefined {
   if (busy !== undefined) return busyAnnouncement;
-  if (!ready) return "Connect to the harness to read saved Projects.";
+  if (!ready) return notConnected;
   if (list.status === "loading") return "Loading saved Projects…";
   return undefined;
 }
@@ -524,12 +530,18 @@ export function ProjectsWorkspace({
     return undefined;
   }
 
+  /** Why a selection step may not start now; `undefined` when it may. */
+  function selectBlock(): string | undefined {
+    if (!ready) return notConnected;
+    return selecting.current ? busyAnnouncement : undefined;
+  }
+
   /**
    * Holds the open guard around one selection step: one at a time, and only the current epoch
    * may present its result, report a rejected call, or release the guard.
    */
   async function select(kind: Busy, step: (generation: number) => Promise<void>) {
-    if (!ready || selecting.current) return;
+    if (selectBlock() !== undefined) return;
     selecting.current = true;
     setBusy(kind);
     setError(null);
@@ -577,7 +589,12 @@ export function ProjectsWorkspace({
         void refresh();
       },
       restored: () => void refresh(),
-      open: (projectId) => void open(projectId),
+      open: (projectId) => {
+        const block = selectBlock();
+        if (block === undefined) void open(projectId);
+        return block;
+      },
+      whyNoRow: () => refreshBlock(ready, busy, list) ?? rowNotShown,
       showNote: setNote,
       announce: announceInFlow,
       announceAfterSheet,
