@@ -45,8 +45,7 @@ const focusInProjects = (actions: ShowProjects, selector: string): boolean => {
 
 /** The removal's host: focus targets in the document plus the workspace's list. */
 export function workspaceRemovalHost(
-  actions: Pick<RemovalHost, "visibleOrder" | "refresh" | "announce" | "announceAfterSheet"> &
-    ShowProjects,
+  actions: Omit<RemovalHost, "focusAdd" | "focusProject" | "focusRemove"> & ShowProjects,
 ): RemovalHost {
   const { showProjects: _, ...rest } = actions;
   return {
@@ -60,8 +59,7 @@ export function workspaceRemovalHost(
 
 /** The add flow's host: focus targets in the document plus the workspace's own actions. */
 export function workspaceFlowHost(
-  actions: Pick<FlowHost, "registered" | "restored" | "open" | "announce" | "announceAfterSheet"> &
-    ShowProjects,
+  actions: Omit<FlowHost, "focusAdd" | "show"> & ShowProjects,
 ): FlowHost {
   const { showProjects: _, ...rest } = actions;
   return {

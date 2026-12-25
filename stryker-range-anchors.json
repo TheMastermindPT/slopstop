@@ -79,31 +79,31 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:434-434",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:436-436",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:447-447",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:449-449",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:459-460",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:461-462",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:495-507",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:497-509",
     "first": "    if (result.status === \"target-result\") {",
     "last": "    }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:678-689",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:687-699",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
@@ -115,19 +115,19 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:45-53",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:41-49",
     "first": "  const regionShown = props.view?.mode === \"active\";",
     "last": "    >"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:77-101",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:73-97",
     "first": "  const { view, problem } = props;",
     "last": "  );"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:105-153",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:101-149",
     "first": "function ActiveWorkspace(",
     "last": "}"
   },

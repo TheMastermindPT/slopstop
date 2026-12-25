@@ -27,7 +27,7 @@ export type RemovalFailure = Readonly<{
 }>;
 
 export type RemovalScreen =
-  | Readonly<{ kind: "idle"; note?: string }>
+  | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "confirm"; target: RemovalTarget; busy: boolean }>
   | Readonly<{ kind: "failure"; target: RemovalTarget; failure: RemovalFailure }>;
 
@@ -40,6 +40,8 @@ export type RemovalHost = Readonly<{
   /** Focuses the row's Remove button; `false` when it is not in the page. */
   focusRemove(projectId: ProjectId): boolean;
   focusAdd(): void;
+  /** Shows the note of a removal that succeeded; called in the update that takes the Sheet away. */
+  showNote(note: string): void;
   announce(message: string): void;
   /** Announces a note about a Sheet that has just closed, after `handBack` has moved focus. */
   announceAfterSheet(message: string, handBack: () => Promise<void>): void;
@@ -153,7 +155,10 @@ export function useRemoveFromList(host: RemovalHost, ready: boolean) {
     const next = neighbours(host.visibleOrder(), target.projectId);
     const note = `${target.name} was removed from the list. Its data is still saved; adding its folder again brings it back.`;
     // The dialog leaves first; the list is read and focus goes back before the page speaks.
-    flushSync(() => setScreen({ kind: "idle", note }));
+    flushSync(() => {
+      setScreen({ kind: "idle" });
+      host.showNote(note);
+    });
     host.announceAfterSheet(note, async () => {
       await host.refresh();
       if (!next.some((projectId) => host.focusProject(projectId))) host.focusAdd();

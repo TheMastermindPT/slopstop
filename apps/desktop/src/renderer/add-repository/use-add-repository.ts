@@ -22,7 +22,7 @@ type Preparation = Extract<RendererRegistrationRequest, { step: "prepare" }>;
 type Proposal = Extract<ProjectRegistrationResult, { status: "proposal-prepared" }>;
 
 export type FlowScreen =
-  | Readonly<{ kind: "idle"; note?: string }>
+  | Readonly<{ kind: "idle" }>
   | Readonly<{ kind: "trust"; selection: Selection; approval?: GitApproval }>
   | Readonly<{ kind: "git-version"; selection: Selection; git: GitProgram; busy: boolean }>
   | Readonly<{
@@ -63,6 +63,8 @@ export type FlowHost = Readonly<{
   restored(): void;
   open(projectId: ProjectId): void;
   show(projectId: ProjectId): void;
+  /** Shows the note of how the add ended; called in the update that takes the Sheet away. */
+  showNote(note: string): void;
   announce(message: string): void;
   /** Announces a note about a Sheet that has just closed, after `handBack` has moved focus. */
   announceAfterSheet(message: string, handBack: () => void): void;
@@ -297,7 +299,10 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const cancel = (note?: string) => {
     run.current += 1;
     // The Sheet leaves first: focus goes back to the page, and only then is the note announced there.
-    flushSync(() => setScreen(note === undefined ? { kind: "idle" } : { kind: "idle", note }));
+    flushSync(() => {
+      setScreen({ kind: "idle" });
+      if (note !== undefined) host.showNote(note);
+    });
     if (note === undefined) host.focusAdd();
     else host.announceAfterSheet(note, host.focusAdd);
   };

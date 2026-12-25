@@ -1,6 +1,6 @@
 import type { ProjectActivationId, ProjectId } from "@slopstop/protocol";
 import { flowRunning } from "./add-repository/flow-view.js";
-import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repository.js";
+import type { useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
 import { RunaIcon } from "./icons/runa-icon.js";
 import { ChooseProject } from "./projects/choose-project.js";
@@ -18,12 +18,6 @@ export type View = ActiveProject | UnwritableProject | null;
 
 const removalRunning = (screen: RemovalScreen) => screen.kind === "confirm" && screen.busy;
 
-// The latest note of what just happened: a removal, or what a cancelled add ran.
-function idleNote(flow: FlowScreen, removal: RemovalScreen): string | undefined {
-  const fromRemoval = removal.kind === "idle" ? removal.note : undefined;
-  return fromRemoval ?? (flow.kind === "idle" ? flow.note : undefined);
-}
-
 /**
  * The workspace region: the Project view. The add flow and the removal are Sheets over it, so the
  * view stays behind them; the region is busy while either runs.
@@ -34,6 +28,8 @@ export function WorkspaceSection(
     removal: ReturnType<typeof useRemoveFromList>;
     view: View;
     error: string | null;
+    /** How the latest add or removal ended, when it left a note. */
+    note: string | undefined;
     busy: boolean;
     /** An update runs, not only an opening. */
     updating: boolean;
@@ -54,7 +50,7 @@ export function WorkspaceSection(
       <WorkspaceView
         view={props.view}
         error={props.error}
-        note={idleNote(flow.screen, removal.screen)}
+        note={props.note}
         updating={props.updating}
         problem={props.problem}
         onRetry={props.onRetry}

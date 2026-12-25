@@ -368,6 +368,8 @@ export function ProjectsWorkspace({
   const [session, setSession] = useState<Session>({ kind: "none" });
   const [view, setView] = useState<View>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The centre's one note: how the latest add or removal ended. The next one's press clears it. */
+  const [note, setNote] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<Busy>(undefined);
   const capability = useRegistrationCapability(ready, attempt);
   /** The latest announcement, numbered: the Sheet copies only the ones later than `sheetSince`. */
@@ -576,6 +578,7 @@ export function ProjectsWorkspace({
       },
       restored: () => void refresh(),
       open: (projectId) => void open(projectId),
+      showNote: setNote,
       announce: announceInFlow,
       announceAfterSheet,
       showProjects: () => sidebar.showProjects(),
@@ -588,6 +591,7 @@ export function ProjectsWorkspace({
       visibleOrder: () =>
         list.status === "listed" ? list.projects.map((project) => project.projectId) : [],
       refresh,
+      showNote: setNote,
       announce,
       announceAfterSheet,
       showProjects: () => sidebar.showProjects(),
@@ -607,6 +611,13 @@ export function ProjectsWorkspace({
     busy,
   });
 
+  /** What the page still says of earlier work goes at the press that starts an add or a removal. */
+  function clearForFlow() {
+    dropWaitingWords();
+    setNote(undefined);
+    upgrade.clear();
+  }
+
   const blocked = refreshBlock(ready, busy, list);
   const projectsSidebar = (
     <ProjectsSidebar
@@ -619,9 +630,8 @@ export function ProjectsWorkspace({
         run: () => (blocked === undefined ? void refresh() : announce(blocked)),
       }}
       onAdd={() => {
-        dropWaitingWords();
+        clearForFlow();
         setSheetSince(lastSequence.current);
-        upgrade.clear();
         flow.start();
       }}
       rows={{
@@ -633,8 +643,7 @@ export function ProjectsWorkspace({
         onOpen: (project) => void open(project.projectId),
         onRemove: (project) => {
           if (project.registration === "unbound") return;
-          upgrade.clear();
-          dropWaitingWords();
+          clearForFlow();
           setRemovalSince(lastSequence.current);
           removal.ask({
             projectId: project.projectId,
@@ -681,6 +690,7 @@ export function ProjectsWorkspace({
             removal={removal}
             view={view}
             error={error}
+            note={note}
             busy={busy !== undefined}
             updating={busy === "updating"}
             problem={upgrade.problem}
