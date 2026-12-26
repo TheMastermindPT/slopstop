@@ -197,9 +197,9 @@ describe("LN-B1: the centre shows the latest note only", () => {
   });
 
   it("LN-B1: shows the note of an outcome's Cancel in place of a removal's", async () => {
-    const page = await openWorkspace({ answers: { confirm: busy } });
+    const page = await openWorkspace({ answers: { prepare: busy } });
     await page.remove("beta");
-    await page.addThrough(...allSteps, "Confirm registration");
+    await page.addThrough(...allSteps);
     await sheetHeading("Projects are busy");
     await page.pressInSheet("Cancel");
     expect(notes()).toEqual([createdNote]);

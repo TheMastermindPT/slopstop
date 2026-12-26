@@ -25,6 +25,7 @@ export type Outcome = Readonly<{
   word: string;
   title: string;
   body: readonly string[];
+  /** What the failure left: that nothing was created, or, after a confirmation, what may exist. */
   nothing?: string;
   actions: readonly OutcomeAction[];
   reference?: string;
@@ -38,6 +39,8 @@ export type Outcome = Readonly<{
 }>;
 
 const created = "Nothing was created.";
+const mayExist = "The Project may already be in your list.";
+const notAdded = "Not added";
 const leave: readonly OutcomeAction[] = ["choose-another", "back"];
 
 /** A step's answer: the harness result, or a preload call that rejected (IPC failure or decode). */
@@ -69,7 +72,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
   }),
   REPOSITORY_NOT_FOUND: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "The selected folder can't be found",
     body: ["It may have been moved, renamed or deleted after you chose it."],
     nothing: created,
@@ -77,7 +80,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
   }),
   REPOSITORY_INACCESSIBLE: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "Ragnarok can't open this folder",
     body: ["Windows denied access to it. Check the folder's permissions, then try again."],
     nothing: created,
@@ -85,7 +88,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
   }),
   GIT_QUERY_FAILED: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "Git couldn't read this folder as a repository",
     body: [
       "The folder may not be a Git repository, or Git may have refused its configuration. Git's own messages are not shown here.",
@@ -105,7 +108,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
   }),
   REPOSITORY_IDENTITY_CHANGED: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "The folder changed since it was checked",
     body: ["Something went wrong while checking it."],
     nothing: created,
@@ -143,7 +146,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
 
 const invalidFolderOutcome: FixedOutcome = {
   tone: "error",
-  word: "Not added",
+  word: notAdded,
   title: "This folder can't be added as a Project",
   body: [
     "Choose the repository's working folder: the one that contains your checked-out files. A .git folder or a bare repository can't be added.",
@@ -189,7 +192,7 @@ function unknownOutcome(reference: string, what: string = unknownResult.unexplai
 function registryBrokenOutcome(reference: string): Outcome {
   return {
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: registryBrokenWords.title,
     body: [registryBrokenWords.body],
     actions: ["back"],
@@ -212,7 +215,7 @@ function codedOutcome(result: Coded, name: string): Outcome {
 function hiddenOwnerOutcome(name: string): Outcome {
   return {
     tone: "neutral",
-    word: "Not added",
+    word: notAdded,
     title: "This worktree is part of a Project you removed from your list",
     body: [
       `This worktree belongs to Project ${name}, which is hidden from your list. Add ${name}'s own folder again to bring it back. Adding further worktrees is not supported yet.`,
@@ -248,6 +251,7 @@ export function outcomeFor(result: StepAnswer, name: string): Outcome {
         actions: ["open", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     case "restored-to-list":
       return {
@@ -260,12 +264,13 @@ export function outcomeFor(result: StepAnswer, name: string): Outcome {
         actions: ["open", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     case "belongs-to-project":
       if (result.hiddenFromList === true) return hiddenOwnerOutcome(result.name);
       return {
         tone: "neutral",
-        word: "Not added",
+        word: notAdded,
         title: "This worktree is part of a Project you already have",
         body: [
           `This worktree belongs to Project ${result.name}. Adding further worktrees is not supported yet.`,
@@ -274,6 +279,7 @@ export function outcomeFor(result: StepAnswer, name: string): Outcome {
         actions: ["show", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     default:
       // No code and not a status of its own: a step's `cancelled`, or a status out of place.
@@ -282,3 +288,24 @@ export function outcomeFor(result: StepAnswer, name: string): Outcome {
         : unknownOutcome(unknownResult.references.unexplained);
   }
 }
+
+/**
+ * The outcome of an answer in an add whose confirmation was sent and is not settled. A failure can
+ * come after the harness saved the Project, in whole or in part, and its code does not tell: such an
+ * outcome never says that nothing was created or changed, and the list is read again.
+ */
+export function unsettledOutcomeFor(result: StepAnswer, name: string): Outcome {
+  if (!("code" in result)) return outcomeFor(result, name);
+  if (isRegistryBrokenCode(result.code))
+    return unknownOutcome(result.code, registryBrokenWords.cause);
+  const outcome = outcomeFor(result, name);
+  if (outcome.nothing === undefined) return outcome;
+  const word = outcome.word === notAdded ? unknownResult.word : outcome.word;
+  return { ...outcome, word, nothing: mayExist, rereadsList: true };
+}
+
+/** The notes a cancelled add leaves on the page: the usual one of an outcome, and the unsettled one. */
+export const cancelNotes = {
+  created: `Cancelled. ${created}`,
+  unsettled: `Cancelled. ${mayExist}`,
+} as const;

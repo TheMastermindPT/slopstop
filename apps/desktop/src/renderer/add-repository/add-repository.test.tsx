@@ -107,6 +107,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
       title: "repository is already registered",
       buttons: ["Back to Projects", "Open repository"],
       tone: "neutral",
+      reads: 2,
     },
   ],
   [
@@ -117,6 +118,7 @@ const preparationOutcomes: ReadonlyArray<readonly [ProjectRegistrationResult, Ex
       buttons: ["Back to Projects", "Show chess"],
       nothing: "Nothing was created or changed.",
       tone: "neutral",
+      reads: 2,
     },
   ],
   [
@@ -494,6 +496,20 @@ async function reach(site: Site, fake: Fake) {
   return user;
 }
 
+const gitMissing = { status: "unavailable", code: "GIT_UNAVAILABLE" } as const;
+/**
+ * Trusts the folder, tries a Git that could not be started again and cancels while that second
+ * `prepare-git` waits: a running step takes no Cancel, this outcome still does.
+ */
+async function cancelGitRetry(user: ReturnType<typeof userEvent.setup>) {
+  await heading("Do you trust this repository?");
+  await press(user, "Trust and continue");
+  await heading("Git can't be started");
+  await press(user, "Try again");
+  await press(user, "Cancel");
+  expect(screen.queryByRole("dialog")).toBeNull();
+}
+
 /** A held answer: the call stays pending until the test rejects it. */
 function held<Answer>() {
   const call = { fail: (_reason: Error): void => undefined };
@@ -651,13 +667,13 @@ describe("Add existing repository: a step call that rejects", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Choose a Project" })).toBeTruthy();
   });
 
-  it("SP-B3: guard: announces only the cancellation for a rejected decide-trust the user cancelled", async () => {
+  it("SP-B3: guard: announces only the cancellation for a rejected prepare-git the user cancelled", async () => {
     const call = held<ProjectRegistrationResult>();
-    const fake = registrationApi({ "decide-trust": call.answer });
-    const user = await reach("decide-trust", fake);
-    await user.keyboard("{Escape}");
+    const fake = registrationApi({ "prepare-git": [gitMissing, call.answer] });
+    const { user } = await startAdding(fake);
+    await cancelGitRetry(user);
     await call.reject();
-    expect(await announced("Cancelled. Nothing was run.")).toBeTruthy();
+    expect(await announced("Cancelled. Nothing was created.")).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: "Ragnarok couldn't confirm what happened" }),
     ).toBeNull();
@@ -1154,7 +1170,13 @@ describe("Add existing repository: the sheet", () => {
     return path;
   }
   const seals: ReadonlyArray<
-    Readonly<{ word: string; stave: RunaIconName; answer: ProjectRegistrationResult }>
+    Readonly<{
+      word: string;
+      stave: RunaIconName;
+      answer: ProjectRegistrationResult;
+      /** The step that gives the answer; the confirmation when not given. */
+      site?: "confirm" | "prepare";
+    }>
   > = [
     {
       word: "Added",
@@ -1185,6 +1207,7 @@ describe("Add existing repository: the sheet", () => {
       word: "Not added",
       stave: "circle-x",
       answer: { status: "rejected", code: "REPOSITORY_NOT_FOUND" },
+      site: "prepare",
     },
     {
       word: "Busy",
@@ -1204,11 +1227,9 @@ describe("Add existing repository: the sheet", () => {
   ];
   it.each(seals)(
     "AS-B6: seals the $word outcome with the $stave stave",
-    async ({ word, stave, answer }) => {
+    async ({ word, stave, answer, site = "confirm" }) => {
       const expected = staveOf(stave);
-      const fake = registrationApi({ confirm: answer });
-      const { user } = await reachProposal(fake);
-      await press(user, "Confirm registration");
+      await reach(site, registrationApi({ [site]: answer }));
       const outcome = await waitFor(() => {
         const found = sheet().querySelector<HTMLElement>("[data-tone]");
         if (found === null) throw new Error("No outcome yet.");
@@ -1572,10 +1593,11 @@ describe("Add existing repository: the harness stops being ready", () => {
   }
 
   /** A fake over a harness whose status the test changes, with `site`'s call held if given. */
-  function drivenFake(site?: Site) {
+  function drivenFake(site?: Site, ...first: ProjectRegistrationResult[]) {
     let listener: ((status: HarnessStatus) => void) | undefined;
     const late = deferred();
-    const fake = registrationApi(site === undefined ? {} : { [site]: late.answer }, undefined, {
+    const answers = site === undefined ? {} : { [site]: [...first, late.answer] };
+    const fake = registrationApi(answers, undefined, {
       subscribeHarnessStatus: (next) => {
         listener = next;
         return () => undefined;
@@ -1652,10 +1674,10 @@ describe("Add existing repository: the harness stops being ready", () => {
   );
 
   it("AS-B8: leaves a cancelled run's unanswered call out of the next harness stop", async () => {
-    // Trust shows no busy state while its call is unanswered, so Esc still cancels the run.
-    const { user, becomes } = await addWithHeld("decide-trust");
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const { fake, becomes } = drivenFake("prepare-git", gitMissing);
+    const { user } = await startAdding(fake);
+    await cancelGitRetry(user);
+    expect(fake.steps()).toEqual(["decide-trust", "prepare-git", "prepare-git"]);
     await becomes(degraded);
     await settled();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -1737,21 +1759,23 @@ describe("Add existing repository: the harness stops being ready", () => {
     const first = unanswered<ProjectRegistrationResult>();
     const second = unanswered<ProjectRegistrationResult>();
     let listener: ((status: HarnessStatus) => void) | undefined;
-    const fake = registrationApi({ "decide-trust": [first.answer, second.answer] }, undefined, {
+    const answers = {
+      "decide-trust": [{ status: "trust-recorded" } as const, second.answer],
+      "prepare-git": [gitMissing, first.answer],
+    };
+    const fake = registrationApi(answers, undefined, {
       subscribeHarnessStatus: (next) => {
         listener = next;
         return () => undefined;
       },
     });
     const { user } = await startAdding(fake);
-    await heading("Do you trust this repository?");
-    await press(user, "Trust and continue");
-    await user.keyboard("{Escape}");
+    await cancelGitRetry(user);
     await press(user, "Add existing repository");
     await heading("Do you trust this repository?");
     await press(user, "Trust and continue");
-    expect(fake.steps()).toEqual(["decide-trust", "decide-trust"]);
-    await first.give({ status: "trust-recorded" });
+    expect(fake.steps()).toEqual(["decide-trust", "prepare-git", "prepare-git", "decide-trust"]);
+    await first.give(gitMissing);
     act(() => listener?.(degraded));
     await expectNoAnswer();
   });

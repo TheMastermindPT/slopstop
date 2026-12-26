@@ -378,3 +378,429 @@ describe("FX-B4: an interrupted add", () => {
     ).toEqual(["Back to Projects"]);
   });
 });
+
+const uncertain = "The Project may already be in your list.";
+const createdNothing = "Nothing was created.";
+const repository = { projectId, name: "repository" };
+/** Every note the centre shows now. */
+const pageNote = () =>
+  within(screen.getByRole("region", { name: "Project workspace" }))
+    .queryAllByRole("status")
+    .map((note) => note.textContent);
+
+describe("FY-B1: a failure after the confirmation", () => {
+  /** Adds up to a confirmation that answers `answer`, over a list that then holds the Project. */
+  async function confirmEnding(answer: ProjectRegistrationResult) {
+    let created = false;
+    const page = await openApp({
+      answers: { confirm: answer },
+      overrides: { listProjects: async () => (created ? listOf(repository) : listOf()) },
+    });
+    await page.pressAll([add, ...steps]);
+    await heading("Ready to add repository");
+    created = true;
+    await page.press("Confirm registration");
+    expect(await screen.findByRole("button", { name: "Open Project repository" })).toBeTruthy();
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.queryByText(/Nothing was/)).toBeNull();
+    expect(sheet.queryByText("Not added")).toBeNull();
+    return { page, sheet };
+  }
+
+  const unknown = "Unknown result";
+  const failures: ReadonlyArray<
+    readonly [code: string, word: string, answer: ProjectRegistrationResult]
+  > = [
+    ["REGISTRY_BUSY", "Busy", busy],
+    ["GIT_UNAVAILABLE", "Git unavailable", { status: "unavailable", code: "GIT_UNAVAILABLE" }],
+    [
+      "GIT_CONFIRMATION_REQUIRED",
+      "Confirmation needed",
+      { status: "unavailable", code: "GIT_CONFIRMATION_REQUIRED" },
+    ],
+    [
+      "IDENTITY_CAPABILITY_UNAVAILABLE",
+      "Not supported",
+      { status: "unavailable", code: "IDENTITY_CAPABILITY_UNAVAILABLE" },
+    ],
+    [
+      "GIT_QUERY_FAILED",
+      unknown,
+      { status: "unavailable", code: "GIT_QUERY_FAILED", exitCode: 128 },
+    ],
+    [
+      "REPOSITORY_INACCESSIBLE",
+      unknown,
+      { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
+    ],
+    [
+      "REPOSITORY_IDENTITY_CHANGED",
+      unknown,
+      { status: "rejected", code: "REPOSITORY_IDENTITY_CHANGED" },
+    ],
+    ["REPOSITORY_NOT_FOUND", unknown, { status: "rejected", code: "REPOSITORY_NOT_FOUND" }],
+    ["REPOSITORY_INVALID", unknown, { status: "rejected", code: "REPOSITORY_INVALID" }],
+    ["NOT_WORKING_TREE", unknown, { status: "rejected", code: "NOT_WORKING_TREE" }],
+    ["BARE_REPOSITORY", unknown, { status: "rejected", code: "BARE_REPOSITORY" }],
+  ];
+  it.each(failures)(
+    "FY-B1: says after %s that the Project may exist",
+    async (code, word, answer) => {
+      const { page, sheet } = await confirmEnding(answer);
+      expect(sheet.getByText(uncertain)).toBeTruthy();
+      expect(sheet.getByText(word)).toBeTruthy();
+      expect(sheet.getByText(`Reference: ${code}`)).toBeTruthy();
+      if (sheet.queryByRole("button", { name: "Cancel" }) === null) return;
+      await page.press("Cancel");
+      expect(pageNote()).toEqual([`Cancelled. ${uncertain}`]);
+    },
+  );
+
+  it.each(["REGISTRY_CORRUPT", "REGISTRY_SCHEMA_UNKNOWN", "REGISTRY_SCHEMA_NEWER"] as const)(
+    "FY-B1: does not say after %s that nothing was changed",
+    async (code) => {
+      const { sheet } = await confirmEnding({ status: "broken", code });
+      expect(sheet.getByText(unknown)).toBeTruthy();
+      const title = sheet.getByRole("heading", { name: "Ragnarok couldn't confirm what happened" });
+      expect(title.closest("[data-tone]")?.getAttribute("data-tone")).toBe("broken");
+      expect(
+        sheet.getByText(
+          "The Project registry is damaged or was written by a newer Ragnarok. Check your Projects list before trying again.",
+        ),
+      ).toBeTruthy();
+      expect(sheet.getByText(`Reference: ${code}`)).toBeTruthy();
+      expect(sheet.getAllByRole("button").map((control) => control.textContent)).toEqual([
+        "Back to Projects",
+      ]);
+    },
+  );
+
+  const gitMissing = { status: "unavailable", code: "GIT_UNAVAILABLE" } as const;
+  const gitFound: ProjectRegistrationResult = {
+    status: "git-prepared",
+    selectionId: "55555555-5555-4555-8555-555555555555",
+    executablePath: "C:\\Program Files\\Git\\cmd\\git.exe",
+  };
+  const versionSeen: ProjectRegistrationResult = {
+    status: "git-version-observed",
+    selectionId: "55555555-5555-4555-8555-555555555555",
+    observationId: "66666666-6666-4666-8666-666666666666",
+    version: "2.53.0.windows.1",
+  };
+  /** An add whose confirmation found no Git, tried again: `prepare-git` then answers `again`. */
+  async function retryGitAfterConfirm(
+    again: ProjectRegistrationResult,
+    later: NonNullable<Script["answers"]> = {},
+  ) {
+    const page = await openApp({
+      answers: { ...later, confirm: gitMissing, "prepare-git": [gitFound, again] },
+    });
+    await page.pressAll([add, ...steps, "Confirm registration"]);
+    await heading("Git can't be started");
+    await page.press("Try again");
+    return page;
+  }
+  const footCancel = async () => {
+    const cancel = screen.getAllByRole("button", { name: "Cancel" }).at(-1);
+    if (cancel === undefined) throw new Error("The Sheet has no Cancel.");
+    await userEvent.click(cancel);
+  };
+
+  it("FY-B1: still says so when the next step of the same add fails", async () => {
+    const page = await retryGitAfterConfirm(gitMissing);
+    await waitFor(() => expect(page.fake.steps().at(-1)).toBe("prepare-git"));
+    await waitFor(() => expect(screen.getByText(uncertain)).toBeTruthy());
+    expect(screen.queryByText(/Nothing /)).toBeNull();
+    await footCancel();
+    expect(pageNote()).toEqual([`Cancelled. ${uncertain}`]);
+  });
+
+  it.each([
+    { step: "decide-git-version", presses: steps.slice(1, 2), first: versionSeen },
+    {
+      step: "decide-identity-queries",
+      presses: steps.slice(1),
+      first: { status: "identity-queries-recorded" },
+    },
+    { step: "prepare", presses: steps.slice(1), first: proposed },
+  ] as const)("FY-B1: still says so when $step of the same add is busy", async (row) => {
+    const page = await retryGitAfterConfirm(gitFound, { [row.step]: [row.first, busy] });
+    await page.pressAll(row.presses);
+    await heading("Projects are busy");
+    expect(page.fake.steps().at(-1)).toBe(row.step);
+    expect(screen.getByText(uncertain)).toBeTruthy();
+    expect(screen.queryByText(/Nothing was/)).toBeNull();
+    await page.press("Cancel");
+    expect(pageNote()).toEqual([`Cancelled. ${uncertain}`]);
+  });
+
+  it("FY-B1: still says so when a later step of the same add is cancelled", async () => {
+    await retryGitAfterConfirm(gitFound);
+    await heading("Check the Git program");
+    await footCancel();
+    expect(pageNote()).toEqual([`Cancelled. ${uncertain}`]);
+  });
+
+  it("FY-B1: says that nothing was created again once a new proposal settles it", async () => {
+    const page = await retryGitAfterConfirm(gitFound);
+    await page.pressAll(["Run version check", "Allow 6 queries"]);
+    await heading("Ready to add repository");
+    await footCancel();
+    expect(pageNote()).toEqual([`Cancelled. ${createdNothing}`]);
+  });
+
+  it("FY-B1: says that nothing was created in the add after an uncertain one", async () => {
+    const page = await openApp({ answers: { confirm: busy, prepare: [proposed, busy] } });
+    await page.pressAll([add, ...steps, "Confirm registration"]);
+    await screen.findByText(uncertain);
+    await page.pressAll(["Cancel", add, "Trust and continue"]);
+    await heading("Projects are busy");
+    expect(screen.getByText(createdNothing)).toBeTruthy();
+    expect(screen.queryByText(uncertain, { selector: "dialog *" })).toBeNull();
+    await page.press("Cancel");
+    expect(pageNote()).toEqual([`Cancelled. ${createdNothing}`]);
+  });
+
+  it("FY-B1: still says that nothing was created when an earlier step is busy", async () => {
+    const page = await openApp({ answers: { prepare: busy } });
+    await page.pressAll([add, ...steps]);
+    await heading("Projects are busy");
+    expect(screen.getByText(createdNothing)).toBeTruthy();
+    expect(page.fake.listProjects).toHaveBeenCalledTimes(1);
+    await page.press("Cancel");
+    expect(pageNote()).toEqual([`Cancelled. ${createdNothing}`]);
+  });
+});
+
+describe("FY-B2: an outcome that names a Project the list lacked", () => {
+  /** An add over a list with no Project; every later read waits for `arrive`. */
+  async function addOverOldList(answers: NonNullable<Script["answers"]>) {
+    let arrive = (_list: ProjectListResult): void => undefined;
+    const later = new Promise<ProjectListResult>((resolve) => {
+      arrive = resolve;
+    });
+    let reads = 0;
+    const page = await openApp({
+      answers,
+      overrides: {
+        listProjects: async () => {
+          reads += 1;
+          return reads === 1 ? listOf() : later;
+        },
+        activateProject: activated,
+      },
+    });
+    await page.pressAll([add, ...steps]);
+    return { ...page, listArrives: (list: ProjectListResult) => act(async () => arrive(list)) };
+  }
+  const message = { name: "Message" };
+  const known = { status: "already-registered", ...repository } as const;
+
+  it("FY-B2: keeps the Project open that was opened before the new list arrived", async () => {
+    const page = await addOverOldList({ prepare: known });
+    await page.press("Open repository");
+    expect(await screen.findByRole("textbox", message)).toBeTruthy();
+    await page.listArrives(listOf(repository));
+    expect(button("Open Project repository").getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("textbox", message)).toBeTruthy();
+  });
+
+  it("FY-B2: keeps the Project open when the new read of the list fails", async () => {
+    let reads = 0;
+    const page = await openApp({
+      answers: { prepare: known },
+      overrides: {
+        listProjects: async () => {
+          reads += 1;
+          if (reads > 1) throw new Error("No list.");
+          return listOf();
+        },
+        activateProject: activated,
+      },
+    });
+    await page.pressAll([add, ...steps, "Open repository"]);
+    expect(await screen.findByText("Projects could not be read")).toBeTruthy();
+    expect(await screen.findByRole("textbox", message)).toBeTruthy();
+  });
+
+  it("FY-B2: keeps the Project open that was opened after the new list arrived", async () => {
+    const page = await addOverOldList({ prepare: known });
+    await heading("repository is already registered");
+    await page.listArrives(listOf(repository));
+    await page.press("Open repository");
+    expect(await screen.findByRole("textbox", message)).toBeTruthy();
+    expect(button("Open Project repository").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("FY-B2: shows the row of the Project a worktree belongs to", async () => {
+    const page = await addOverOldList({ prepare: partOfChess });
+    await heading("This worktree is part of a Project you already have");
+    await page.listArrives(listOf(chess));
+    await page.press("Show chess");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button("Open Project chess"));
+  });
+
+  it("FY-B2: shows at once a row the list has already, and reads no new list", async () => {
+    let reads = 0;
+    const page = await openApp({
+      answers: { prepare: partOfChess },
+      overrides: {
+        listProjects: async () => {
+          reads += 1;
+          return reads === 1 ? listOf(chess) : neverAnswers();
+        },
+      },
+    });
+    await page.pressAll([add, ...steps, "Show chess"]);
+    expect(document.activeElement).toBe(button("Open Project chess"));
+    expect(reads).toBe(1);
+  });
+
+  it("FY-B2: keeps a Project open that the confirmation brought back", async () => {
+    const page = await addOverOldList({
+      confirm: { status: "restored-to-list", ...repository },
+    });
+    await page.pressAll(["Confirm registration", "Open repository"]);
+    expect(await screen.findByRole("textbox", message)).toBeTruthy();
+    await page.listArrives(listOf(repository));
+    expect(screen.getByRole("textbox", message)).toBeTruthy();
+  });
+});
+
+describe("FY-B3: a consent step that waits for its answer", () => {
+  const never = neverAnswers();
+
+  it.each([
+    { held: "decide-trust", before: [], name: "Trust and continue" },
+    { held: "prepare-git", before: [], name: "Trust and continue" },
+    { held: "decide-identity-queries", before: steps.slice(0, 2), name: "Allow 6 queries" },
+  ] as const)("FY-B3: sends $held once and waits", async ({ held, before, name }) => {
+    const page = await openApp({ answers: { [held]: never } });
+    await page.pressAll([add, ...before]);
+    await page.pressTwice(name);
+    await page.press(name);
+    expect(page.fake.steps().filter((step) => step === held)).toHaveLength(1);
+    expect(page.fake.steps().filter((step) => step === "decide-trust")).toHaveLength(1);
+    const sheet = within(screen.getByRole("dialog"));
+    const hint = sheet.getByText("Running — cannot be cancelled");
+    const waiting = [
+      ...sheet.getAllByRole("button", { name: "Cancel" }),
+      sheet.getByRole("button", { name }),
+    ];
+    expect(waiting).toHaveLength(3);
+    for (const control of waiting) {
+      expect(control.getAttribute("aria-disabled")).toBe("true");
+      expect(control.getAttribute("aria-describedby")).toBe(hint.id);
+      await userEvent.click(control);
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const centre = screen.getByRole("region", { name: "Project workspace" });
+    expect(centre.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it.each([
+    { held: "decide-trust", presses: steps.slice(0, 1) },
+    { held: "prepare-git", presses: steps.slice(0, 1) },
+    { held: "decide-identity-queries", presses: steps },
+  ] as const)("FY-B3: ends $held when the harness stops, and can be left", async (row) => {
+    const page = await openApp({ answers: { [row.held]: never } });
+    await page.pressAll([add, ...row.presses]);
+    await screen.findByText("Running — cannot be cancelled");
+    await page.stopHarness();
+    expect(await screen.findByText("Reference: NO_ANSWER")).toBeTruthy();
+    await page.press("Back to Projects");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button(add));
+  });
+
+  it.each([
+    { step: "decide-trust", presses: steps.slice(0, 1) },
+    { step: "decide-identity-queries", presses: steps },
+  ] as const)("FY-B3: keeps the outcome while Try again repeats $step", async (row) => {
+    const page = await openApp({ answers: { [row.step]: [busy, never] } });
+    await page.pressAll([add, ...row.presses]);
+    await heading("Projects are busy");
+    await page.pressTwice("Try again");
+    expect(page.fake.steps().filter((step) => step === row.step)).toHaveLength(2);
+    expect(screen.getByRole("dialog", { name: "Projects are busy" })).toBeTruthy();
+    expect(button("Try again").getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("FY-B4: focus after an outcome's Open in a wide window", () => {
+  const safeMode: SlopStopApi["activateProject"] = async (request) =>
+    decodeStrict(CanonicalProjectActivationResultSchema, {
+      status: "safe-mode",
+      request,
+      identity: {
+        storageId: null,
+        generationId: null,
+        canonicalDatabaseLineageId: null,
+        runtimeDatabaseLineageId: null,
+      },
+      canonicalHealth: {
+        status: "recovery-required",
+        diagnostic: { code: "DATABASE_RECOVERY_REQUIRED", message: "Recovery required." },
+      },
+      runtimeHealth: { status: "healthy" },
+    });
+  const failed: SlopStopApi["activateProject"] = async (request) =>
+    decodeStrict(CanonicalProjectActivationResultSchema, {
+      status: "unavailable",
+      request,
+      diagnostic: {
+        code: "PROJECT_STORAGE_UNAVAILABLE",
+        message: "Storage is unavailable.",
+        retryable: true,
+      },
+    });
+  /** Adds a Project and presses its outcome's Open; `answer` lets the held open end. */
+  async function openAdded(activateProject: SlopStopApi["activateProject"]) {
+    let answer = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const page = await openApp({
+      overrides: {
+        activateProject: async (request) => {
+          await gate;
+          return activateProject(request);
+        },
+      },
+    });
+    await page.pressAll([add, ...steps, "Confirm registration", "Open Project"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    return () => act(async () => answer());
+  }
+
+  it("FY-B4: is on the Project's heading when it opens in safe mode", async () => {
+    const answer = await openAdded(safeMode);
+    expect(document.activeElement).toBe(await heading("Choose a Project"));
+    await answer();
+    expect(document.activeElement).toBe(await heading("Project repository"));
+  });
+
+  it("FY-B4: is on the centre's heading when the open fails", async () => {
+    const answer = await openAdded(failed);
+    await answer();
+    await screen.findByText(/^PROJECT_STORAGE_UNAVAILABLE/);
+    expect(document.activeElement).toBe(await heading("Choose a Project"));
+  });
+
+  it("FY-B4: is on the Message box when the Project opens", async () => {
+    const answer = await openAdded(activated);
+    await answer();
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+  });
+
+  it("FY-B4: stays where the user moved it while the open runs", async () => {
+    const answer = await openAdded(safeMode);
+    act(() => button("Refresh").focus());
+    await answer();
+    await heading("Project repository");
+    expect(document.activeElement).toBe(button("Refresh"));
+  });
+});

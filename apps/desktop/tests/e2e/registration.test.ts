@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import type { ProjectRegistrationResult } from "@slopstop/protocol";
+import { desktopIpcChannels } from "../../src/shared/desktop-api.js";
 import { setZoom, sizeContent } from "./accessibility.js";
 import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
 import { temporaryRoot } from "./temporary-root.js";
@@ -96,6 +98,53 @@ const footInReachWhenLow = (
     await setZoom(application, page, { factor: 1, width: 640, height: 480 });
     await sizeContent(application, page, 1280, 800);
   });
+
+/**
+ * From now on the main process answers each registration step itself: the steps in `answers` at
+ * once, any other when {@link answerHeldStep} is called. A real step is too short to measure.
+ */
+const holdSteps = (
+  application: ElectronApplication,
+  answers: Readonly<Record<string, ProjectRegistrationResult>>,
+) =>
+  application.evaluate(
+    ({ ipcMain }, { channel, given }) => {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(
+        channel,
+        (_event, request: Readonly<{ step: string }>) =>
+          given[request.step] ??
+          new Promise((resolve) => Reflect.set(globalThis, "answerHeldStep", resolve)),
+      );
+    },
+    { channel: desktopIpcChannels.registerProject, given: answers },
+  );
+
+/** Answers the step that {@link holdSteps} keeps waiting. */
+const answerHeldStep = (application: ElectronApplication, answer: ProjectRegistrationResult) =>
+  application.evaluate((_electron, given) => {
+    Reflect.get(globalThis, "answerHeldStep")(given);
+  }, answer);
+
+/**
+ * Whether the open sheet's running line `words` is whole inside the sheet's box and under nothing,
+ * once the step's heading took focus and the user scrolled nothing.
+ */
+async function runningLineSeen(page: Page, words: string) {
+  const line = page.locator("dialog[open]").getByText(words, { exact: true });
+  await expect(line).toBeAttached();
+  await expect(page.locator("dialog[open] h2")).toBeFocused();
+  return line.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const sheet = element.closest("dialog")?.getBoundingClientRect();
+    if (sheet === undefined) return { inside: false, uncovered: false };
+    const top = document.elementFromPoint(box.left + 8, box.top + box.height / 2);
+    return {
+      inside: box.top >= sheet.top && box.bottom <= sheet.bottom,
+      uncovered: top === element,
+    };
+  });
+}
 
 /**
  * Runs every registration step from the renderer through the preload API; serialised into
@@ -353,6 +402,52 @@ test("adds a repository through the add flow in the real window and opens it", a
     await page.getByRole("button", { name: "Trust and continue" }).click();
     await expect(heading("repository is already registered")).toBeFocused();
     expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+test("FY-B5: shows that an add step runs at 640x480 and 200%", async () => {
+  test.setTimeout(90_000);
+  const { application, repository, userData } = await launchWithFreshUserData();
+  try {
+    const page = await application.firstWindow();
+    const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const add = page.getByRole("button", { name: "Add existing repository", exact: true });
+    await expect(add).toBeVisible();
+    await answerFolderDialog(application, repository);
+    await add.click();
+    await press("Trust and continue");
+    await expect(page.getByRole("heading", { name: "Check the Git program" })).toBeFocused();
+    await holdSteps(application, {
+      "decide-identity-queries": { status: "identity-queries-recorded" },
+      prepare: {
+        status: "proposal-prepared",
+        proposalId: "77777777-7777-4777-8777-777777777777",
+        proposalFingerprint: "a".repeat(64),
+        name: "repository",
+        repositoryDirectory: repository,
+        worktree: repository,
+        gitVersion: "2.53.0.windows.1",
+      },
+    });
+    await sizeContent(application, page, 640, 480);
+    await setZoom(application, page, { factor: 2, width: 640, height: 480 });
+
+    await press("Run version check");
+    const versionCheck = await runningLineSeen(page, "Checking the Git version…");
+    await answerHeldStep(application, {
+      status: "git-version-observed",
+      selectionId: "55555555-5555-4555-8555-555555555555",
+      observationId: "66666666-6666-4666-8666-666666666666",
+      version: "2.53.0.windows.1",
+    });
+    await press("Allow 6 queries");
+    await press("Confirm registration");
+    const confirmation = await runningLineSeen(page, "Checking again and creating the Project…");
+    const seen = { inside: true, uncovered: true };
+    expect({ versionCheck, confirmation }).toEqual({ versionCheck: seen, confirmation: seen });
   } finally {
     await application.close();
   }

@@ -5,7 +5,14 @@ import type {
 } from "@slopstop/protocol";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type Outcome, type OutcomeAction, outcomeFor } from "./outcomes.js";
+import {
+  cancelNotes,
+  type Outcome,
+  type OutcomeAction,
+  outcomeFor,
+  type StepAnswer,
+  unsettledOutcomeFor,
+} from "./outcomes.js";
 
 export type Selection = Readonly<{
   repositorySelectionId: string;
@@ -23,7 +30,7 @@ type Proposal = Extract<ProjectRegistrationResult, { status: "proposal-prepared"
 
 export type FlowScreen =
   | Readonly<{ kind: "idle" }>
-  | Readonly<{ kind: "trust"; selection: Selection; approval?: GitApproval }>
+  | Readonly<{ kind: "trust"; selection: Selection; approval?: GitApproval; busy: boolean }>
   | Readonly<{ kind: "git-version"; selection: Selection; git: GitProgram; busy: boolean }>
   | Readonly<{
       kind: "git-access";
@@ -31,6 +38,7 @@ export type FlowScreen =
       git: GitProgram;
       observationId: string;
       version: string;
+      busy: boolean;
     }>
   | Readonly<{ kind: "preparing"; selection: Selection; approval: GitApproval }>
   | Readonly<{
@@ -51,8 +59,11 @@ export type FlowScreen =
 export type FlowHost = Readonly<{
   focusAdd(): void;
   registered(projectId: ProjectId): void;
-  /** The list must be read again: a removed Project came back, or an outcome asks for it. */
-  restored(): void;
+  /**
+   * An outcome asks for the list to be read again. One about `projectId` needs only its row: a list
+   * that shows it already stays, so the outcome's Show has its row at once.
+   */
+  restored(projectId?: ProjectId): void;
   /** Opens the Project, or answers why it cannot now. */
   open(projectId: ProjectId): string | undefined;
   /** Moves focus to the Project's row, or answers why it is not in the page. */
@@ -95,6 +106,14 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   hostNow.current = host;
   /** Makes the latest step's call again: each step sets it as it starts, for "Try again". */
   const repeatStep = useRef(nothingInFlight);
+  /**
+   * The add sent its confirmation and nothing settled it since: the Project may exist, whichever
+   * later step fails or is cancelled. A new add, or a proposal (the harness found nothing saved),
+   * settles it; every other settling answer ends the add.
+   */
+  const unsettled = useRef(false);
+  const outcomeNow = (answer: StepAnswer, name: string) =>
+    unsettled.current ? unsettledOutcomeFor(answer, name) : outcomeFor(answer, name);
   const register = (request: RendererRegistrationRequest) => {
     const token = run.current;
     if (flights.current.run !== token) flights.current = { run: token, count: 0 };
@@ -123,7 +142,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const finish = (outcome: Outcome, rest: Readonly<{ selection?: Selection }> = {}) => {
     if (outcome.forgetsGit) approval.current = undefined;
     // The one place that decides a re-read for an outcome; no step handler does.
-    if (outcome.rereadsList) hostNow.current.restored();
+    if (outcome.rereadsList) hostNow.current.restored(outcome.projectId);
     setScreen({ kind: "outcome", outcome, ...rest });
     hostNow.current.announce(`${outcome.word}. ${outcome.title}`);
   };
@@ -132,7 +151,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   // answer handler, never a `catch` after it: a fault thrown by an answer handler is not "no answer".
   // The outcome keeps the folder the step was about; only a failed folder choice has none.
   const noAnswer = (selection?: Selection) => () =>
-    finish(outcomeFor({ status: "no-answer" }, ""), selection === undefined ? {} : { selection });
+    finish(outcomeNow({ status: "no-answer" }, ""), selection === undefined ? {} : { selection });
 
   const prepare = (selection: Selection, granted: GitApproval) => {
     const token = run.current;
@@ -149,9 +168,9 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     };
     void register(preparation).then(
       guarded(token, (result) => {
-        if (result.status === "restored-to-list") hostNow.current.restored();
         if (result.status !== "proposal-prepared")
-          return finish(outcomeFor(result, selection.folder), { selection });
+          return finish(outcomeNow(result, selection.folder), { selection });
+        unsettled.current = false;
         setScreen({ kind: "proposal", selection, preparation, proposal: result, busy: false });
         hostNow.current.announce(`Ready to add ${result.name}.`);
       }),
@@ -165,7 +184,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     void register({ step: "prepare-git" }).then(
       guarded(token, (git) => {
         if (git.status !== "git-prepared")
-          return finish(outcomeFor(git, selection.folder), { selection });
+          return finish(outcomeNow(git, selection.folder), { selection });
         setScreen({ kind: "git-version", selection, git, busy: false });
       }),
       guarded(token, noAnswer(selection)),
@@ -176,6 +195,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     run.current += 1;
     const token = run.current;
     repeatStep.current = start;
+    unsettled.current = false;
     setChoosing(token);
     // The choice ended, whatever it answered and whichever run is current by then.
     const chosen = () => setChoosing((current) => (current === token ? undefined : current));
@@ -188,7 +208,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
           hostNow.current.focusAdd();
           return;
         }
-        if (choice.status !== "repository-selected") return finish(outcomeFor(choice, ""));
+        if (choice.status !== "repository-selected") return finish(outcomeNow(choice, ""));
         const selection = {
           repositorySelectionId: choice.repositorySelectionId,
           directory: choice.directory,
@@ -197,17 +217,26 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
         };
         setScreen(
           approval.current === undefined
-            ? { kind: "trust", selection }
-            : { kind: "trust", selection, approval: approval.current },
+            ? { kind: "trust", selection, busy: false }
+            : { kind: "trust", selection, approval: approval.current, busy: false },
         );
       }),
       guarded(token, noAnswer()),
     );
   };
 
-  const trust = (selection: Selection) => {
+  /**
+   * Makes a consent step wait for its answer, so a second press sends nothing. "Try again" repeats
+   * the step under its outcome, whose own buttons wait already: that outcome stays.
+   */
+  const waitOn = (current: Extract<FlowScreen, { kind: "trust" | "git-access" }>) =>
+    setScreen((shown) => (shown.kind === "outcome" ? shown : { ...current, busy: true }));
+
+  const trust = (current: Extract<FlowScreen, { kind: "trust" }>) => {
     const token = run.current;
-    repeatStep.current = () => trust(selection);
+    const { selection } = current;
+    repeatStep.current = () => trust(current);
+    waitOn(current);
     void register({
       step: "decide-trust",
       repositorySelectionId: selection.repositorySelectionId,
@@ -216,7 +245,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     }).then(
       guarded(token, (trusted) => {
         if (trusted.status !== "trust-recorded")
-          return finish(outcomeFor(trusted, selection.folder), { selection });
+          return finish(outcomeNow(trusted, selection.folder), { selection });
         if (approval.current !== undefined) return prepare(selection, approval.current);
         prepareGit(selection);
       }),
@@ -236,7 +265,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     }).then(
       guarded(token, (version) => {
         if (version.status !== "git-version-observed")
-          return finish(outcomeFor(version, current.selection.folder), {
+          return finish(outcomeNow(version, current.selection.folder), {
             selection: current.selection,
           });
         setScreen({
@@ -245,6 +274,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
           git: current.git,
           observationId: version.observationId,
           version: version.version,
+          busy: false,
         });
       }),
       guarded(token, noAnswer(current.selection)),
@@ -254,6 +284,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const allowQueries = (current: Extract<FlowScreen, { kind: "git-access" }>) => {
     const token = run.current;
     repeatStep.current = () => allowQueries(current);
+    waitOn(current);
     const granted: GitApproval = {
       ...current.git,
       observationId: current.observationId,
@@ -269,7 +300,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     }).then(
       guarded(token, (recorded) => {
         if (recorded.status !== "identity-queries-recorded")
-          return finish(outcomeFor(recorded, current.selection.folder), {
+          return finish(outcomeNow(recorded, current.selection.folder), {
             selection: current.selection,
           });
         approval.current = granted;
@@ -282,6 +313,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
   const confirm = (current: Extract<FlowScreen, { kind: "proposal" }>) => {
     const token = run.current;
     repeatStep.current = () => confirm(current);
+    unsettled.current = true;
     setScreen({ ...current, busy: true });
     const { step: _step, ...preparation } = current.preparation;
     void register({
@@ -293,14 +325,16 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     }).then(
       guarded(token, (result) => {
         if (result.status === "registered") hostNow.current.registered(result.projectId);
-        finish(outcomeFor(result, current.proposal.name), { selection: current.selection });
+        finish(outcomeNow(result, current.proposal.name), { selection: current.selection });
       }),
       guarded(token, noAnswer(current.selection)),
     );
   };
 
-  const cancel = (note?: string) => {
+  /** Closes the Sheet; `usual` is the note it leaves, unless the add may have created the Project. */
+  const cancel = (usual?: string) => {
     run.current += 1;
+    const note = usual !== undefined && unsettled.current ? cancelNotes.unsettled : usual;
     // The Sheet leaves first: focus goes back to the page, and only then is the note announced there.
     flushSync(() => {
       setScreen({ kind: "idle" });
@@ -334,7 +368,7 @@ export function useAddRepository(host: FlowHost, ready: boolean) {
     "add-another": start,
     "choose-another": start,
     back: () => cancel(),
-    cancel: () => cancel("Cancelled. Nothing was created."),
+    cancel: () => cancel(cancelNotes.created),
     "retry-git": withSelection(prepareGit),
     "check-git": withSelection(prepareGit),
     "retry-preparation": retryPreparation,

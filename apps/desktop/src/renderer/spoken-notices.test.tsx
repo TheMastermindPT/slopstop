@@ -246,11 +246,9 @@ describe("SN-B1: the note of a cancelled add", () => {
   });
 
   it("SN-B1: does the same for an outcome's Cancel", async () => {
-    await openPage({ answers: { confirm: busy } });
+    await openPage({ answers: { prepare: busy } });
     await openAddSheet();
     await goOn(3);
-    press(inSheet("Confirm registration")[0]);
-    await settle();
     expect(screen.getByRole("heading", { name: "Projects are busy" })).toBeTruthy();
     cancel();
     await expectNoteAfterWait(createdNote);

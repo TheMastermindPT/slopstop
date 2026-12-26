@@ -55,8 +55,9 @@ function TrustScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"trust">; flo
     <Step
       current={1}
       selection={screen.selection}
+      busy={screen.busy}
       primary="Trust and continue"
-      onPrimary={() => flow.trust(screen.selection)}
+      onPrimary={() => flow.trust(screen)}
       onCancel={() => flow.cancel("Cancelled. Nothing was run.")}
     >
       <SheetHeading focusKey="trust">Do you trust this repository?</SheetHeading>
@@ -130,6 +131,7 @@ function GitAccessScreen({
     <Step
       current={3}
       selection={screen.selection}
+      busy={screen.busy}
       primary="Allow 6 queries"
       onPrimary={() => flow.allowQueries(screen)}
       onCancel={() =>
@@ -236,8 +238,7 @@ function ProposalScreen({ screen, flow }: Readonly<{ screen: ScreenOf<"proposal"
 /** Whether a step is running and the workspace is busy. */
 export function flowRunning(screen: Flow["screen"]): boolean {
   if (screen.kind === "preparing") return true;
-  if (screen.kind === "outcome") return screen.busy === true;
-  return (screen.kind === "git-version" || screen.kind === "proposal") && screen.busy;
+  return "busy" in screen && screen.busy === true;
 }
 
 /** The current step or outcome, as the sheet's content. */

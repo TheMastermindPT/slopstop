@@ -620,7 +620,9 @@
 /*
  * A low window, such as 640 by 480 at zoom 200%: the fixed head, progress and foot would leave the
  * body no room and push the buttons out of the box. The whole sheet scrolls instead, and the body
- * does not, so there is one scroller; a running removal's line then sticks to the sheet's edge.
+ * does not, so there is one scroller; a running removal's line then sticks to the sheet's edge. The
+ * foot and its hint leave the view with the rest, so the running line that ends an add step sticks
+ * there too, in a column for the same reason as the removal's.
  */
 @media (max-height: 360px) {
   .sheet[open] {
@@ -630,6 +632,19 @@
   .sheet .body {
     flex: none;
     overflow: visible;
+  }
+
+  .sheet .progress + .body:has(> .busy:last-child) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+
+  .sheet .progress + .body > .busy:last-child {
+    position: sticky;
+    bottom: 0;
+    padding: var(--space-2) 0 var(--space-3);
+    background: var(--forged);
   }
 
   .sheet .outcome {

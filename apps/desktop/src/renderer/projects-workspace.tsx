@@ -226,9 +226,9 @@ function useFocusAfterLeaving(inPage: boolean, railItem: RefObject<HTMLButtonEle
 }
 
 /**
- * Keeps focus on the work area's heading through an open that closed the sidebar: the opened view
- * replaces the heading that took it, and the new one takes it from the body (D62). Answers a ref the
- * caller sets to true as such an open starts.
+ * Keeps focus on the work area's heading through an open that gave it focus: the opened view
+ * replaces the heading that took it, and the new one takes it from the body (D62), never from a
+ * place the user moved it to. Answers a ref the caller sets to true as such an open starts.
  */
 function useFocusThroughOpening(view: View, busy: Busy) {
   const opening = useRef(false);
@@ -296,12 +296,15 @@ function useSidebar({
   }, [inPage, narrow, restore]);
 
   const opening = useFocusThroughOpening(view, busy);
-  /** Leaves an overlay sidebar for the centre, as an open starts. */
-  function leaveForWork() {
-    if (!narrow) return;
+  /**
+   * Moves focus to the centre as an open starts: from an overlay sidebar, which closes, and at any
+   * width from a Sheet that has just left (`fromSheet`), which leaves focus nowhere.
+   */
+  function leaveForWork(fromSheet: boolean) {
+    if (!narrow && !fromSheet) return;
     opening.current = true;
     focusWorkHeading();
-    close();
+    if (narrow) close();
   }
 
   const reopen = useCallback(() => {
@@ -564,9 +567,9 @@ export function ProjectsWorkspace({
     }
   }
 
-  const open = (projectId: ProjectId) =>
+  const open = (projectId: ProjectId, from: "list" | "sheet") =>
     select("opening", async (generation) => {
-      sidebar.leaveForWork();
+      sidebar.leaveForWork(from === "sheet");
       const opened =
         session.kind === "none"
           ? await window.slopstop.activateProject({ projectId })
@@ -588,10 +591,15 @@ export function ProjectsWorkspace({
         setNewProjectId(projectId);
         void refresh();
       },
-      restored: () => void refresh(),
+      restored: (projectId) => {
+        const shown =
+          list.status === "listed" &&
+          list.projects.some((project) => project.projectId === projectId);
+        if (!shown) void refresh();
+      },
       open: (projectId) => {
         const block = selectBlock();
-        if (block === undefined) void open(projectId);
+        if (block === undefined) void open(projectId, "sheet");
         return block;
       },
       whyNoRow: () => refreshBlock(ready, busy, list) ?? rowNotShown,
@@ -657,7 +665,7 @@ export function ProjectsWorkspace({
         disabled: !ready || busy !== undefined,
         busy: busy !== undefined,
         adding: flow.choosing,
-        onOpen: (project) => void open(project.projectId),
+        onOpen: (project) => void open(project.projectId, "list"),
         onRemove: (project) => {
           if (project.registration === "unbound") return;
           clearForFlow();
