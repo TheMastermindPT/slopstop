@@ -696,6 +696,20 @@ function stack(on: boolean) {
 /** A resize or a zoom that stays below 860 CSS px: the width query has nothing to say. */
 const resizeWithin = () => act(async () => window.dispatchEvent(new Event("resize")));
 
+describe("opening a Project from a sidebar stacked above the centre", () => {
+  it("MG-B2: closes a stacked sidebar when a Project opens", async () => {
+    const activation = gate<CanonicalProjectActivationResult>();
+    const { user } = await renderAt(narrow, { activateProject: () => activation.promise });
+    stack(true);
+    await user.click(control("Open Project alpha"));
+    expect(document.getElementById("ws-progress")?.textContent).toBe("Opening Project…");
+    expect(place()).toEqual(closed);
+    await activation.release(active(alphaId));
+    expect(await heading("Project alpha")).toBeTruthy();
+    expect(place()).toEqual(closed);
+  });
+});
+
 describe("an overlay sidebar that comes to cover the centre", () => {
   it("NW-B8: closes and leaves focus in the message box it would cover", async () => {
     await reopenedNarrow();

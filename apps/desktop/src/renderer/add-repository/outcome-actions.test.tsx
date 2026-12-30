@@ -459,7 +459,7 @@ describe("FY-B1: a failure after the confirmation", () => {
   it.each(["REGISTRY_CORRUPT", "REGISTRY_SCHEMA_UNKNOWN", "REGISTRY_SCHEMA_NEWER"] as const)(
     "FY-B1: does not say after %s that nothing was changed",
     async (code) => {
-      const { sheet } = await confirmEnding({ status: "broken", code });
+      const { page, sheet } = await confirmEnding({ status: "broken", code });
       expect(sheet.getByText(unknown)).toBeTruthy();
       const title = sheet.getByRole("heading", { name: "Ragnarok couldn't confirm what happened" });
       expect(title.closest("[data-tone]")?.getAttribute("data-tone")).toBe("broken");
@@ -472,6 +472,9 @@ describe("FY-B1: a failure after the confirmation", () => {
       expect(sheet.getAllByRole("button").map((control) => control.textContent)).toEqual([
         "Back to Projects",
       ]);
+      // MG-B7: nobody cancelled, so no note says so.
+      await page.press("Back to Projects");
+      expect(pageNote()).toEqual([]);
     },
   );
 
@@ -726,6 +729,45 @@ describe("FY-B3: a consent step that waits for its answer", () => {
     expect(page.fake.steps().filter((step) => step === row.step)).toHaveLength(2);
     expect(screen.getByRole("dialog", { name: "Projects are busy" })).toBeTruthy();
     expect(button("Try again").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("MG-B3: focuses the new outcome's heading when Try again ends in another one", async () => {
+    const page = await openApp({ answers: { "decide-trust": [busy, never] } });
+    await page.pressAll([add, "Trust and continue"]);
+    await heading("Projects are busy");
+    await page.press("Try again");
+    expect(document.activeElement).toBe(button("Try again"));
+    await page.stopHarness();
+    const title = await heading("Ragnarok couldn't confirm what happened");
+    expect(document.activeElement).toBe(title);
+  });
+});
+
+describe("MG-B5: an outcome of a step before the preparation", () => {
+  const gitChanged = { status: "unavailable", code: "GIT_CONFIRMATION_REQUIRED" } as const;
+  const gitMissing = { status: "unavailable", code: "GIT_UNAVAILABLE" } as const;
+  const trusted = { status: "trust-recorded" } as const;
+  const version = { step: "decide-git-version", presses: steps.slice(0, 2) } as const;
+  const permission = { step: "decide-identity-queries", presses: steps } as const;
+
+  it.each([
+    { step: "decide-trust", presses: steps.slice(0, 1), answer: busy, name: "Try again" },
+    { ...version, answer: gitChanged, name: "Check Git again" },
+    { ...version, answer: gitMissing, name: "Try again" },
+    { ...permission, answer: gitChanged, name: "Check Git again" },
+    { ...permission, answer: gitMissing, name: "Try again" },
+  ] as const)("MG-B5: keeps the folder after $step ends $answer.code", async (row) => {
+    // Only the trust step is repeated: its second answer lets the add go on.
+    const page = await openApp({ answers: { [row.step]: [row.answer, trusted] } });
+    await page.pressAll([add, ...row.presses]);
+    expect(await screen.findByText(`Reference: ${row.answer.code}`)).toBeTruthy();
+    const head = screen.getByRole("dialog").querySelector("header");
+    if (head === null) throw new Error("The Sheet has no head.");
+    expect(within(head).getByText("repository")).toBeTruthy();
+    expect(within(head).getByText("C:\\work\\repository")).toBeTruthy();
+    await page.press(row.name);
+    await heading("Check the Git program");
+    expect(page.fake.chooseRepository).toHaveBeenCalledTimes(1);
   });
 });
 

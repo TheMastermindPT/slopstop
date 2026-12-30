@@ -1143,4 +1143,15 @@ describe("Remove from list: the removal sheet", () => {
     expect(screen.queryByRole("button", { name: "Open Project beta" })).toBeNull();
     await expectLanding(user, "Add existing repository", pressing("Remove from list"));
   });
+
+  it("MG-B4: opens a removal without the page's last announcement", async () => {
+    const { user } = mountList(alphaBeta, [{ status: "removed", projectId: alpha }]);
+    await openRemoval(user, "alpha");
+    await user.click(inDialog("Remove from list"));
+    await waitFor(() => expect(announced()).toMatch(/^alpha was removed from the list\./));
+    await openRemoval(user, "beta");
+    expect(liveOf(dialog()).textContent).toBe("");
+    await settled();
+    expect(liveOf(dialog()).textContent).toBe("");
+  });
 });

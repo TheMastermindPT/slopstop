@@ -2,17 +2,18 @@ import {
   CanonicalProjectActivationResultSchema,
   CanonicalProjectSwitchResultSchema,
   decodeStrict,
+  type HarnessStatus,
   type ProjectListResult,
   ProjectListResultSchema,
 } from "@slopstop/protocol";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { wireListAnswer } from "./add-repository/registration-fake.js";
 import { App } from "./app.js";
 import sidebarStyles from "./projects/projects-sidebar.module.css";
 import { workHeadingId } from "./shell/focus-headings.js";
-import { exposeApi, readyApi } from "./test-api.js";
+import { exposeApi, readyApi, readyStatus } from "./test-api.js";
 
 /** Every code of a registry that cannot be read, listed apart from the protocol tuple. */
 const damagedRegistryCodes = [
@@ -627,6 +628,8 @@ describe("Projects list: the row in view", () => {
     await screen.findByText(message);
     const open = await openButton("chess");
     expect(open.getAttribute("aria-current")).toBe("true");
+    // MG-B6: only the Project in view is current.
+    expect((await openButton("maxreps")).getAttribute("aria-current")).toBeNull();
     expect(toneOf(open)).toBe("amber");
     expect(within(open).getByText("Release failed — writes unavailable")).toBeTruthy();
     expect(within(open).queryByText("Storage healthy")).toBeNull();
@@ -887,6 +890,50 @@ describe("Projects list: answers that must not be mistaken", () => {
     await userEvent.setup().click(await openButton("chess"));
     expect((await screen.findByRole("alert")).textContent).toBe("This Project is not registered.");
     expect(screen.getByRole("heading", { level: 2, name: "Choose a Project" })).toBeTruthy();
+  });
+
+  /** What follows the failed open; `reconnect` tells the app of a new harness connection. */
+  const followUps: ReadonlyArray<
+    Readonly<{ what: string; follow(reconnect: () => Promise<void>): Promise<unknown> }>
+  > = [
+    {
+      what: "a later open that works",
+      follow: async () => {
+        await userEvent.setup().click(await openButton("chess"));
+        return screen.findByRole("textbox", { name: "Message" });
+      },
+    },
+    {
+      what: "a new harness connection",
+      follow: async (reconnect) => {
+        await reconnect();
+        return openButton("maxreps");
+      },
+    },
+  ];
+  it.each(followUps)("MG-B1: clears a failed open's error after $what", async ({ follow }) => {
+    let tell = (_status: HarnessStatus): void => undefined;
+    exposeApi(
+      readyApi({
+        listProjects: async () => listOf(project(chessId, "chess"), project(secondId, "maxreps")),
+        activateProject: async (request) =>
+          request.projectId === chessId
+            ? activeWith("read-write")(request)
+            : decodeStrict(CanonicalProjectActivationResultSchema, {
+                status: "not-registered",
+                request,
+              }),
+        subscribeHarnessStatus: (listener) => {
+          tell = listener;
+          return () => undefined;
+        },
+      }),
+    );
+    render(<App />);
+    await userEvent.setup().click(await openButton("maxreps"));
+    expect((await screen.findByRole("alert")).textContent).toBe("This Project is not registered.");
+    await follow(() => act(async () => tell({ ...readyStatus, attempt: 2 })));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([

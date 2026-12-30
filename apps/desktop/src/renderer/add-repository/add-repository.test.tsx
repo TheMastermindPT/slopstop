@@ -440,6 +440,157 @@ describe("Add existing repository: the tone of a known outcome", () => {
   );
 });
 
+describe("Add existing repository: the approved words of each outcome", () => {
+  type Words = Readonly<{
+    result: ProjectRegistrationResult;
+    word: string;
+    title: string;
+    /** Every line under the title, in order. */
+    under: readonly string[];
+  }>;
+  const named = { projectId, name: "chess" };
+  /** Written out here, never read from the mapper: a changed word must fail a row. */
+  const approved: readonly Words[] = [
+    {
+      result: { status: "registered", ...named },
+      word: "Added",
+      title: "chess was added",
+      under: ["It is now in your Projects list. Opening it checks access to its local storage."],
+    },
+    {
+      result: { status: "already-registered", ...named },
+      word: "Already registered",
+      title: "chess is already registered",
+      under: ["This folder already belongs to Project chess. No second Project was created."],
+    },
+    {
+      result: { status: "restored-to-list", ...named },
+      word: "Back in your list",
+      title: "chess is back in your list",
+      under: [
+        "This folder was already registered, so Ragnarok brought back the same Project with its saved data. No second Project was created.",
+      ],
+    },
+    {
+      result: { status: "belongs-to-project", ...named },
+      word: "Not added",
+      title: "This worktree is part of a Project you already have",
+      under: [
+        "This worktree belongs to Project chess. Adding further worktrees is not supported yet.",
+        "Nothing was created or changed.",
+      ],
+    },
+    {
+      result: { status: "pending-recovery", code: "REGISTRATION_INCOMPLETE" },
+      word: "Needs recovery",
+      title: "Adding repository was interrupted",
+      under: [
+        "Ragnarok stopped before the Project was fully created. It appears in your list as “Registration incomplete”.",
+        "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
+        "Reference: REGISTRATION_INCOMPLETE",
+      ],
+    },
+    {
+      result: { status: "rejected", code: "REPOSITORY_NOT_FOUND" },
+      word: "Not added",
+      title: "The selected folder can't be found",
+      under: [
+        "It may have been moved, renamed or deleted after you chose it.",
+        "Nothing was created.",
+        "Reference: REPOSITORY_NOT_FOUND",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
+      word: "Not added",
+      title: "Ragnarok can't open this folder",
+      under: [
+        "Windows denied access to it. Check the folder's permissions, then try again.",
+        "Nothing was created.",
+        "Reference: REPOSITORY_INACCESSIBLE",
+      ],
+    },
+    {
+      result: { status: "rejected", code: "NOT_WORKING_TREE" },
+      word: "Not added",
+      title: "This folder can't be added as a Project",
+      under: [
+        "Choose the repository's working folder: the one that contains your checked-out files. A .git folder or a bare repository can't be added.",
+        "Nothing was created.",
+        "Reference: NOT_WORKING_TREE",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "GIT_QUERY_FAILED", exitCode: 128 },
+      word: "Not added",
+      title: "Git couldn't read this folder as a repository",
+      under: [
+        "The folder may not be a Git repository, or Git may have refused its configuration. Git's own messages are not shown here.",
+        "Nothing was created.",
+        "Reference: GIT_QUERY_FAILED",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "IDENTITY_CAPABILITY_UNAVAILABLE" },
+      word: "Not supported",
+      title: "Ragnarok can't identify this drive reliably",
+      under: [
+        "Projects need a local drive whose folders keep a stable identity. Network and virtual drives are not supported in this version.",
+        "Nothing was created.",
+        "Reference: IDENTITY_CAPABILITY_UNAVAILABLE",
+      ],
+    },
+    {
+      result: { status: "rejected", code: "REPOSITORY_IDENTITY_CHANGED" },
+      word: "Not added",
+      title: "The folder changed since it was checked",
+      under: [
+        "Something went wrong while checking it.",
+        "Nothing was created.",
+        "Reference: REPOSITORY_IDENTITY_CHANGED",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "GIT_CONFIRMATION_REQUIRED" },
+      word: "Confirmation needed",
+      title: "Confirm Git again",
+      under: [
+        "The Git program changed since you approved it, for example after an update. Ragnarok won't run it until you check it again.",
+        "Nothing was created.",
+        "Reference: GIT_CONFIRMATION_REQUIRED",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "GIT_UNAVAILABLE" },
+      word: "Git unavailable",
+      title: "Git can't be started",
+      under: [
+        "Ragnarok couldn't find or start Git. Install Git for Windows, then try again.",
+        "Nothing in the repository was read.",
+        "Reference: GIT_UNAVAILABLE",
+      ],
+    },
+    {
+      result: { status: "unavailable", code: "REGISTRY_BUSY" },
+      word: "Busy",
+      title: "Projects are busy",
+      under: [
+        "Another Ragnarok window is updating your Projects. Wait a moment, then try again.",
+        "Nothing was created.",
+        "Reference: REGISTRY_BUSY",
+      ],
+    },
+  ];
+
+  it.each(approved)('MG-B8: says the approved words of "$title"', async (row) => {
+    const { user } = await startAdding(registrationApi({ prepare: row.result }));
+    await reachPreparation(user);
+    const outcome = outcomeOf(await heading(row.title));
+    const lines = [...outcome.querySelectorAll("p, h2")].map((line) => line.textContent);
+    expect(lines).toEqual([row.word, row.title, ...row.under]);
+  });
+});
+
 describe("Add existing repository consents", () => {
   it("sends each consent under its own name", async () => {
     const { user, fake } = await reachProposal();
