@@ -3,5 +3,34 @@
   "version": 1,
   "suite": {
     "command": ["pnpm", "check:deep"]
+  },
+  "secrets": {
+    "allow": [
+      {
+        "path": ".rpiv/artifacts/designs/2026-11-18_08-39-47_port-foundation.md",
+        "rule_id": "personal-path",
+        "reason": "Unchanged rpiv history; its local folder paths are already public on origin/feat/port-foundation"
+      },
+      {
+        "path": ".rpiv/artifacts/designs/2026-11-20_13-09-53_port-shell.md",
+        "rule_id": "personal-path",
+        "reason": "Unchanged rpiv history; its local folder paths are already public on origin/feat/port-foundation"
+      },
+      {
+        "path": ".rpiv/artifacts/handoffs/2026-10-11_17-07-57_coordination-handoff-after-s4b-review-round-1.md",
+        "rule_id": "personal-path",
+        "reason": "Unchanged rpiv history; its local folder paths are already public on origin/feat/port-foundation"
+      },
+      {
+        "path": ".rpiv/artifacts/handoffs/2026-10-19_14-20-31_coordinator-handoff-123-part-a-s6-fix-round.md",
+        "rule_id": "personal-path",
+        "reason": "Unchanged rpiv history; its local folder paths are already public on origin/feat/port-foundation"
+      },
+      {
+        "path": ".rpiv/artifacts/handoffs/2026-11-12_08-59-09_coordinator-handoff-phase-4-s7-in-progress.md",
+        "rule_id": "personal-path",
+        "reason": "Unchanged rpiv history; its local folder paths are already public on origin/feat/port-foundation"
+      }
+    ]
   }
 }
