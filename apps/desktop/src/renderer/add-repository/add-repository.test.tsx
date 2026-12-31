@@ -485,7 +485,7 @@ describe("Add existing repository: the approved words of each outcome", () => {
       word: "Needs recovery",
       title: "Adding repository was interrupted",
       under: [
-        "Ragnarok stopped before the Project was fully created. It appears in your list as “Registration incomplete”.",
+        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding it was interrupted”.",
         "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
         "Reference: REGISTRATION_INCOMPLETE",
       ],
@@ -952,7 +952,7 @@ describe("Add existing repository: a damaged Project registry", () => {
       expect(outcome.getByText("Not added")).toBeTruthy();
       expect(
         outcome.getByText(
-          "The Project registry is damaged or was written by a newer Ragnarok. Nothing was changed or reset.",
+          "The saved list is damaged, or a newer Ragnarok wrote it. Nothing was changed or reset.",
         ),
       ).toBeTruthy();
       expect(outcome.queryByText("Nothing was created.")).toBeNull();

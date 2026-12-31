@@ -19,13 +19,22 @@ The React UI of the Projects workspace: `App` holds the harness status and retry
 
 - Entry and app state: `main.tsx`, `app.tsx`, `window.d.ts`.
 - Workspace composition: `projects-workspace.tsx` (session union, epoch guard, host adapters), `workspace-view.tsx` (the region and its three centres), `safe-mode-view.tsx` (a Project in view that cannot be written: its head and the card "Writes unavailable", with a line for each database or the failed release's reason), `workspace-hooks.ts`.
-- Project list and upgrade: `projects-list.tsx`, `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx` (a failed update, shown only inside the safe-mode card; the running line in that card is `aria-hidden`, since the workspace's progress paragraph announces it), `add-repository-button.tsx`.
+- Project list and upgrade: `projects-list.tsx`, `project-row-state.ts` (see Row Lines), `project-list-problem.tsx`, `use-project-upgrade.ts`, `upgrade-problem.tsx` (a failed update, shown only inside the safe-mode card; the running line in that card is `aria-hidden`, since the workspace's progress paragraph announces it), `add-repository-button.tsx`.
 - `projects/`: the Projects sidebar (`projects-sidebar.tsx`: head with Refresh, add button, rows or notice, foot; no state, no scroll memory) and the centre with no Project in view (`choose-project.tsx`), each with its unlayered Seixo style sheet. The workspace owns the Refresh rule, the sidebar's scroll position, and whether a narrow window has the sidebar in the page.
 - `sheet/`: the Sheet (`sheet.tsx`, `sheet.module.css`): a native modal `<dialog closedby="none">` opened with `showModal()` in the layout phase and closed only by unmounting, with its own polite live paragraph. It knows nothing about the add flow. `use-after-sheet.ts` is the one owner of when the page's announcements are written.
 - `add-repository/`: the multi-step registration flow, shown as a Sheet over the centre (hook, outcome mapper, `flow-view.tsx` and `outcome-view.tsx` as the Sheet's content, `sheet-parts.tsx` for its head, progress, queries, foot and the Esc hook, which the removal's Sheet also uses, `registration-fake.ts`). `outcomes.ts` owns the Unknown result and no-answer words (`unknownResult`) for both flows.
 - `remove-from-list/`: the removal flow, shown as a Sheet over the centre (`use-remove-from-list.ts` and `removal-view.tsx` as the Sheet's content: the confirmation, then a failure as an outcome).
 - Visual primitives and theme: `brand/`, `icons/`, `theme/tokens.css`, `theme/base.css` (the window-wide rules), `theme/seixo.module.css`.
 - Test support: `test-api.ts`, `test-setup.ts`.
+
+## Row Lines (`project-row-state.ts`)
+
+The one owner of every sentence and tone of a Project's row, and of what the window found by itself. Pure functions: no state and no component.
+
+- A calm row needs proof: ready, only its own update missing (`onlyUpdateMissing`, the rule the update itself uses), updating now, or open with no known fault. Everything else is a fault with its own sentence. The tables are `satisfies Record<…>` over the protocol's states, so a new state does not compile without words.
+- `rowState` gives the first line that matches. A row shows one fault, never two joined: the folder's, then the data's, and of two databases the worse one (`order`). The next shows once that one is solved. The row takes the tone of the sentence it shows, kept beside it (`amber`, `blood`, `broken`; what each means is on `Tone`). One exception: a folder's `amber` is `dim` while nothing else is wrong and the Project is not in view.
+- `Findings` holds two facts that never replace each other: `held` (the one Project the harness may still hold after a bad close) and `failed` (for each Project, a try that did not work). A press and Refresh change neither; a new connection forgets all. `seen` is the state that an opening gave: a list read that started later replaces it (`read` numbers the reads).
+- The workspace feeds it through `learn`, one `Finding` for each answer or failed call, always after its epoch check. `newest` puts `seen` over the listed Project, for the line and for whether Open works.
 
 ## Narrow Window Rules (`useSidebar` in `projects-workspace.tsx`)
 

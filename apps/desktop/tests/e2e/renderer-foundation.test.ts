@@ -707,7 +707,7 @@ test("LO-B1: gives the window Ragnarok's own look and keeps the centre's layout"
       name: "Open Project repository-a",
       exact: true,
     });
-    await expect(safeProject).toContainText("Runtime missing");
+    await expect(safeProject).toContainText("Some saved data is missing. Open it to see why.");
     await safeProject.click();
     await expect(page.getByText("Writes unavailable", { exact: false })).toBeVisible();
     expect.soft(await workspacePadding(page)).toBe("32px");

@@ -3,6 +3,7 @@ import {
   type ProjectId,
   type ProjectRegistrationResult,
 } from "@slopstop/protocol";
+import { interruptedAdd } from "../project-row-state.js";
 import { registryBrokenWords } from "../registry-broken-words.js";
 
 export type OutcomeAction =
@@ -64,7 +65,7 @@ const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = 
     word: "Needs recovery",
     title: `Adding ${name} was interrupted`,
     body: [
-      "Ragnarok stopped before the Project was fully created. It appears in your list as “Registration incomplete”.",
+      `Ragnarok stopped before the Project was fully created. It appears in your list as “${interruptedAdd}”.`,
       "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
     ],
     actions: ["back"],

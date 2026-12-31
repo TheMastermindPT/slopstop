@@ -4,7 +4,9 @@ import { RunaIcon } from "../icons/runa-icon.js";
 import styles from "../projects/projects-sidebar.module.css";
 import type { Entry, RowProps } from "../projects-list.js";
 
-// Why Remove is blocked for this row: the open Project, or one that still needs recovery (Q23).
+const cantRepair = "adding it was interrupted, and this version can't repair it.";
+
+// Why Remove is blocked for this row: the open Project, or one whose add was interrupted (Q23).
 function removeBlock(project: Entry, selected: boolean) {
   if (selected)
     return {
@@ -13,8 +15,8 @@ function removeBlock(project: Entry, selected: boolean) {
     };
   if (project.registration === "incomplete")
     return {
-      reason: "Needs recovery; it stays visible until recovered.",
-      announcement: "This Project needs recovery; it stays visible until recovered.",
+      reason: `Can't be removed: ${cantRepair}`,
+      announcement: `This Project can't be removed: ${cantRepair}`,
     };
   return undefined;
 }

@@ -67,8 +67,8 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-list.tsx:59-65",
-    "first": "function canOpen(project: Entry): boolean {",
+    "entry": "apps/desktop/src/renderer/project-row-state.ts:48-327",
+    "first": "function folderFault(folder: Folder): RowState | undefined {",
     "last": "}"
   },
   {
@@ -79,31 +79,31 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:445-445",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:455-455",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:458-458",
-    "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
-    "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:469-469",
+    "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory, learn]);",
+    "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory, learn]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:470-471",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:481-482",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:506-518",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:536-548",
     "first": "    if (result.status === \"target-result\") {",
     "last": "    }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:712-724",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:750-762",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },

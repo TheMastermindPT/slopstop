@@ -114,6 +114,10 @@ function reasonOf(remove: HTMLElement): HTMLElement {
 }
 const rowOf = (remove: HTMLElement) => remove.closest("li") ?? remove;
 const openReason = "Open now. Switch to another Project first to remove it.";
+const interruptedReason =
+  "Can't be removed: adding it was interrupted, and this version can't repair it.";
+const interruptedAnnouncement =
+  "This Project can't be removed: adding it was interrupted, and this version can't repair it.";
 
 const removeButton = (name: string) =>
   screen.findByRole("button", { name: `Remove ${name} from list` });
@@ -124,11 +128,9 @@ describe("Remove from list", () => {
     const { user, registerProject } = renderList([]);
     const stuckRemove = await removeButton("stuck");
     expect(stuckRemove.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Needs recovery; it stays visible until recovered.")).toBeTruthy();
+    expect(screen.getByText(interruptedReason)).toBeTruthy();
     await user.click(stuckRemove);
-    expect(
-      await screen.findByText("This Project needs recovery; it stays visible until recovered."),
-    ).toBeTruthy();
+    expect(await screen.findByText(interruptedAnnouncement)).toBeTruthy();
     expect(registerProject).not.toHaveBeenCalled();
   });
 
@@ -261,11 +263,23 @@ describe("Remove from list", () => {
     const { user } = renderList([]);
     const remove = await removeButton("stuck");
     const reason = reasonOf(remove);
-    expect(reason.textContent).toBe("Needs recovery; it stays visible until recovered.");
+    expect(reason.textContent).toBe(interruptedReason);
     expect(reason.hasAttribute("hidden")).toBe(true);
     await user.click(remove);
     expect(reason.hasAttribute("hidden")).toBe(false);
-    expect(announced()).toBe("This Project needs recovery; it stays visible until recovered.");
+    expect(announced()).toBe(interruptedAnnouncement);
+  });
+
+  it("B7: says that an interrupted add is why Remove waits", async () => {
+    const { user } = renderList([]);
+    const remove = await removeButton("stuck");
+    expect(reasonOf(remove).textContent).toBe(
+      "Can't be removed: adding it was interrupted, and this version can't repair it.",
+    );
+    await user.click(remove);
+    expect(announced()).toBe(
+      "This Project can't be removed: adding it was interrupted, and this version can't repair it.",
+    );
   });
 
   it("SL-B4: gives a free row's Remove no reason", async () => {
@@ -750,7 +764,7 @@ describe("Remove from list: the removal sheet", () => {
       await expectOutcome({
         word: "Not removed",
         title: damaged,
-        body: "beta is still in your list. The Project registry is damaged or was written by a newer Ragnarok, so nothing was removed, changed or reset.",
+        body: "beta is still in your list. The saved list is damaged, or a newer Ragnarok wrote it, so nothing was removed, changed or reset.",
         reference: code,
         tone: "broken",
         buttons: ["Back to Projects"],
@@ -758,6 +772,15 @@ describe("Remove from list: the removal sheet", () => {
       });
     },
   );
+
+  it("B8: names the saved list when a removal finds it damaged", async () => {
+    await confirmRemoval([{ status: "broken", code: "REGISTRY_CORRUPT" }]);
+    expect(
+      await within(dialog()).findByText(
+        "beta is still in your list. The saved list is damaged, or a newer Ragnarok wrote it, so nothing was removed, changed or reset.",
+      ),
+    ).toBeTruthy();
+  });
 
   it.each(["PROJECT_ACTIVE", "PROJECT_NOT_FOUND", "REGISTRATION_INCOMPLETE"] as const)(
     "RS-B5: shows the owner's rejection %s as Not removed",

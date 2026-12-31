@@ -99,8 +99,10 @@ describe("desktop shell", () => {
       const open = await screen.findByRole("button", {
         name: `Open Project repo-${id.slice(0, 8)}`,
       });
-      expect(open.textContent).toContain(`Runtime ${runtime}`);
-      if (canonical !== "healthy") expect(open.textContent).toContain(`Canonical ${canonical}`);
+      const damaged = [canonical, runtime].some((status) => status === "corrupt");
+      expect(open.textContent).toContain(
+        `${damaged ? "Saved data is damaged." : "Some saved data is missing."} Open it to see why.`,
+      );
       await userEvent.setup().click(open);
       const workspace = within(screen.getByRole("region", { name: "Project workspace" }));
       expect((await workspace.findByText(/Safe mode/)).textContent).toContain(`Runtime ${runtime}`);

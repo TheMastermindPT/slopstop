@@ -1,5 +1,6 @@
 import {
   type CanonicalProjectActivationResult,
+  type ProjectDatabaseHealth,
   type ProjectId,
   type ProjectUpgradeResult,
   projectUpgradeDiagnostics,
@@ -20,15 +21,27 @@ export type UpgradeFlowHost = Readonly<{
   present(result: CanonicalProjectActivationResult): void;
   refresh(): void;
   notRegistered(): void;
+  /** The update did not work, or the Project still needs it. */
+  notUpdated(projectId: ProjectId): void;
 }>;
 
+type Health = ProjectDatabaseHealth["status"];
+
 /**
- * An opened Project whose canonical database must be updated before it can be used, and that
- * the harness can update: a runtime database that is not healthy refuses the upgrade, so the
- * window shows the safe-mode reason instead of asking.
+ * Whether a Project needs only the update that the window asks for by itself: its canonical
+ * database must be updated before it can be used, and the harness can update it. A runtime database
+ * that is not healthy refuses the upgrade, so the window shows the reason instead of asking.
  */
+export function onlyUpdateMissing(canonical: Health, runtime: Health): boolean {
+  return canonical === "migration-required" && runtime === "healthy";
+}
+
+/** An opened Project that needs only its update. */
 export function needsUpgrade(result: CanonicalProjectActivationResult): boolean {
-  return canonicalNeedsMigration(result) && result.runtimeHealth.status === "healthy";
+  return (
+    result.status === "safe-mode" &&
+    onlyUpdateMissing(result.canonicalHealth.status, result.runtimeHealth.status)
+  );
 }
 
 /** A safe-mode Project whose canonical database still needs migration, whatever its runtime. */
@@ -46,6 +59,11 @@ function canonicalNeedsMigration(
 export function useProjectUpgrade(host: UpgradeFlowHost) {
   const [problem, setProblem] = useState<UpgradeProblem | null>(null);
 
+  function fail(projectId: ProjectId, result: FailedUpgrade) {
+    setProblem({ projectId, result });
+    host.notUpdated(projectId);
+  }
+
   async function activateAfterUpgrade(projectId: ProjectId, generation: number) {
     const activation = await window.slopstop.activateProject({ projectId });
     if (!host.isCurrent(generation)) return;
@@ -53,7 +71,7 @@ export function useProjectUpgrade(host: UpgradeFlowHost) {
     if (canonicalNeedsMigration(activation)) {
       // The harness said the upgrade succeeded, but the Project still needs it (G5, U7).
       const diagnostic = projectUpgradeDiagnostics.storageBroken;
-      setProblem({ projectId, result: { status: "broken", request: { projectId }, diagnostic } });
+      fail(projectId, { status: "broken", request: { projectId }, diagnostic });
     } else if (activation.status === "active") {
       host.refresh();
     }
@@ -67,9 +85,12 @@ export function useProjectUpgrade(host: UpgradeFlowHost) {
       Match.discriminators("status")({
         upgraded: () => activateAfterUpgrade(projectId, generation),
         "not-required": () => activateAfterUpgrade(projectId, generation),
-        "not-registered": async () => host.notRegistered(),
+        "not-registered": async () => {
+          host.notRegistered();
+          host.notUpdated(projectId);
+        },
       }),
-      Match.orElse(async (failed) => setProblem({ projectId, result: failed })),
+      Match.orElse(async (failed) => fail(projectId, failed)),
     );
   }
 

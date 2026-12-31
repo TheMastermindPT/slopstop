@@ -35,8 +35,8 @@ test("updates an older Project in the window", async () => {
       workspace.getByRole("heading", { name: `Project without a repository ${short}` }),
     ).toBeVisible();
     await expect(workspace.getByText("Read-write", { exact: true })).toBeVisible();
-    // The refreshed list no longer shows the Project in safe mode.
-    await expect(open).not.toContainText("Safe mode");
+    // The row's state line is the button's last part; the whole of it says that the Project is open.
+    await expect(open.locator(":scope > span").last()).toHaveText("Open");
     await expect
       .poll(async () => (await slotTexts(page, "ws-progress")).texts)
       .toEqual(["Opening Project…", "Updating Project…", ""]);

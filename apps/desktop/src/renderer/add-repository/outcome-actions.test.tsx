@@ -17,7 +17,7 @@ import { exposeApi, readyStatus } from "../test-api.js";
 import { listedRepository, projectId, registrationApi } from "./registration-fake.js";
 
 const alphaId = "88888888-8888-4888-8888-888888888888";
-const notConnected = "Connect to the harness to read saved Projects.";
+const notReady = "Ragnarok isn't ready. Your Projects show here when it is.";
 const opening = "A Project is being opened or updated. Try again when it finishes.";
 const loading = "Loading saved Projects…";
 const notShown = "This Project isn't in the list on screen. Use Refresh to read the list again.";
@@ -140,13 +140,25 @@ describe("FX-B1: an outcome's Open that is refused", () => {
     await heading("repository was added");
     await page.stopHarness();
     await page.press("Open Project");
-    await expectHandedTo(add, notConnected);
+    await expectHandedTo(add, notReady);
   });
 
   it("FX-B1: says why and focuses Add while another Project is opening", async () => {
     const page = await addWhileAlphaOpens([alpha]);
     await page.pressAll(["Confirm registration", "Open Project"]);
     await expectHandedTo(add, opening);
+  });
+
+  it.each<{ action: string; before: readonly string[]; answers: Script["answers"] }>([
+    { action: "Open Project", before: ["Confirm registration"], answers: {} },
+    { action: "Show chess", before: [], answers: { prepare: partOfChess } },
+  ])("B8: says at $action that Ragnarok is not ready", async ({ action, before, answers }) => {
+    const page = await openApp({ answers });
+    await page.pressAll([add, ...steps, ...before]);
+    await screen.findByRole("button", { name: action });
+    await page.stopHarness();
+    await page.press(action);
+    await expectHandedTo(add, "Ragnarok isn't ready. Your Projects show here when it is.");
   });
 });
 
@@ -182,7 +194,7 @@ describe("FX-B2: an outcome's Show", () => {
     await heading("This worktree is part of a Project you already have");
     await page.stopHarness();
     await page.press("Show chess");
-    await expectHandedTo(add, notConnected);
+    await expectHandedTo(add, notReady);
   });
 
   it("FX-B2: says why and focuses Add while the list is still being read", async () => {
@@ -316,7 +328,7 @@ describe("FX-B3: Try again repeats the step that gave the answer", () => {
     expect(await screen.findByText("Reference: NO_ANSWER")).toBeTruthy();
     expect(page.fake.steps()).toEqual(sent);
     expect(page.fake.listProjects).toHaveBeenCalledTimes(reads);
-    expect(screen.getByText(notConnected)).toBeTruthy();
+    expect(screen.getByText(notReady)).toBeTruthy();
   });
 
   it("FX-B3: sends the step once when Try again is pressed twice", async () => {
@@ -368,7 +380,9 @@ describe("FX-B4: an interrupted add", () => {
     interrupted = true;
     await page.press("Confirm registration");
     const title = await heading("Adding repository was interrupted");
-    expect(await screen.findByText("Registration incomplete — recovery required")).toBeTruthy();
+    expect(
+      await screen.findByText("Adding it was interrupted, so it can't be opened."),
+    ).toBeTruthy();
     const outcome = title.closest<HTMLElement>("[data-tone]");
     if (outcome === null) throw new Error("The heading is not inside an outcome.");
     expect(
@@ -376,6 +390,18 @@ describe("FX-B4: an interrupted add", () => {
         .getAllByRole("button")
         .map((control) => control.textContent),
     ).toEqual(["Back to Projects"]);
+  });
+
+  it("B7: is named in the outcome as the list names it", async () => {
+    const code = "REGISTRATION_INCOMPLETE" as const;
+    const page = await openApp({ answers: { confirm: { status: "pending-recovery", code } } });
+    await page.pressAll([add, ...steps, "Confirm registration"]);
+    await heading("Adding repository was interrupted");
+    expect(
+      screen.getByText(
+        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding it was interrupted”.",
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -465,7 +491,7 @@ describe("FY-B1: a failure after the confirmation", () => {
       expect(title.closest("[data-tone]")?.getAttribute("data-tone")).toBe("broken");
       expect(
         sheet.getByText(
-          "The Project registry is damaged or was written by a newer Ragnarok. Check your Projects list before trying again.",
+          "The saved list is damaged, or a newer Ragnarok wrote it. Check your Projects list before trying again.",
         ),
       ).toBeTruthy();
       expect(sheet.getByText(`Reference: ${code}`)).toBeTruthy();
@@ -477,6 +503,15 @@ describe("FY-B1: a failure after the confirmation", () => {
       expect(pageNote()).toEqual([]);
     },
   );
+
+  it("B8: names the saved list when it is damaged after the confirmation", async () => {
+    const { sheet } = await confirmEnding({ status: "broken", code: "REGISTRY_CORRUPT" });
+    expect(
+      sheet.getByText(
+        "The saved list is damaged, or a newer Ragnarok wrote it. Check your Projects list before trying again.",
+      ),
+    ).toBeTruthy();
+  });
 
   const gitMissing = { status: "unavailable", code: "GIT_UNAVAILABLE" } as const;
   const gitFound: ProjectRegistrationResult = {

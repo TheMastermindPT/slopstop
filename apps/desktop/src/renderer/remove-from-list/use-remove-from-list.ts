@@ -6,6 +6,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { unknownResult } from "../add-repository/outcomes.js";
+import { registryBrokenWords } from "../registry-broken-words.js";
 
 export type RemovalTarget = Readonly<{
   projectId: ProjectId;
@@ -97,7 +98,7 @@ function removalFailure(answer: RemovalAnswer, name: string): RemovalFailure {
       tone: "broken",
       word: "Not removed",
       title: "Saved Projects can't be updated",
-      body: `${name} is still in your list. The Project registry is damaged or was written by a newer Ragnarok, so nothing was removed, changed or reset.`,
+      body: `${name} is still in your list. ${registryBrokenWords.problem}, so nothing was removed, changed or reset.`,
       retry: false,
       reference: code,
     };
