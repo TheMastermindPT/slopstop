@@ -13,13 +13,13 @@ Rules that hold in every phase:
 
 ## p0: Local base and the new window
 
-- **Outcome:** The app registers a repository, stores its Project safely, saves and reopens messages without a model, and runs in the new title bar, rail and sidebar. Accepted. The window work is on `feat/port-foundation` and reaches `main` in p1.
+- **Outcome:** The app registers a repository, stores its Project safely, saves and reopens messages without a model, and runs in the new title bar, rail and sidebar. Accepted. The window work reached `main` with p1.
 - **Effort:** unknown
 
 ## p1: Startup and Projects
 
 - **Outcome:** A person adds, opens and removes Projects in the new look at every supported window size, and the old shell styles are gone. The result is on `main`.
-- **Open decisions:** When and how the two branches reach `main`.
+- **On `main` (2026-12-31):** pull request #154, merge commit `854b2a9`, with CI green before and after the merge.
 - **Validated and accepted (Pedro, 2026-12-31):** at commit `1e988b4`, with the full suite, the mutation run and the NVDA run. Before other people use the app, a harness that stays ready and never answers must not leave a step with no exit.
 - **Still to set up:** The mutation command in the Odin settings, with a mutation configuration that isolates each test file. The default one gives invalid renderer scores. The full-suite command is set.
 - **Optional items (not blocking close):** The folder path in the Projects list (sp-s4c). A protocol rule against an unreleased source with a new target. The note's left edge against the conversation column. The small space left at 200% in the smallest window.
@@ -38,7 +38,7 @@ Rules that hold in every phase:
   - The model is exactly Opus 5.6. The last plan usage seen is shown after each reply.
 - **Open decisions:** How much of the conversation is sent with each message (settled in the design of p2-s2).
 - **Moved to p4:** Per-message model choice, branching, Context proposals, the full usage meter and API mode.
-- **Building:** waits until p1 is on `main` and for Pedro's yes. The contract of p2-s1 is approved; each later slice is designed after the one before it is accepted.
+- **Building:** p1 is on `main`; it waits only for Pedro's yes. The contract of p2-s1 is approved; each later slice is designed after the one before it is accepted.
 - **Effort:** unknown
 
 ## p3: First complete loop
@@ -157,7 +157,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2026-12-31T02:02:02Z",
+  "updated": "2026-12-31T18:01:30Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
@@ -169,8 +169,8 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
     { "id": "p1-spoken-notices", "title": "Prove and fix the cancel and removal notices NVDA does not read", "kind": "slice", "status": "done", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "both NVDA runs were made on the sp-s7 commit bc25767"} },
     { "id": "p1-stale-note", "title": "Show only the note of the latest add or removal (sp-s10)", "kind": "slice", "status": "done", "depends_on": ["p1-spoken-notices"], "needs": {"p1-spoken-notices": "built on the accepted sp-s9 commit b1c0c06"} },
     { "id": "p1-validate", "title": "Validate the whole feature and run the deep gate", "kind": "task", "status": "done", "depends_on": ["p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note"], "needs": {"p1-stale-note": "validation judges the final code", "p1-safe-mode-fit": "validation judges the final code", "p1-test-gaps": "validation and the final mutation run judge the final tests", "p1-spoken-notices": "validation judges the final code, and accessibility is an acceptance criterion"} },
-    { "id": "p1-integrate", "title": "Bring the window and Projects work to main", "kind": "task", "status": "todo", "depends_on": ["p1-validate"], "needs": {"p1-validate": "only validated work goes to main"}, "owner": "human" },
-    { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "doing", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note", "p1-validate", "p1-integrate"] },
+    { "id": "p1-integrate", "title": "Bring the window and Projects work to main", "kind": "task", "status": "done", "depends_on": ["p1-validate"], "needs": {"p1-validate": "only validated work goes to main"}, "owner": "human" },
+    { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "done", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note", "p1-validate", "p1-integrate"] },
     { "id": "p2-decide", "title": "Decide how a Project session is launched and what the reply knows (#136), then design p2", "kind": "task", "status": "done", "depends_on": [] },
     { "id": "p2-s1", "title": "Store replies and give the runtime database a neutral name (#93)", "kind": "slice", "status": "todo", "depends_on": ["p2-decide", "p1-integrate"], "needs": {"p2-decide": "the approved contract and the owner of a reply", "p1-integrate": "the storage upgrade is built on the code that reaches main in p1"} },
     { "id": "p2-s2", "title": "First real reply: stream, stop, and ask on closing", "kind": "slice", "status": "todo", "depends_on": ["p2-s1"], "needs": {"p2-s1": "the table that stores the start and the end of a reply"} },
