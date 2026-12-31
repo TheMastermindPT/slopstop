@@ -1,1 +1,3 @@
+# In a linked worktree Git gives this hook GIT_DIR; the tests' own Git calls would then write to this repository.
+unset $(git rev-parse --local-env-vars)
 pnpm check:deep
