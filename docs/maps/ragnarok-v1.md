@@ -47,6 +47,7 @@ Rules that hold in every phase:
 - **Scope:** One Strand, one Waypoint, one agent, one required check. Plain views for the Run and its review. Attention gets its first real items: approvals, questions and failures. No map, parallel agents, Board or Memory.
 - **Open decisions:** Which records of ADRs 0007 to 0015 land now, and which wait. Whether the Forger takes part when there is one agent. Whether the storage journal (#92) comes before this phase's storage upgrade. How the user fixes the required check. The minimum Frame needed to accept a Strand and a Waypoint.
 - **Input:** Pedro's answers to the core walkthrough (2026-12-10), not yet in the ADRs: one "Accept and apply" button that writes three records in order; the Forger asks the user, Workers never do; a required check with no result is run again, never accepted; "Approve and start" is one click with two records; a retry continues from the earlier files unless there is a good reason to restart; the status words Ready, Waits for and Integrated, shown here as plain text because the map arrives in p5.
+- **Storage cleanup in this phase's upgrade (Pedro, 2026-12-31):** remove the second database of each Project (`runtime.db`), unless something really uses it by then. Today it holds only its own metadata and identity. It also reaches the protocol, the Project list and the installation registry.
 - **Trigger to detail:** p2 is in real use.
 - **Effort:** unknown
 
@@ -125,6 +126,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
 - **Reliability and tests:** #95, #97, #131, #132, #134, #135, #137, #138, #139, #140, #141, #144, #147, #149, #150, #151, #152, #153.
 - **Effect migration, part B (#123):** the existing SQL code. It was planned right after C2. Its new place is decided in the review after p3.
 - **Optional, after p3: compare Ragnarok on coding benchmarks.** The same model, tasks and limits in Claude Code alone, Ragnarok with one agent and, once p7 is done, Ragnarok with several. It starts with 20 to 30 of our own solved tasks, each run several times, and measures passed tests, cost, time and how often a person had to step in. A sample of SWE-bench Pro or Verified follows only if the difference is clear. It needs a run without a window, automatic approvals only inside an isolated benchmark environment, and a check that the subscription's terms and limits allow it. To weigh in the design of p3: a loop that does not depend on the window, and cost and time recorded from the start.
+- **Optional, after p2: one source for the database structure.** Today the structure is written in the Drizzle schema and again by hand, with an SQL reader of our own to compare them (about 3300 lines). Instead, build an empty database from the same migrations and compare what SQLite reports for both. To prove first: really old Projects, created and upgraded, still compare equal. The handwritten list may stay as a test, because it catches a wrong migration.
 - **Other platforms and registration:** #112, #143.
 - **Before untrusted repositories or a public release:** #111.
 - **After v1:** #103 (licensing and monetization), code signing and automatic updates.
@@ -134,6 +136,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
 
 ## Decision History
 
+- **2026-12-31, the second database leaves in p3, not in p2-s1 (Pedro):** nothing uses it, but removing it now widens a slice that is almost built and delays the first real reply. p3 needs a storage upgrade anyway, so waiting costs no extra upgrade. This changes the choice of 2026-11-18 to keep it under a neutral name.
 - **2026-12-23, p2 in four slices, storage first (Pedro):** the neutral database name (#93) must travel in the first p2 storage upgrade, and together with the first reply that made one slice too large. Rejected: the reply first and #93 later (a second migration only for the name).
 - **2026-12-23, same phase order, real dependencies (Pedro):** the phases keep their order. Each dependency now says what it needs, and a phase no longer waits for the one before it only because it comes next. The p2 decisions start beside the end of p1. Rejected: waiting for p1 to close before any p2 decision (the p2 decisions need no code from p1's last fixes); bringing p1 to `main` before its last three items (known gaps would reach `main`).
 - **2026-12-14, this order (Pedro):** after p1, a small real conversation and then one complete loop with one agent. Reason: the core of the product had not been used in a real Project and the old order reached it only in its phase 9. The conversation comes first because it tests the Claude connection before an agent changes files. Rejected: the loop first with a simple form (joins all the risks in one phase and the form is probably thrown away); the old order (the core is tried after most of the product is built).
@@ -157,7 +160,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2026-12-31T18:31:16Z",
+  "updated": "2026-12-31T18:45:34Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
