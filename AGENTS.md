@@ -96,6 +96,7 @@ The project migrates fully to Effect, incrementally: new code and every code pat
 - Foundation seams are protocol parse/dispatch, harness runtime through its transport port, and renderer behavior through the preload API in a real Electron launch.
 - Unit and contract tests live beside source. Adapter integration tests live in each workspace's `tests/integration/`. Electron journeys live in `apps/desktop/tests/e2e/`.
 - Use the smallest relevant Vitest command for red-green. Broader coverage, E2E, packaging, Knip, jscpd, and architecture checks belong to deep validation.
+- A push runs only the fast gate. CI runs the deep checks on every pull request, and nothing merges to `main` until CI is green on that exact commit (user decision, 2026-12-31).
 - Mutation testing is explicit and risk-based. Do not add it to every red-green loop or the default pre-push hook.
 - Never add tautological smoke tests merely to make an empty package appear covered.
 
@@ -112,8 +113,8 @@ The project migrates fully to Effect, incrementally: new code and every code pat
 
 | Purpose | Command |
 | --- | --- |
-| Fast gate | `pnpm check` |
-| Deep pre-push gate | `pnpm check:deep` |
+| Fast gate, also the pre-push hook | `pnpm check` |
+| Deep gate: once per phase at final validation, or for a risky change | `pnpm check:deep` |
 | Unit tests | `pnpm test:unit` |
 | Integration tests | `pnpm test:integration` |
 | Electron journeys | `pnpm test:e2e` |

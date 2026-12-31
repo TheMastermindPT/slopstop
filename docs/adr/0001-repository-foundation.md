@@ -89,6 +89,7 @@ SlopStop starts as an empty private repository but already has confirmed product
 - `pnpm check:deep` is the pre-push gate: fast gate, full tests and coverage, integration/E2E, Knip, jscpd, LikeC4 validation, and package smoke.
 - Stryker is explicit or selected by a risk-aware skill; it is not part of pre-push.
 - Husky pre-commit runs lint-staged Biome checks. Commit-msg runs commitlint. Pre-push runs the deep gate without Stryker.
+  - Amendment (2026-12-31, user decision): pre-push runs `pnpm check`, not the deep gate. CI already runs the deep checks on every pull request, so each small push repeated about 30 minutes of work and opened real windows on the developer's computer. `pnpm check:deep` runs locally once per phase, at final validation, or for a risky change. The cost: an integration or window failure can show only in CI, after the push. Nothing merges to `main` until CI is green on that exact commit; GitHub does not enforce this yet, because `main` has no branch protection.
 - A broken tool invocation or unparsable result fails distinctly and never appears clean.
 
 ### CI And Packaging
@@ -111,7 +112,7 @@ SlopStop starts as an empty private repository but already has confirmed product
 ## Consequences
 
 - The repository begins with more executable safeguards than feature code.
-- Deep pre-push checks will be intentionally slower, especially packaging and Electron E2E.
+- Deep checks will be intentionally slower, especially packaging and Electron E2E (no longer run before each push, see the amendment of 2026-12-31 under Quality Gates And Hooks).
 - Framework and persistence packages cannot become unused architectural placeholders.
 - The separate process and strict protocol add initial ceremony but keep renderer security, runtime replacement, and crash recovery testable.
 - Visual variant work remains free to replace the shell without undoing process, schema, or repository decisions.

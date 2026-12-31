@@ -1,3 +1,4 @@
 # In a linked worktree Git gives this hook GIT_DIR; the tests' own Git calls would then write to this repository.
 unset $(git rev-parse --local-env-vars)
-pnpm check:deep
+# The fast gate only; CI runs the deep checks on every pull request (ADR 0001, amended 2026-12-31).
+pnpm check
