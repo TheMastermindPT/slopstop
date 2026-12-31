@@ -20,10 +20,9 @@ Rules that hold in every phase:
 
 - **Outcome:** A person adds, opens and removes Projects in the new look at every supported window size, and the old shell styles are gone. The result is on `main`.
 - **Open decisions:** When and how the two branches reach `main`.
-- **Left before validation:** The clipped "Healthy" word (sp-s5c). Tests for the gaps the mutation run found. The two notices NVDA does not read: first prove the cause, then a small fix if it is confirmed.
-- **Validation also sets up:** The full-suite and mutation commands in the Odin settings, with a mutation configuration that isolates each test file. The default one gives invalid renderer scores.
+- **Validated and accepted (Pedro, 2026-12-31):** at commit `1e988b4`, with the full suite, the mutation run and the NVDA run. Before other people use the app, a harness that stays ready and never answers must not leave a step with no exit.
+- **Still to set up:** The mutation command in the Odin settings, with a mutation configuration that isolates each test file. The default one gives invalid renderer scores. The full-suite command is set.
 - **Optional items (not blocking close):** The folder path in the Projects list (sp-s4c). A protocol rule against an unreleased source with a new target. The note's left edge against the conversation column. The small space left at 200% in the smallest window.
-- **Likely shared areas (warning, not a dependency):** The three items left share one branch and one worktree, so they are built one after the other.
 - **Effort:** unknown
 
 ## p2: Talk to a Project
@@ -125,6 +124,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
 
 - **Reliability and tests:** #95, #97, #131, #132, #134, #135, #137, #138, #139, #140, #141, #144, #147, #149, #150, #151, #152, #153.
 - **Effect migration, part B (#123):** the existing SQL code. It was planned right after C2. Its new place is decided in the review after p3.
+- **Optional, after p3: compare Ragnarok on coding benchmarks.** The same model, tasks and limits in Claude Code alone, Ragnarok with one agent and, once p7 is done, Ragnarok with several. It starts with 20 to 30 of our own solved tasks, each run several times, and measures passed tests, cost, time and how often a person had to step in. A sample of SWE-bench Pro or Verified follows only if the difference is clear. It needs a run without a window, automatic approvals only inside an isolated benchmark environment, and a check that the subscription's terms and limits allow it. To weigh in the design of p3: a loop that does not depend on the window, and cost and time recorded from the start.
 - **Other platforms and registration:** #112, #143.
 - **Before untrusted repositories or a public release:** #111.
 - **After v1:** #103 (licensing and monetization), code signing and automatic updates.
@@ -157,19 +157,20 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2026-12-23T03:11:31Z",
+  "updated": "2026-12-31T02:02:02Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
     { "id": "p1-narrow-window", "title": "Sidebar in a narrow window (sp-s6)", "kind": "slice", "status": "done", "depends_on": ["p1-projects-flows"], "needs": {"p1-projects-flows": "the Projects sidebar that has to fit a narrow window"} },
     { "id": "p1-narrow-look", "title": "Look of the narrow sidebar (sp-s6b)", "kind": "slice", "status": "done", "depends_on": ["p1-narrow-window"], "needs": {"p1-narrow-window": "the overlay behavior this look is applied to"} },
     { "id": "p1-legacy-out", "title": "Remove the old shell styles (sp-s7)", "kind": "slice", "status": "done", "depends_on": ["p1-narrow-look"], "needs": {"p1-narrow-look": "every view has its own styles before the old ones are removed"} },
-    { "id": "p1-safe-mode-fit", "title": "Safe-mode card texts fit at 200% zoom (sp-s5c)", "kind": "slice", "status": "doing", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "built on the accepted sp-s7 commit bc25767"} },
-    { "id": "p1-test-gaps", "title": "Tests for the gaps the mutation run found", "kind": "slice", "status": "todo", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "the gaps were measured on the sp-s7 commit bc25767"} },
-    { "id": "p1-spoken-notices", "title": "Prove and fix the cancel and removal notices NVDA does not read", "kind": "slice", "status": "todo", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "both NVDA runs were made on the sp-s7 commit bc25767"} },
-    { "id": "p1-validate", "title": "Validate the whole feature and run the deep gate", "kind": "task", "status": "todo", "depends_on": ["p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices"], "needs": {"p1-safe-mode-fit": "validation judges the final code", "p1-test-gaps": "validation and the final mutation run judge the final tests", "p1-spoken-notices": "validation judges the final code, and accessibility is an acceptance criterion"} },
+    { "id": "p1-safe-mode-fit", "title": "Safe-mode card texts fit at 200% zoom (sp-s5c)", "kind": "slice", "status": "done", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "built on the accepted sp-s7 commit bc25767"} },
+    { "id": "p1-test-gaps", "title": "Tests for the gaps the mutation run found", "kind": "slice", "status": "done", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "the gaps were measured on the sp-s7 commit bc25767"} },
+    { "id": "p1-spoken-notices", "title": "Prove and fix the cancel and removal notices NVDA does not read", "kind": "slice", "status": "done", "depends_on": ["p1-legacy-out"], "needs": {"p1-legacy-out": "both NVDA runs were made on the sp-s7 commit bc25767"} },
+    { "id": "p1-stale-note", "title": "Show only the note of the latest add or removal (sp-s10)", "kind": "slice", "status": "done", "depends_on": ["p1-spoken-notices"], "needs": {"p1-spoken-notices": "built on the accepted sp-s9 commit b1c0c06"} },
+    { "id": "p1-validate", "title": "Validate the whole feature and run the deep gate", "kind": "task", "status": "done", "depends_on": ["p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note"], "needs": {"p1-stale-note": "validation judges the final code", "p1-safe-mode-fit": "validation judges the final code", "p1-test-gaps": "validation and the final mutation run judge the final tests", "p1-spoken-notices": "validation judges the final code, and accessibility is an acceptance criterion"} },
     { "id": "p1-integrate", "title": "Bring the window and Projects work to main", "kind": "task", "status": "todo", "depends_on": ["p1-validate"], "needs": {"p1-validate": "only validated work goes to main"}, "owner": "human" },
-    { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "doing", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-validate", "p1-integrate"] },
+    { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "doing", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note", "p1-validate", "p1-integrate"] },
     { "id": "p2-decide", "title": "Decide how a Project session is launched and what the reply knows (#136), then design p2", "kind": "task", "status": "done", "depends_on": [] },
     { "id": "p2-s1", "title": "Store replies and give the runtime database a neutral name (#93)", "kind": "slice", "status": "todo", "depends_on": ["p2-decide", "p1-integrate"], "needs": {"p2-decide": "the approved contract and the owner of a reply", "p1-integrate": "the storage upgrade is built on the code that reaches main in p1"} },
     { "id": "p2-s2", "title": "First real reply: stream, stop, and ask on closing", "kind": "slice", "status": "todo", "depends_on": ["p2-s1"], "needs": {"p2-s1": "the table that stores the start and the end of a reply"} },
