@@ -121,6 +121,31 @@ export const stagedCopyFaults = [
     apply: (root: string) =>
       corruptSecondPage({ databasePath: upgradePaths({ root }).stagedCanonical }),
   },
+  // In the canonical database another Project id also breaks a foreign key, which is checked first.
+  {
+    name: "runtime Project id changed",
+    apply: (root: string) =>
+      mutateDatabase(
+        { databasePath: upgradePaths({ root }).stagedRuntime },
+        `UPDATE slopstop_runtime_storage_identity SET project_id = '${otherId}'`,
+      ),
+  },
+  {
+    name: "runtime generation id changed",
+    apply: (root: string) =>
+      mutateDatabase(
+        { databasePath: upgradePaths({ root }).stagedRuntime },
+        `UPDATE slopstop_runtime_storage_identity SET generation_id = '${otherId}'`,
+      ),
+  },
+  {
+    name: "runtime creation time changed",
+    apply: (root: string) =>
+      mutateDatabase(
+        { databasePath: upgradePaths({ root }).stagedRuntime },
+        "UPDATE slopstop_runtime_storage_identity SET created_at = '2026-08-31T12:00:09.000Z'",
+      ),
+  },
 ] as const;
 
 /** Starts a fresh application database authority over the root, as the next launch would. */

@@ -439,6 +439,19 @@ it.for(["start", "end"] as const)(
 );
 
 it(
+  "PT-B2: a lost confirmation of an end names an attempt that does not exist as unknown",
+  { timeout },
+  () =>
+    withReplyBench(async (bench) => {
+      loseConfirmation("close");
+      expect(await bench.end(endOf(bench.startOf(1), "stopped", "Hel"))).toEqual({
+        status: "unknown-attempt",
+      });
+      expect(attemptRows(bench.root)).toEqual([]);
+    }),
+);
+
+it(
   "B17: answers a lost end as not stored, and as uncertain when it cannot check",
   {
     timeout,
@@ -469,6 +482,8 @@ it(
       expect(attemptRows(bench.root)).toHaveLength(1);
 
       const reused = [
+        { ...start, conversationId: randomUUID() as typeof start.conversationId },
+        { ...start, branchId: randomUUID() as typeof start.branchId },
         { ...start, answeredMessageId: bench.messageId(2) },
         { ...start, modelRequested: "claude-opus-5-5" },
         { ...start, startRecord: { ...start.startRecord, olderOmitted: true } },
@@ -476,6 +491,7 @@ it(
       const before = attemptRows(bench.root);
       for (const again of reused)
         expect(await bench.start(again)).toEqual({ status: "attempt-id-reused" });
+      expect(attemptRows(bench.root)).toEqual(before);
 
       await bench.end(endOf(start, "failed", "", "interrupted"));
       const ended = attemptRows(bench.root);

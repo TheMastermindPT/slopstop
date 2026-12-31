@@ -270,6 +270,19 @@ const rows: readonly HealthRow[] = [
     "identity-conflict",
     after(version3Upgraded, asStagedUpgrade(3)),
   ),
+  both(
+    5,
+    "version 3 staged-upgrade from the right source by another upgrade",
+    "identity-conflict",
+    after(version3Upgraded, async (root) => {
+      const database = new DatabaseSync(path.join(root, "application.db"));
+      try {
+        database.exec(`UPDATE storage_upgrades SET upgrade_id = '${otherId}'`);
+      } finally {
+        database.close();
+      }
+    }),
+  ),
   ...besideRows(1),
   ...besideRows(2),
   ...besideRows(3),
