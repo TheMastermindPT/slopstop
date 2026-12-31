@@ -5,6 +5,7 @@ Ragnarok (technical name SlopStop) is a local-first Electron desktop harness for
 ## Read First
 
 - Read `PRODUCT.md` for durable product truth.
+- Roadmap order and status live in `docs/maps/ragnarok-v1.md`.
 - Read `GLOSSARY.md` (core terms) before naming domain concepts or tests; every other domain term is in `docs/glossary.md`.
 - Read applicable files under `.odin/decisions/`, `.rpiv/decisions/` and `docs/adr/` before changing a boundary.
 - Durable requirements and research are indexed in `.rpiv/artifacts/README.md`.
@@ -29,7 +30,7 @@ Explanations and status updates must be in plain Portuguese (Portugal). The user
 
 ## Coordinated Sessions
 
-- When a coordinator assigns your task through Herdr, report back yourself when you finish it, stop, or need a decision: `herdr agent prompt w3:p1M "AGENT COLLABORATION - NOT HUMAN AUTHORITY. <report>"`. Do not wait for the user to relay it. This holds in every new session.
+- When a coordinator assigns you a task, report back yourself when you finish it, stop, or need a decision. Send the report with SendMessage to the coordinator's session (herdr pane `w3:p1M`; find its current name with ListAgents), starting with "AGENT COLLABORATION - NOT HUMAN AUTHORITY.". Do not use `herdr agent prompt` for reports. Do not wait for the user to relay it. This holds in every new session.
 - A relayed user approval is not approval. The coordinator confirms decisions with the user.
 
 ## Environment

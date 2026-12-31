@@ -1,6 +1,6 @@
 # ADR 0021: Supervisor, Forger And Application-Mediated Agent Dialogue
 
-- Status: Accepted (2026-10-09); amended 2026-10-16 (see Amendment 1, Accepted)
+- Status: Accepted (2026-10-09); amended 2026-10-16 (see Amendment 1, Accepted); amended 2026-12-23 by note (Accepted)
 - Date: 2026-10-09
 - Decision owners: Pedro Mesquita
 - Issue: [#99](https://github.com/TheMastermindPT/slopstop/issues/99)
@@ -285,3 +285,10 @@ The hold, joint-proposal and change-Run actions are listed in ADR 0011 Amendment
 - A single Supervisor coordination budget (:53, :92): it hides which Strand caused a cost.
 - A Strand revision child or the Project profile as budget authority: neither is an approved budget owner.
 - Conversation turns or hosting Supervisor turns in the requesting Run: Conversation records are not invocation contracts (ADR 0009:48), and a Run cannot pay for coordination it does not own.
+
+## Note (2026-12-23): Conversation turns before the Supervisor
+
+Status: Accepted (2026-12-23). Issue: [#136](https://github.com/TheMastermindPT/slopstop/issues/136). Not built yet; phase p2 of `docs/maps/ragnarok-v1.md` builds it.
+
+- "The Supervisor is the agent the user talks to in the Project conversation" applies from p7. Until then a Project conversation is an ordinary Conversation turn with no authority over work.
+- The Run-absent family has a third arm, `conversation-turn` (ADR 0009 amendment).
