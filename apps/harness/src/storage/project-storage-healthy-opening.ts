@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { ProjectId } from "@slopstop/protocol";
 import { chainRetainedGenerationIds } from "./application-database-migration.js";
 import {
@@ -17,10 +18,11 @@ import { type DatabaseSpec, databaseSpecs } from "./project-storage-database-spe
 import { ProjectStorageBrokenError } from "./project-storage-errors.js";
 import {
   type FilesystemWitnessScan,
+  holdsDatabaseFiles,
   inspectFilesystemWitnesses,
   openingDatabaseIsPresent,
 } from "./project-storage-filesystem-authority.js";
-import type { ProjectStorageManifest } from "./project-storage-manifest.js";
+import { type ProjectStorageManifest, runtimeFilenamesFor } from "./project-storage-manifest.js";
 import { isCorruptStorageError, isUnavailableStorageError } from "./project-storage-node-errors.js";
 import type { GenerationRow, RegistrationRow } from "./project-storage-node-schemas.js";
 import {
@@ -256,6 +258,27 @@ async function completeOpeningDatabaseProbe(input: {
   return { ...input.probe, ...(await inspectDatabaseIntegrity(input.client)) };
 }
 
+/**
+ * The runtime database under the name its manifest version uses. Any file of the other name in
+ * the same generation makes its runtime state ambiguous, so nothing is opened.
+ */
+async function inspectRuntimeDatabase(
+  input: Omit<Parameters<typeof inspectHealthyOpeningDatabase>[0], "databasePath">,
+): Promise<ProjectDatabaseProbe> {
+  const { root } = input.selection.paths;
+  const filenames = runtimeFilenamesFor(input.manifest);
+  try {
+    const ambiguous = await holdsDatabaseFiles({ directory: root, filename: filenames.other });
+    if (ambiguous) return { status: "recovery-required" };
+  } catch (error) {
+    return { status: isUnavailableStorageError({ error }) ? "unavailable" : "broken" };
+  }
+  return inspectHealthyOpeningDatabase({
+    ...input,
+    databasePath: path.join(root, filenames.own),
+  });
+}
+
 export async function settledOpeningProbes(input: {
   selection: OpeningSelection;
   manifest: ProjectStorageManifest;
@@ -274,8 +297,7 @@ export async function settledOpeningProbes(input: {
       clientSlot: "canonical",
       openedClients: input.openedClients,
     }),
-    inspectHealthyOpeningDatabase({
-      databasePath: input.selection.paths.runtimeDatabase,
+    inspectRuntimeDatabase({
       spec: databaseSpecs.runtime,
       selection: input.selection,
       manifest: input.manifest,

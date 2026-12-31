@@ -65,6 +65,7 @@ const tables = [
   "command_rejections",
   "conversation_branches",
   "conversation_messages",
+  "conversation_reply_attempts",
   "conversations",
   "project_state",
   "project_workspaces",
@@ -158,8 +159,8 @@ function verifyStorage(
     metadata_key: "canonical",
     database_kind: "canonical",
     format_version: 1,
-    schema_version: 4,
-    last_migration_id: "0003_conversation_messages",
+    schema_version: 5,
+    last_migration_id: "0004_conversation_reply_attempts",
   });
   const state = only(value, "project_state");
   const updated = decodeStrict(utc, state["updated_at"]);

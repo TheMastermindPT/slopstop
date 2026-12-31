@@ -22,12 +22,12 @@ import {
   expectReadWriteOn,
 } from "./project-storage-upgrade-recovery-fixture.js";
 
-const schemaFourMetadata = {
+const currentMetadata = {
   metadata_key: "canonical",
   database_kind: "canonical",
   format_version: 1,
-  schema_version: 4,
-  last_migration_id: "0003_conversation_messages",
+  schema_version: 5,
+  last_migration_id: "0004_conversation_reply_attempts",
 } as const;
 
 const projectId = createRequest.projectId;
@@ -257,14 +257,14 @@ function withCanonical(databasePath: string, run: (database: DatabaseSync) => vo
 }
 
 it(
-  "creates new Projects at schema 4",
+  "creates new Projects at the current schema",
   async () => {
     const root = await createTemporaryApplicationRoot();
     await createCurrentProject({ root });
     const canonical = generationPaths(root).canonical;
 
     expect(orderedRows({ databasePath: canonical, table: "schema_metadata" })).toEqual([
-      schemaFourMetadata,
+      currentMetadata,
     ]);
     expect(tableNames({ databasePath: canonical })).toEqual(canonicalCurrentTables);
 
@@ -301,10 +301,10 @@ function rowsOf(databasePath: string, tables: readonly string[]) {
 }
 
 /**
- * Upgrades the Project once, proves it opens read-write on the target at schema 4 with the
- * Conversation tables, and that every listed pre-existing table kept its rows.
+ * Upgrades the Project once, proves it opens read-write on the target at the current schema with
+ * the Conversation tables, and that every listed pre-existing table kept its rows.
  */
-async function expectUpgradedToSchemaFour(
+async function expectUpgradedToCurrentSchema(
   root: string,
   keptTables: readonly string[],
 ): Promise<void> {
@@ -325,18 +325,18 @@ async function expectUpgradedToSchemaFour(
     "slopstop.db",
   );
   expect(orderedRows({ databasePath: target, table: "schema_metadata" })).toEqual([
-    schemaFourMetadata,
+    currentMetadata,
   ]);
   expect(tableNames({ databasePath: target })).toEqual(canonicalCurrentTables);
   expect(rowsOf(target, keptTables)).toEqual(before);
 }
 
 it(
-  "upgrades a generation-three Project to schema 4",
+  "upgrades a generation-three Project to the current schema",
   async () => {
     const root = await createTemporaryApplicationRoot();
     await createGenerationThreeProject(root);
-    await expectUpgradedToSchemaFour(root, [
+    await expectUpgradedToCurrentSchema(root, [
       ...comparableCanonicalTables,
       "repository_bindings",
       "project_workspaces",
@@ -346,11 +346,11 @@ it(
 );
 
 it(
-  "upgrades a generation-two Project to schema 4 in one upgrade",
+  "upgrades a generation-two Project to the current schema in one upgrade",
   async () => {
     const root = await createTemporaryApplicationRoot();
     await createGenerationTwoProject(root);
-    await expectUpgradedToSchemaFour(root, comparableCanonicalTables);
+    await expectUpgradedToCurrentSchema(root, comparableCanonicalTables);
   },
   projectStorageIntegrationTimeout * 2,
 );

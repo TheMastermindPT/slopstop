@@ -116,7 +116,7 @@ it(
           table: "schema_metadata",
         }).map((row) => (row as Record<string, unknown>)["schema_version"]),
       ),
-    ).toEqual([[2], [3], [4]]);
+    ).toEqual([[2], [3], [5]]);
     for (const upgrade of [upgradeIds.upgradeId, secondUpgradeIds.upgradeId]) {
       await expect(
         pathExists(path.join(project, "snapshots", upgrade, "manifest.json")),
@@ -506,7 +506,7 @@ const otherUpgradeIds = {
   ),
 } as const;
 
-/** A second Project in the root, created at schema 4, rewound to 3 and upgraded once. */
+/** A second Project in the root, created at the current schema, rewound to 3 and upgraded once. */
 async function createOtherUpgradedOnceProject(root: string): Promise<void> {
   const options = { identity: otherIdentity, ...otherUpgradeIds };
   const creator = createUpgradeStorageOwner(root, options);

@@ -175,7 +175,7 @@ async function expectIncompleteReplay(
   ]);
 }
 
-/** The published generation is sealed at schema 4 and holds the initial binding and workspace. */
+/** The published generation is sealed at schema 5 and holds the initial binding and workspace. */
 async function expectRegisteredGeneration(
   session: Session,
   input: Readonly<{ result: Result; request: Request }>,
@@ -191,7 +191,7 @@ async function expectRegisteredGeneration(
     await readFile(path.join(generation, "manifest.json"), "utf8"),
   );
   expect(manifest.projectId).toBe(registered.projectId);
-  expect(manifest.canonical.schemaVersion).toBe(4);
+  expect(manifest.canonical.schemaVersion).toBe(5);
   const canonical = path.join(generation, "slopstop.db");
   expect(
     createHash("sha256")

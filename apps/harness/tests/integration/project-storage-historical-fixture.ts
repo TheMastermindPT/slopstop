@@ -1,12 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect } from "vitest";
-import {
-  parseProjectStorageManifest,
-  serializeProjectStorageManifest,
-} from "../../src/storage/project-storage-manifest.js";
+import { parseProjectStorageManifest } from "../../src/storage/project-storage-manifest.js";
+import { sealAsOldGeneration } from "./old-generation-fixture.js";
 import {
   checkedInMigrationRoot,
   fixedCreationIds,
@@ -66,24 +64,10 @@ export async function seedGenerationOneCanonical(root: ApplicationRootPath): Pro
   } finally {
     database.close();
   }
-  const bytes = await readFile(paths.canonical);
-  await writeFile(
-    paths.manifest,
-    serializeProjectStorageManifest({
-      ...manifest,
-      canonical: {
-        ...manifest.canonical,
-        formatVersion: 1,
-        schemaVersion: 1,
-        lastMigrationId: "0000_fat_doctor_octopus",
-        activationBaseline: {
-          algorithm: "sha256",
-          sizeBytes: bytes.byteLength,
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-        },
-      },
-    }),
-  );
+  await sealAsOldGeneration(paths.generation, {
+    schemaVersion: 1,
+    lastMigrationId: "0000_fat_doctor_octopus",
+  });
 }
 
 export function restorePreviousRegistryFixture(root: ApplicationRootPath): void {

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { Result, Schema } from "effect";
 import { lstatIfPresent } from "./project-storage-filesystem-authority.js";
 import {
+  currentManifestVersion,
   type ProjectStorageManifest,
   parseProjectStorageManifest,
 } from "./project-storage-manifest.js";
@@ -82,7 +83,7 @@ function parseOpeningManifest(source: string): OpeningManifestInspection {
   }
   const version = Schema.decodeUnknownResult(manifestVersionSchema)(json);
   if (Result.isFailure(version)) return blocked("corrupt");
-  if (version.success.manifestVersion > 2) return blocked("unsupported-newer");
+  if (version.success.manifestVersion > currentManifestVersion) return blocked("unsupported-newer");
   if (version.success.manifestVersion < 1) return blocked("corrupt");
   try {
     return { status: "current", manifest: parseProjectStorageManifest(source) };
@@ -99,8 +100,8 @@ export type UpgradeProvenanceAuthority = Readonly<{
 }>;
 
 /**
- * A manifest is version 2 exactly when a completed upgrade targets its generation, and then
- * names that upgrade's source and operation (ADR 0006 manifest/registry agreement).
+ * A manifest says `staged-upgrade` exactly when a completed upgrade targets its generation, and
+ * then names that upgrade's source and operation (ADR 0006 manifest/registry agreement).
  */
 function provenanceMatches(input: {
   manifest: ProjectStorageManifest;
@@ -111,10 +112,11 @@ function provenanceMatches(input: {
     input.completedUpgrade?.targetGenerationId === input.generationId
       ? input.completedUpgrade
       : undefined;
-  if (input.manifest.manifestVersion === 1) return upgrade === undefined;
+  const { provenance } = input.manifest;
+  if (provenance.kind === "initial-create") return upgrade === undefined;
   return [
-    upgrade?.sourceGenerationId === input.manifest.provenance.sourceGenerationId,
-    upgrade?.upgradeId === input.manifest.provenance.storageOperationId,
+    upgrade?.sourceGenerationId === provenance.sourceGenerationId,
+    upgrade?.upgradeId === provenance.storageOperationId,
   ].every(Boolean);
 }
 

@@ -173,7 +173,7 @@ function bootstrap(root: string) {
     kind: "file",
     value: JSON.stringify({ projectId: project, generationId: generation }),
   });
-  put(path.join(base, "mastra.db"), { kind: "file", value: "runtime" });
+  put(path.join(base, "runtime.db"), { kind: "file", value: "runtime" });
   put(path.join(root, "storage/application.db"), { kind: "file", value: "application" });
   beforeWriter(root);
 }
@@ -472,7 +472,7 @@ describe.runIf(hostPlatform === "win32")("package smoke launcher", () => {
       .find((launch) => launch.env.SLOPSTOP_PACKAGE_SMOKE_SCENARIO === "writer-proof");
     expect(writer).toBeDefined();
     expect(operations).not.toContain(`rm:${writer?.env.SLOPSTOP_PACKAGE_SMOKE_USER_DATA}`);
-    expect(operations).not.toContain("unlink:mastra.db");
+    expect(operations).not.toContain("unlink:runtime.db");
   }
   it("requires exact Writer proof completion before cleanup", async () => {
     await execute();
@@ -483,7 +483,7 @@ describe.runIf(hostPlatform === "win32")("package smoke launcher", () => {
     expect(process.exitCode).toBe(0);
     expect(operations.filter((op) => op === "rename")).toHaveLength(2);
     expect(operations.indexOf("close:writer-proof")).toBeLessThan(
-      operations.indexOf("unlink:mastra.db"),
+      operations.indexOf("unlink:runtime.db"),
     );
   });
   it.each([
@@ -513,7 +513,7 @@ describe.runIf(hostPlatform === "win32")("package smoke launcher", () => {
     expect(process.exitCode).toBe(1);
     expect(stdout).not.toHaveBeenCalled();
     expect(operations.filter((op) => op === "rename")).toHaveLength(2);
-    expect(operations).not.toContain("unlink:mastra.db");
+    expect(operations).not.toContain("unlink:runtime.db");
   });
   it.each([0, null, 1])("never passes a terminal-free exit %s", async (code) => {
     writerOutput = "";
@@ -587,7 +587,7 @@ describe.runIf(hostPlatform === "win32")("package smoke launcher", () => {
       };
       await execute();
       expect(process.exitCode).toBe(1);
-      expect(operations).not.toContain("unlink:mastra.db");
+      expect(operations).not.toContain("unlink:runtime.db");
     },
   );
   it("runs the four stages on one root outside the workspace with child-only environment filtering", async () => {

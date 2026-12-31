@@ -33,7 +33,7 @@ test("lists and switches real saved Projects through the sandboxed Electron prel
       "projects",
       first.projectId,
       first.generationId,
-      "mastra.db",
+      "runtime.db",
     );
     await rename(runtimeDatabase, path.join(proof, "held-runtime.db"));
     await page.getByRole("button", { name: "Refresh", exact: true }).click();

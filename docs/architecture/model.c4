@@ -42,12 +42,12 @@ model {
 
     canonicalDb = database "Canonical project data" {
       technology "node:sqlite (worker), Drizzle schema and migrations"
-      description "SlopStop-owned event, projection, evidence, memory, approval, and recovery state."
+      description "SlopStop-owned conversation, reply attempt, event, projection, evidence, memory, approval, and recovery state."
     }
 
-    mastraDb = database "Runtime data" {
+    runtimeDb = database "Runtime data" {
       technology "node:sqlite"
-      description "Adapter-private runtime records kept separate from canonical state (file mastra.db until the storage cleanup that follows #101)."
+      description "Adapter-private runtime records kept separate from canonical state (file runtime.db)."
     }
   }
 
@@ -75,7 +75,7 @@ model {
   slopstop.harness -[imports]-> slopstop.protocol "validates messages"
   slopstop.protocol -[imports]-> slopstop.kernel "may reuse domain schemas"
   slopstop.harness -[persists]-> slopstop.canonicalDb "serializes canonical writes"
-  slopstop.harness -[persists]-> slopstop.mastraDb "isolates adapter state"
+  slopstop.harness -[persists]-> slopstop.runtimeDb "isolates adapter state"
   slopstop.harness -[requests]-> gitRepository "reads and performs approved effects"
   slopstop.harness -[requests]-> modelProviders "runs approved parent and worker turns"
   slopstop.desktop.main -[protects]-> operatingSystem "encrypts credentials"

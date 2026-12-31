@@ -136,6 +136,7 @@ function createNodeAdapters(options: NodeProjectStorageOptions): ProjectStorageS
   const paths: ProjectStorageStoreDependencies["paths"] = {
     forCreation: (projectId, generationId) => {
       const projectRoot = projectRootFor(projectId);
+      // The runtime name here is a new generation's; for a stored one, ask `runtimeFilenamesFor`.
       const generationPaths = (root: string): ProjectStorageGenerationPaths => ({
         root,
         canonicalDatabase: path.join(root, canonicalDatabaseFilename),

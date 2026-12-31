@@ -68,7 +68,7 @@ function createdGenerationPaths(input: { root: string }): CreatedGenerationPaths
     directory,
     manifest: path.join(directory, "manifest.json"),
     canonical: path.join(directory, "slopstop.db"),
-    runtime: path.join(directory, "mastra.db"),
+    runtime: path.join(directory, "runtime.db"),
   };
 }
 
@@ -220,7 +220,7 @@ it(
     );
     const applicationPath = path.join(root, "application.db");
     const canonicalPath = path.join(generationDirectory, "slopstop.db");
-    const runtimePath = path.join(generationDirectory, "mastra.db");
+    const runtimePath = path.join(generationDirectory, "runtime.db");
 
     const canonical = new DatabaseSync(canonicalPath);
     try {
@@ -272,7 +272,7 @@ it(
       database.exec("PRAGMA foreign_keys = ON");
       seedCanonicalConstraintAuthority(database);
       const before = canonicalTableCounts(database);
-      expect(before).toEqual([1, 0, 3, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 3, 0, 0]);
+      expect(before).toEqual([1, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 3, 0, 0]);
       for (const scenario of canonicalConstraintCases) {
         database.exec("SAVEPOINT invalid_case");
         try {
@@ -926,7 +926,7 @@ it(
       sha256File(applicationPath),
       sha256File(path.join(generationDirectory, "manifest.json")),
       sha256File(path.join(generationDirectory, "slopstop.db")),
-      sha256File(path.join(generationDirectory, "mastra.db")),
+      sha256File(path.join(generationDirectory, "runtime.db")),
     ]);
     const restarted = await createStorageRuntimeForRoot(root);
 
@@ -948,7 +948,7 @@ it(
         sha256File(applicationPath),
         sha256File(path.join(generationDirectory, "manifest.json")),
         sha256File(path.join(generationDirectory, "slopstop.db")),
-        sha256File(path.join(generationDirectory, "mastra.db")),
+        sha256File(path.join(generationDirectory, "runtime.db")),
       ]),
     ).resolves.toEqual(before);
     expectNoRootSpelling(JSON.stringify(result), root);
@@ -1287,7 +1287,7 @@ const noProjectState = {
   stagingEntries: null,
   activeEntries: null,
 } as const;
-const sealedEntries = ["manifest.json", "mastra.db", "slopstop.db"] as const;
+const sealedEntries = ["manifest.json", "runtime.db", "slopstop.db"] as const;
 const activeCrashState: CrashState = {
   authority: activeCrashAuthority,
   stagingEntries: null,
@@ -1350,7 +1350,7 @@ const creationCrashCases: readonly CreationCrashCase[] = [
       checkpoint,
       state: {
         authority: stagingCrashAuthority,
-        stagingEntries: ["mastra.db", "slopstop.db"],
+        stagingEntries: ["runtime.db", "slopstop.db"],
         activeEntries: null,
       },
       retry: "blocked",

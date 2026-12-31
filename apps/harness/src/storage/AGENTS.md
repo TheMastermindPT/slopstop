@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-All harness persistence: the installation `application.db` (registry, registration journals, upgrade markers), each Project Storage generation (`slopstop.db`, `mastra.db`, `manifest.json`) with create, open, safe mode and staged upgrade, and the canonical single-Writer machinery (OS writer lease, fence, command ledger, recovery).
+All harness persistence: the installation `application.db` (registry, registration journals, upgrade markers), each Project Storage generation (`slopstop.db`, `runtime.db`, `manifest.json`) with create, open, safe mode and staged upgrade, and the canonical single-Writer machinery (OS writer lease, fence, command ledger, recovery).
 
 ## Architectural Dependencies
 
@@ -21,7 +21,7 @@ All harness persistence: the installation `application.db` (registry, registrati
 
 - Application DB: `application-database-authority.ts`, `application-database-migration.ts`, registry rows and clients.
 - Canonical DB and Writer: `canonical-schema.ts`, `canonical-command-{repository,ledger,settlement}.ts`, `canonical-writer-lease.ts`, `canonical-writer-recovery.ts`.
-- Runtime DB: `runtime-schema.ts` (file still `mastra.db` until #93).
+- Runtime DB: `runtime-schema.ts`. The file is `runtime.db` with manifest version 3 and `mastra.db` with versions 1 and 2; `runtimeFilenamesFor` in `project-storage-manifest.ts` is the only place that decides it.
 - Project Storage owner: `project-storage-store.ts`, `project-storage-node-adapters.ts`, opening, filesystem authority, file adapter, rename retry, locks, transactions, manifests, errors.
 - Upgrade pipeline: `project-storage-upgrade*.ts`, `generated-migrations.ts`.
 - Schema specs and verification: `project-storage-database-specs.ts`, `project-storage-spec-builders.ts`, `database-schema-verifier.ts`, `generated-migration-resources.ts`, and the SQLite schema scanner.

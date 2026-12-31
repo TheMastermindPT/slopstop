@@ -1,5 +1,6 @@
 import {
   canonicalDatabaseFilename,
+  currentManifestVersion,
   type ProjectStorageManifest,
   runtimeDatabaseFilename,
   serializeProjectStorageManifest,
@@ -50,7 +51,6 @@ export type GenerationProvenance =
 function provenanceFields(creation: AllocatedCreation, provenance: GenerationProvenance) {
   if (provenance.kind === "initial-create") {
     return {
-      manifestVersion: 1,
       provenance: {
         kind: "initial-create",
         createRequestId: creation.createRequestId,
@@ -62,7 +62,6 @@ function provenanceFields(creation: AllocatedCreation, provenance: GenerationPro
     };
   }
   return {
-    manifestVersion: 2,
     provenance: {
       kind: "staged-upgrade",
       createRequestId: creation.createRequestId,
@@ -87,6 +86,7 @@ export function serializeGenerationManifest(
 ): string {
   const { creation, canonical, runtime, baselines } = input;
   return serializeProjectStorageManifest({
+    manifestVersion: currentManifestVersion,
     ...provenanceFields(creation, input.provenance),
     projectId: creation.projectId,
     storageId: creation.storageId,
@@ -107,7 +107,6 @@ export function serializeGenerationManifest(
       adapterFormatVersion: runtime.formatVersion,
       adapterSchemaVersion: runtime.schemaVersion,
       adapterLastMigrationId: runtime.lastMigrationId,
-      mastraMigrationHead: null,
       activationBaseline: baselines.runtime,
     },
     producingApplicationVersion: input.applicationVersion,

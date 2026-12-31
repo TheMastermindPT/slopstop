@@ -275,6 +275,10 @@ const pinnedCanonicalSuccessors = [
     migrationId: "0003_conversation_messages",
     statementsSha256: "a81cce4fcaa19e59ef125326bceea698dd7c3987a9bbfdce82e905267bb044bf",
   },
+  {
+    migrationId: "0004_conversation_reply_attempts",
+    statementsSha256: "499a6390c2f5f0cebb2333b0d66c368ff78f5bb4e50b52bd234e5e6adc5d04de",
+  },
 ] as const;
 
 /** Schema N has exactly N migrations, and every one after the rebuild pair is a reviewed pin. */

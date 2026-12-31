@@ -10,6 +10,7 @@ import {
 
 const checkedInCanonical = path.resolve(import.meta.dirname, "../../drizzle/canonical");
 const conversationTag = "0003_conversation_messages";
+const replyTag = "0004_conversation_reply_attempts";
 
 type Journal = { entries: { tag: string }[] };
 
@@ -59,25 +60,34 @@ const refusals = [
     },
   },
   {
-    name: "a schema-4 spec with three migrations",
+    name: "a changed 0004 statement",
     change: async (kindRoot: string) => {
-      await rm(path.join(kindRoot, `${conversationTag}.sql`));
-      await rm(path.join(kindRoot, "meta", "0003_snapshot.json"));
+      const sqlPath = path.join(kindRoot, `${replyTag}.sql`);
+      const sql = await readFile(sqlPath, "utf8");
+      await writeFile(sqlPath, sql.replace("<= 4194304", "<= 8388608"));
+    },
+  },
+  {
+    name: "a schema-5 spec with four migrations",
+    change: async (kindRoot: string) => {
+      await rm(path.join(kindRoot, `${replyTag}.sql`));
+      await rm(path.join(kindRoot, "meta", "0004_snapshot.json"));
       await editJournal(kindRoot, (journal) => ({
         ...journal,
-        entries: journal.entries.filter((entry) => entry.tag !== conversationTag),
+        entries: journal.entries.filter((entry) => entry.tag !== replyTag),
       }));
     },
   },
 ] as const;
 
-it("loads the checked-in canonical migrations under the generation-four pin", async () => {
+it("loads the checked-in canonical migrations under their pins", async () => {
   const migrations = await loadChangedCopy(async () => undefined);
   expect(migrations.map((migration) => migration.migrationId)).toEqual([
     "0000_fat_doctor_octopus",
     "0001_canonical_project_writer",
     "0002_initial_repository_binding",
     conversationTag,
+    replyTag,
   ]);
 });
 

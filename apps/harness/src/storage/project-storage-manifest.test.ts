@@ -3,10 +3,11 @@ import { SchemaIssue } from "effect";
 import { SchemaError } from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
+  backupManifestVersionFor,
   canonicalDatabaseFilename,
   parseProjectStorageBackupManifest,
   parseProjectStorageManifest,
-  runtimeDatabaseFilename,
+  runtimeFilenamesFor,
   serializeProjectStorageBackupManifest,
   serializeProjectStorageManifest,
 } from "./project-storage-manifest.js";
@@ -173,10 +174,10 @@ describe("Project Storage manifest", () => {
     expect(serialized).toBe(`${JSON.stringify(validInitialManifest, null, 2)}\n`);
     expect(parsed).toEqual(validInitialManifest);
     expect(canonicalDatabaseFilename).toBe("slopstop.db");
-    expect(runtimeDatabaseFilename).toBe("mastra.db");
+    expect(runtimeFilenamesFor(parsed)).toEqual({ own: "mastra.db", other: "runtime.db" });
     expect(parsed.provenance.sourceGenerationId).toBeNull();
     expect(parsed.provenance.storageOperationId).toBeNull();
-    expect(parsed.runtime.mastraMigrationHead).toBeNull();
+    expect(parsed.runtime).toMatchObject({ mastraMigrationHead: null });
     expect(parsed.projectSequence).toBe(0);
     expect(parsed.runtimeWaterline).toBe(0);
     expect(serialized).not.toContain(applicationStorageRoot);
@@ -248,6 +249,56 @@ describe("Project Storage upgrade manifest", () => {
   });
 });
 
+const { mastraMigrationHead: _legacyHead, ...headlessRuntime } = validInitialManifest.runtime;
+const neutralRuntime = { ...headlessRuntime, filename: "runtime.db" };
+const neutralEntries = {
+  canonical: { ...validInitialManifest.canonical, schemaVersion: 5 },
+  runtime: neutralRuntime,
+};
+const validCreatedV3 = { ...validInitialManifest, manifestVersion: 3, ...neutralEntries };
+const validUpgradedV3 = { ...validUpgradeManifest, manifestVersion: 3, ...neutralEntries };
+
+function invalidNeutralManifests(): readonly unknown[] {
+  return [
+    { ...validCreatedV3, runtime: { ...neutralRuntime, filename: "mastra.db" } },
+    { ...validCreatedV3, runtime: { ...neutralRuntime, mastraMigrationHead: null } },
+    { ...validCreatedV3, projectSequence: 1 },
+    { ...validCreatedV3, runtimeWaterline: 1 },
+    { ...validUpgradedV3, projectSequence: -1 },
+    { ...validCreatedV3, manifestVersion: 4 },
+    // A legacy version keeps its own file name and never reaches canonical schema 5.
+    { ...validInitialManifest, runtime: neutralRuntime },
+    { ...validInitialManifest, canonical: neutralEntries.canonical },
+    { ...validUpgradeManifest, canonical: neutralEntries.canonical },
+  ];
+}
+
+describe("Project Storage neutral manifest", () => {
+  it.each([
+    ["created", validCreatedV3],
+    ["upgraded", validUpgradedV3],
+  ])("parses and serializes a %s version-3 manifest strictly", (_name, manifest) => {
+    const serialized = serializeProjectStorageManifest(manifest);
+    expect(serialized).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
+    const parsed = parseProjectStorageManifest(serialized);
+    expect(parsed).toEqual(manifest);
+    expect(runtimeFilenamesFor(parsed)).toEqual({ own: "runtime.db", other: "mastra.db" });
+  });
+
+  it("refuses a manifest whose version and content disagree", () => {
+    for (const invalid of invalidNeutralManifests()) {
+      expect.soft(() => serializeProjectStorageManifest(invalid)).toThrow(SchemaError);
+    }
+  });
+
+  it("accepts a legacy manifest up to canonical schema 4", () => {
+    const canonical = { ...validInitialManifest.canonical, schemaVersion: 4 };
+    expect(() =>
+      serializeProjectStorageManifest({ ...validInitialManifest, canonical }),
+    ).not.toThrow();
+  });
+});
+
 const validBackupManifest = {
   manifestVersion: 1,
   kind: "pre-upgrade-backup",
@@ -290,6 +341,19 @@ describe("Project Storage backup manifest", () => {
         .soft(() => parseProjectStorageBackupManifest(JSON.stringify(invalid)))
         .toThrow(SchemaError);
     }
+  });
+
+  it("parses the version-2 backup of a neutral generation and picks each source's version", () => {
+    const neutral = { ...validBackupManifest, manifestVersion: 2, ...neutralEntries };
+    const serialized = serializeProjectStorageBackupManifest(neutral);
+    expect(serialized).toBe(`${JSON.stringify(neutral, null, 2)}\n`);
+    expect(parseProjectStorageBackupManifest(serialized)).toEqual(neutral);
+    expect(() => serializeProjectStorageBackupManifest({ ...neutral, manifestVersion: 1 })).toThrow(
+      SchemaError,
+    );
+    expect(
+      ([1, 2, 3] as const).map((manifestVersion) => backupManifestVersionFor({ manifestVersion })),
+    ).toEqual([1, 1, 2]);
   });
 });
 

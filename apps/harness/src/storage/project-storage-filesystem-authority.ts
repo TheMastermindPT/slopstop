@@ -15,6 +15,7 @@ import { ProjectStorageBrokenError } from "./project-storage-errors.js";
 import {
   canonicalDatabaseFilename,
   canonicalWriterLeaseFilename,
+  legacyRuntimeDatabaseFilename,
   projectStorageManifestFilename,
   runtimeDatabaseFilename,
 } from "./project-storage-manifest.js";
@@ -43,18 +44,36 @@ export const witnessOrder = [
   "unfinished-storage-operation",
 ] as const satisfies readonly PriorStateWitnessKind[];
 
+/** A SQLite database file and the sidecar files SQLite may leave beside it. */
+function databaseFileNames(filename: string) {
+  return {
+    database: filename,
+    wal: `${filename}-wal`,
+    shm: `${filename}-shm`,
+    journal: `${filename}-journal`,
+  } as const;
+}
+
+const canonicalFiles = databaseFileNames(canonicalDatabaseFilename);
+/** Both runtime names stay known: kept generations rightly hold the older one. */
+const runtimeFiles = [runtimeDatabaseFilename, legacyRuntimeDatabaseFilename].map(
+  databaseFileNames,
+);
+
 const reservedFileWitnesses = new Map<string, PriorStateWitnessKind>([
   [".slopstop-repository", "repository-marker"],
   [canonicalWriterLeaseFilename, "writer-lease"],
   [projectStorageManifestFilename, "manifest"],
-  [canonicalDatabaseFilename, "canonical-database"],
-  [`${canonicalDatabaseFilename}-wal`, "canonical-wal"],
-  [`${canonicalDatabaseFilename}-shm`, "canonical-shm"],
-  [`${canonicalDatabaseFilename}-journal`, "canonical-rollback-journal"],
-  [runtimeDatabaseFilename, "runtime-database"],
-  [`${runtimeDatabaseFilename}-wal`, "runtime-wal"],
-  [`${runtimeDatabaseFilename}-shm`, "runtime-shm"],
-  [`${runtimeDatabaseFilename}-journal`, "runtime-rollback-journal"],
+  [canonicalFiles.database, "canonical-database"],
+  [canonicalFiles.wal, "canonical-wal"],
+  [canonicalFiles.shm, "canonical-shm"],
+  [canonicalFiles.journal, "canonical-rollback-journal"],
+  ...runtimeFiles.flatMap((files): [string, PriorStateWitnessKind][] => [
+    [files.database, "runtime-database"],
+    [files.wal, "runtime-wal"],
+    [files.shm, "runtime-shm"],
+    [files.journal, "runtime-rollback-journal"],
+  ]),
   ["deletion.tombstone", "deletion-tombstone"],
   ["storage-operation.journal", "unfinished-storage-operation"],
 ]);
@@ -112,6 +131,15 @@ export async function openingDatabaseIsPresent(databasePath: string): Promise<bo
     throw new ProjectStorageBrokenError("Project Storage database type is invalid.");
   }
   return true;
+}
+
+/** Whether a directory holds the named database file or any of its sidecar files. */
+export async function holdsDatabaseFiles(input: {
+  directory: string;
+  filename: string;
+}): Promise<boolean> {
+  const names = new Set<string>(Object.values(databaseFileNames(input.filename)));
+  return (await readdir(input.directory)).some((name) => names.has(name));
 }
 
 export async function requirePlainEntry(input: {
@@ -341,14 +369,7 @@ function stagingGenerationText(directoryPath: string): string {
 
 const generationFileNames = new Set([
   projectStorageManifestFilename,
-  canonicalDatabaseFilename,
-  `${canonicalDatabaseFilename}-wal`,
-  `${canonicalDatabaseFilename}-shm`,
-  `${canonicalDatabaseFilename}-journal`,
-  runtimeDatabaseFilename,
-  `${runtimeDatabaseFilename}-wal`,
-  `${runtimeDatabaseFilename}-shm`,
-  `${runtimeDatabaseFilename}-journal`,
+  ...[canonicalFiles, ...runtimeFiles].flatMap((files) => Object.values(files)),
 ]);
 
 function isGenerationShaped(name: string): boolean {

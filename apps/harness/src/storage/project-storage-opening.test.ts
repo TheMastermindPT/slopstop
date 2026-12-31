@@ -72,6 +72,16 @@ function presentProbe(overrides: Partial<PresentProbe> = {}): PresentProbe {
 }
 
 describe("Project database probe classification", () => {
+  it("reports an ambiguous runtime name as recovery-required, never as missing or broken", () => {
+    expect(classifyProjectDatabaseProbe({ status: "recovery-required" })).toEqual({
+      status: "recovery-required",
+      diagnostic: {
+        code: "DATABASE_RECOVERY_REQUIRED",
+        message: "Database recovery is required.",
+      },
+    });
+  });
+
   it("keeps corrupt and broken probe outcomes distinct", () => {
     expect(classifyProjectDatabaseProbe({ status: "corrupt" })).toEqual({
       status: "corrupt",

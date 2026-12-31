@@ -28,9 +28,11 @@ const canonicalGenerationThreeTables = [
   "repository_bindings",
 ].sort();
 
+/** The tables added after generation three. */
 export const canonicalConversationTables = [
   "conversation_branches",
   "conversation_messages",
+  "conversation_reply_attempts",
   "conversations",
 ] as const;
 
@@ -101,8 +103,8 @@ export async function expectCreatedCanonicalSchema(
       metadata_key: "canonical",
       database_kind: "canonical",
       format_version: 1,
-      schema_version: 4,
-      last_migration_id: "0003_conversation_messages",
+      schema_version: 5,
+      last_migration_id: "0004_conversation_reply_attempts",
     },
   ]);
   expect(canonical.prepare("SELECT * FROM project_state").all()).toEqual([
@@ -124,11 +126,13 @@ export async function expectCreatedCanonicalSchema(
       created_at: "2026-09-04T12:00:00.000Z",
     },
   ]);
-  expect(canonicalTableCounts(canonical)).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0]);
-  expect(databaseSpecs.canonical.columns).toHaveLength(109);
-  expect(databaseSpecs.canonical.checks).toHaveLength(75);
-  expect(databaseSpecs.canonical.indexes).toHaveLength(20);
-  expect(databaseSpecs.canonical.foreignKeys).toHaveLength(18);
+  expect(canonicalTableCounts(canonical)).toEqual([
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0,
+  ]);
+  expect(databaseSpecs.canonical.columns).toHaveLength(122);
+  expect(databaseSpecs.canonical.checks).toHaveLength(85);
+  expect(databaseSpecs.canonical.indexes).toHaveLength(23);
+  expect(databaseSpecs.canonical.foreignKeys).toHaveLength(19);
   await expect(
     requireDeclaredSchemaObjects(sqliteExecutor(canonical), databaseSpecs.canonical),
   ).resolves.toBeUndefined();

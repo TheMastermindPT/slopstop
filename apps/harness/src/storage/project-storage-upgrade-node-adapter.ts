@@ -21,10 +21,12 @@ import { type DatabaseSpec, databaseSpecs } from "./project-storage-database-spe
 import { ProjectStorageBrokenError } from "./project-storage-errors.js";
 import { upgradeOutputIsProven } from "./project-storage-filesystem-authority.js";
 import {
+  backupManifestVersionFor,
   canonicalDatabaseFilename,
+  type ProjectStorageManifest,
   parseProjectStorageManifest,
   projectStorageManifestFilename,
-  runtimeDatabaseFilename,
+  runtimeFilenamesFor,
   serializeProjectStorageBackupManifest,
 } from "./project-storage-manifest.js";
 import {
@@ -77,24 +79,44 @@ const noDiagnostics: ProjectStorageUpgradeDiagnostics = {
   discardFailed: () => undefined,
 };
 
-type BackupPaths = Readonly<{
+type GenerationFiles = Readonly<{
   root: string;
   canonicalDatabase: string;
   runtimeDatabase: string;
   manifest: string;
 }>;
 
-function backupPaths(context: UpgradeAdapterContext, upgrade: StagedUpgrade): BackupPaths {
-  const projectRoot = context.paths.forCreation(
+/** What an upgrade reads from: its source generation, that one's manifest, and the backup. */
+type UpgradeSource = Readonly<{
+  manifest: ProjectStorageManifest;
+  files: GenerationFiles;
+  backup: GenerationFiles;
+}>;
+
+/**
+ * The upgrade's source and its backup, each with the runtime file name of the source's own
+ * manifest version: a backup is a copy, so it keeps the name.
+ */
+async function readUpgradeSource(
+  context: UpgradeAdapterContext,
+  upgrade: StagedUpgrade,
+): Promise<UpgradeSource> {
+  const { projectRoot, active } = context.paths.forCreation(
     upgrade.projectId,
-    upgrade.targetGenerationId,
-  ).projectRoot;
-  const root = path.join(projectRoot, "snapshots", upgrade.upgradeId);
-  return {
+    upgrade.source.generationId,
+  );
+  const manifest = parseProjectStorageManifest(await context.files.readFile(active.manifest));
+  const runtimeFilename = runtimeFilenamesFor(manifest).own;
+  const filesIn = (root: string): GenerationFiles => ({
     root,
     canonicalDatabase: path.join(root, canonicalDatabaseFilename),
-    runtimeDatabase: path.join(root, runtimeDatabaseFilename),
+    runtimeDatabase: path.join(root, runtimeFilename),
     manifest: path.join(root, projectStorageManifestFilename),
+  });
+  return {
+    manifest,
+    files: filesIn(active.root),
+    backup: filesIn(path.join(projectRoot, "snapshots", upgrade.upgradeId)),
   };
 }
 
@@ -124,13 +146,9 @@ async function sealBackupManifest(
   upgrade: StagedUpgrade,
   applicationVersion: string,
 ): Promise<void> {
-  const backup = backupPaths(context, upgrade);
-  const sourcePaths = context.paths.forCreation(upgrade.projectId, upgrade.source.generationId);
-  const source = parseProjectStorageManifest(
-    await context.files.readFile(sourcePaths.active.manifest),
-  );
+  const { manifest: source, backup } = await readUpgradeSource(context, upgrade);
   const manifest = serializeProjectStorageBackupManifest({
-    manifestVersion: 1,
+    manifestVersion: backupManifestVersionFor(source),
     kind: "pre-upgrade-backup",
     backupId: upgrade.upgradeId,
     projectId: upgrade.projectId,
@@ -449,22 +467,20 @@ export function createProjectStorageUpgradeSteps(
       }),
     copyBackup: (upgrade) =>
       (async () => {
-        const source = generationPaths(upgrade.projectId, upgrade.source.generationId).active;
-        const backup = backupPaths(context, upgrade);
+        const { files: source, backup } = await readUpgradeSource(context, upgrade);
         await context.files.createDirectoryInProject(backup.root);
         await vacuumInto(source.canonicalDatabase, backup.canonicalDatabase);
         await vacuumInto(source.runtimeDatabase, backup.runtimeDatabase);
       })(),
-    verifyBackup: (upgrade) =>
-      verifyBackupCopies({
-        source: generationPaths(upgrade.projectId, upgrade.source.generationId).active,
-        backup: backupPaths(context, upgrade),
-      }),
+    verifyBackup: async (upgrade) => {
+      const { files: source, backup } = await readUpgradeSource(context, upgrade);
+      return verifyBackupCopies({ source, backup });
+    },
     sealBackup: (upgrade, applicationVersion) =>
       sealBackupManifest(context, upgrade, applicationVersion),
     stage: (upgrade) =>
       (async () => {
-        const source = generationPaths(upgrade.projectId, upgrade.source.generationId).active;
+        const { files: source } = await readUpgradeSource(context, upgrade);
         const target = generationPaths(upgrade.projectId, upgrade.targetGenerationId).staging;
         await context.files.createDirectoryInProject(target.root);
         await vacuumInto(source.canonicalDatabase, target.canonicalDatabase);
@@ -485,25 +501,23 @@ export function createProjectStorageUpgradeSteps(
           upgrade,
           migrations: [],
         });
-        const sourceManifest = parseProjectStorageManifest(
-          await context.files.readFile(
-            generationPaths(upgrade.projectId, upgrade.source.generationId).active.manifest,
-          ),
-        );
+        const { manifest } = await readUpgradeSource(context, upgrade);
         return {
           canonical,
           runtime,
           projectSequence: await lastProjectSequence(target.canonicalDatabase),
-          runtimeWaterline: sourceManifest.runtimeWaterline,
+          runtimeWaterline: manifest.runtimeWaterline,
         };
       })(),
-    verifyStaged: (upgrade, canonicalMigrations) =>
-      verifyStagedCopies({
+    verifyStaged: async (upgrade, canonicalMigrations) => {
+      const { files: source } = await readUpgradeSource(context, upgrade);
+      return verifyStagedCopies({
         upgrade,
         canonicalHead: packagedHead(canonicalMigrations),
-        source: generationPaths(upgrade.projectId, upgrade.source.generationId).active,
+        source,
         staged: generationPaths(upgrade.projectId, upgrade.targetGenerationId).staging,
-      }),
+      });
+    },
     switchActive: (upgrade, activatedAt) =>
       guarded("Project Storage upgrade switch failed.", async () => {
         const client = await context.applicationClient();

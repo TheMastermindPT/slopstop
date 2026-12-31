@@ -492,7 +492,7 @@ const manifestHealthCases = [
   {
     name: "unsupported-newer",
     seed: async (root: ApplicationRootPath) => {
-      await writeFile(generationPaths(root).manifest, '{"manifestVersion":3}\n');
+      await writeFile(generationPaths(root).manifest, '{"manifestVersion":4}\n');
     },
     expectedHealth: unsupportedNewerHealth,
   },
@@ -911,7 +911,7 @@ it(
   projectStorageIntegrationTimeout,
 );
 
-it.each(["slopstop.db", "mastra.db-wal"] as const)(
+it.each(["slopstop.db", "mastra.db-wal", "runtime.db-wal"] as const)(
   "requires recovery for root-level %s witness beside the active generation",
   async (filename) => {
     const root = await createHealthyProjectStorageFixture();

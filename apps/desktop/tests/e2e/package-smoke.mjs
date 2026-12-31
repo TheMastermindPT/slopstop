@@ -845,7 +845,7 @@ async function inspectHealthyGeneration(root, writerCompleted = false) {
 }
 
 async function removeClosedRuntimeDatabase(generationRoot) {
-  const runtimeDatabase = path.join(generationRoot, "mastra.db");
+  const runtimeDatabase = path.join(generationRoot, "runtime.db");
   const runtimeEntry = await lstat(runtimeDatabase);
   if (!runtimeEntry.isFile() || runtimeEntry.isSymbolicLink()) {
     throw new Error("Packaged SlopStop runtime database is not a plain file.");
@@ -858,7 +858,7 @@ async function createStagingWitness(root) {
   const stagingRoot = path.join(witnessProjectRoot, `.staging-${witnessGenerationId}`);
   await mkdir(witnessProjectRoot);
   await mkdir(stagingRoot);
-  await writeFile(path.join(stagingRoot, "mastra.db-wal"), "", { flag: "wx" });
+  await writeFile(path.join(stagingRoot, "runtime.db-wal"), "", { flag: "wx" });
 }
 
 async function assertApplicationDatabase(root) {

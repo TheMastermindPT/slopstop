@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -30,10 +30,7 @@ import {
   createWorkerLocalLibsqlClient,
   type LocalLibsqlClient,
 } from "../../src/storage/local-libsql-worker-client.js";
-import {
-  parseProjectStorageManifest,
-  serializeProjectStorageManifest,
-} from "../../src/storage/project-storage-manifest.js";
+import { resealGeneration, sealAsOldGeneration } from "./old-generation-fixture.js";
 import { historicalMigrationPath } from "./project-storage-historical-fixture.js";
 import {
   generationPaths,
@@ -347,39 +344,78 @@ async function referenceGenerationTwoSchema() {
 /** The schema-4 Conversation tables, children first; a rewind drops them while still empty. */
 const conversationTables = ["conversation_messages", "conversation_branches", "conversations"];
 
+/** Drops what schema 5 added: the empty reply attempts and the index their foreign key needs. */
+function dropReplyAttempts(database: DatabaseSync): void {
+  const table = "conversation_reply_attempts";
+  const present = database
+    .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?")
+    .get(table);
+  if (present === undefined) return;
+  expect(count({ database, table }), table).toBe(0);
+  database.exec(`DROP TABLE ${table}`);
+  database.exec("DROP INDEX conversation_messages_conversation_branch_message_uq");
+}
+
 function dropConversationTables(database: DatabaseSync): void {
+  dropReplyAttempts(database);
   for (const table of conversationTables) {
     expect(count({ database, table }), table).toBe(0);
     database.exec(`DROP TABLE ${table}`);
   }
 }
 
-type CanonicalGeneration = Readonly<{ schemaVersion: 2 | 3; lastMigrationId: string }>;
+/** The schema of a canonical database at generation four, from the checked-in migrations. */
+async function referenceGenerationFourSchema() {
+  const directory = path.dirname(historicalMigrationPath);
+  const golden = path.resolve(
+    import.meta.dirname,
+    "../fixtures/canonical-project-writer-generation-2.sql",
+  );
+  const database = new DatabaseSync(":memory:");
+  try {
+    for (const file of [
+      historicalMigrationPath,
+      golden,
+      path.join(directory, "0002_initial_repository_binding.sql"),
+      path.join(directory, "0003_conversation_messages.sql"),
+    ])
+      database.exec(await readFile(file, "utf8"));
+    return sqliteSchemaRows(database);
+  } finally {
+    database.close();
+  }
+}
 
-/** Re-seals the manifest's canonical entry for a rewound schema and the rewound bytes. */
-type GenerationFiles = Readonly<{ manifest: string; canonical: string }>;
+const generationFourHead = {
+  schemaVersion: 4,
+  lastMigrationId: "0003_conversation_messages",
+} as const;
 
-async function resealRewoundManifest(
-  paths: GenerationFiles,
-  generation: CanonicalGeneration,
-): Promise<void> {
-  const manifest = parseProjectStorageManifest(await readFile(paths.manifest, "utf8"));
-  const bytes = await readFile(paths.canonical);
-  await writeFile(
-    paths.manifest,
-    serializeProjectStorageManifest({
-      ...manifest,
-      canonical: {
-        ...manifest.canonical,
-        formatVersion: 1,
-        ...generation,
-        activationBaseline: {
-          algorithm: "sha256",
-          sizeBytes: bytes.byteLength,
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-        },
-      },
-    }),
+/**
+ * Rewinds one generation's canonical database to schema 4, its messages kept, and proves the
+ * schema. By default the generation becomes one the previous app version left (manifest version
+ * 1 or 2, `mastra.db`); with `keepManifestVersion` only the head changes.
+ */
+export async function rewindToGenerationFour({
+  generationDirectory: directory,
+  keepManifestVersion = false,
+}: Readonly<{ generationDirectory: string; keepManifestVersion?: boolean }>): Promise<void> {
+  const database = new DatabaseSync(path.join(directory, "slopstop.db"));
+  try {
+    dropReplyAttempts(database);
+    database
+      .prepare(
+        `UPDATE schema_metadata SET schema_version = 4, last_migration_id = ?
+        WHERE metadata_key = 'canonical'`,
+      )
+      .run(generationFourHead.lastMigrationId);
+    expect(sqliteSchemaRows(database)).toEqual(await referenceGenerationFourSchema());
+  } finally {
+    database.close();
+  }
+  await (keepManifestVersion ? resealGeneration : sealAsOldGeneration)(
+    directory,
+    generationFourHead,
   );
 }
 
@@ -407,17 +443,13 @@ export function activeGenerationDirectory(storageRoot: string, projectId: string
 }
 
 /**
- * Rewinds one generation's canonical database to schema 3 by dropping the empty schema-4
- * tables, and re-seals its manifest. Any Project's generation directory, registered or not.
+ * Rewinds one generation to schema 3, as an older app version left it, by dropping the empty
+ * later tables. Any Project's generation directory, registered or not.
  */
 export async function rewindToGenerationThree({
   generationDirectory: directory,
 }: Readonly<{ generationDirectory: string }>): Promise<void> {
-  const paths: GenerationFiles = {
-    manifest: path.join(directory, "manifest.json"),
-    canonical: path.join(directory, "slopstop.db"),
-  };
-  const database = new DatabaseSync(paths.canonical);
+  const database = new DatabaseSync(path.join(directory, "slopstop.db"));
   try {
     dropConversationTables(database);
     database
@@ -430,7 +462,7 @@ export async function rewindToGenerationThree({
   } finally {
     database.close();
   }
-  await resealRewoundManifest(paths, {
+  await sealAsOldGeneration(directory, {
     schemaVersion: 3,
     lastMigrationId: "0002_initial_repository_binding",
   });
@@ -459,7 +491,7 @@ async function rewindToGenerationTwo({ root }: Readonly<{ root: string }>): Prom
   } finally {
     database.close();
   }
-  await resealRewoundManifest(paths, {
+  await sealAsOldGeneration(paths.generation, {
     schemaVersion: 2,
     lastMigrationId: "0001_canonical_project_writer",
   });
@@ -607,7 +639,7 @@ export async function expectReleased({
 
 /**
  * A Project as C1-0 left it: a generation-two Project upgraded once, whose active generation is
- * at canonical schema 3. The upgrade now targets schema 4, so the target is rewound to 3.
+ * at canonical schema 3. Today's upgrade targets a later schema, so the target is rewound to 3.
  */
 export async function createUpgradedOnceProject({
   root,
@@ -634,8 +666,7 @@ export async function createChainedProject({ root }: Readonly<{ root: string }>)
 
 /**
  * A chain of three, every link a real upgrade: the chain of two's active generation is rewound to
- * schema 3 and upgraded again (third ids, later instants). No real third migration exists, so the
- * third link re-applies `0003` to the rewound generation.
+ * schema 3 and upgraded again (third ids, later instants).
  */
 export async function createThreeLinkChainProject({
   root,

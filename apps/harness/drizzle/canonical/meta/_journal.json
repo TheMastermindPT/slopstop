@@ -29,6 +29,13 @@
       "when": 1791556607254,
       "tag": "0003_conversation_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798741699538,
+      "tag": "0004_conversation_reply_attempts",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,7 @@ The transport-independent harness runtime: one utility process that decodes the 
 - Canonical Project lifecycle: `active-project-coordinator.ts`, `canonical-project-application.ts`, `canonical-project-writer.ts`, `active-work-admission.ts`, `canonical-command-registry.ts`.
 - Other facades and support: `project-storage-application.ts`, `workspace-application.ts`, `harness-request-diagnostics.ts`, `effect-rejection.ts`, `utc-clock.ts`.
 - `src/conversation/`: Effect store programs, strict row decode, `Busy`/`Broken` errors, the save path.
+- `src/execution/`: reply attempts, stored through the Project's writer as one start and one end (`reply-attempt-store.ts`). A reply itself never runs inside the writer's slot.
 - Configs and scripts: three `drizzle.*.config.ts`, the Vitest project configs, gate scripts in `scripts/` behind `gate-entry.mjs`.
 
 ## Services And Layers (One Declaration Site)

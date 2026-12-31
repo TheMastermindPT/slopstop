@@ -42,15 +42,33 @@ function withReadOnly<Value>(
   return withDatabase(databasePath, { readOnly: true }, read);
 }
 
-/** Encodes BLOB values with a type tag so they take part in the digest. */
-function digestRows(rows: unknown): string {
-  const encoded = JSON.stringify(rows, (_key, value: unknown) =>
+/** Encodes a row for its digest; BLOB values take part with a type tag. */
+function encodeRow(row: unknown): string {
+  return JSON.stringify(row, (_key, value: unknown) =>
     value instanceof ArrayBuffer ? ["blob", Buffer.from(value).toString("hex")] : value,
   );
-  return sha256Hex(encoded);
 }
 
-/** Row count and a digest over every column of every row, in a total order. */
+/**
+ * Row count and a chained digest over every column of every row, in a total order. Only one row
+ * is in memory at a time: a stored reply can be 4 MiB, so a whole table may not fit.
+ */
+async function tableFingerprint(client: LocalLibsqlClient, table: string): Promise<string> {
+  const columns = await client.execute(`SELECT name FROM pragma_table_info('${table}')`);
+  const order = columns.rows.map(([name]) => `"${String(name)}"`).join(", ");
+  // Row ids only address rows here; VACUUM may renumber them, so they never enter the digest.
+  const ids = await client.execute(`SELECT rowid FROM "${table}" ORDER BY ${order}`);
+  let digest = "";
+  for (const [id] of ids.rows) {
+    const [row] = (
+      await client.execute({ sql: `SELECT * FROM "${table}" WHERE rowid = ?`, args: [Number(id)] })
+    ).rows;
+    digest = sha256Hex(`${digest}${encodeRow(row)}`);
+  }
+  return `${ids.rows.length}:${digest}`;
+}
+
+/** The fingerprint of every table that is not excluded. */
 export async function tableFingerprints(
   client: LocalLibsqlClient,
   excluded: ReadonlySet<string>,
@@ -58,10 +76,7 @@ export async function tableFingerprints(
   const fingerprints: Record<string, string> = {};
   for (const table of await tableNames(client)) {
     if (excluded.has(table)) continue;
-    const columns = await client.execute(`PRAGMA table_info("${table}")`);
-    const order = columns.rows.map((_, index) => index + 1).join(", ");
-    const rows = await client.execute(`SELECT * FROM "${table}" ORDER BY ${order}`);
-    fingerprints[table] = `${rows.rows.length}:${digestRows(rows.rows)}`;
+    fingerprints[table] = await tableFingerprint(client, table);
   }
   return fingerprints;
 }

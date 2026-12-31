@@ -6,6 +6,12 @@ import {
   conversationIndexes,
 } from "./project-storage-conversation-specs.js";
 import {
+  replyAttemptChecks,
+  replyAttemptColumns,
+  replyAttemptForeignKeys,
+  replyAttemptIndexes,
+} from "./project-storage-reply-attempt-specs.js";
+import {
   type ColumnDefinition,
   type ColumnSpec,
   column,
@@ -1502,7 +1508,7 @@ export const databaseSpecs = {
     metadataTable: "schema_metadata",
     metadataKey: "canonical",
     formatVersion: 1,
-    schemaVersion: 4,
+    schemaVersion: 5,
     tables: [
       "canonical_events",
       "command_idempotency",
@@ -1510,6 +1516,7 @@ export const databaseSpecs = {
       "command_rejections",
       "conversation_branches",
       "conversation_messages",
+      "conversation_reply_attempts",
       "conversations",
       "project_state",
       "repository_bindings",
@@ -1547,6 +1554,7 @@ export const databaseSpecs = {
         ),
       ),
       ...conversationColumns,
+      ...replyAttemptColumns,
     ],
     checks: [
       ...canonicalChecks,
@@ -1559,6 +1567,7 @@ export const databaseSpecs = {
         }),
       },
       ...conversationChecks,
+      ...replyAttemptChecks,
     ],
     indexes: [
       {
@@ -1682,6 +1691,7 @@ export const databaseSpecs = {
         predicate: null,
       },
       ...conversationIndexes,
+      ...replyAttemptIndexes,
     ],
     foreignKeys: [
       {
@@ -1807,6 +1817,7 @@ export const databaseSpecs = {
         match: "NONE",
       },
       ...conversationForeignKeys,
+      ...replyAttemptForeignKeys,
     ],
   },
   runtime: {

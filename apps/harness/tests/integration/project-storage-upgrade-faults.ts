@@ -2,6 +2,7 @@ import { open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createApplicationDatabaseAuthority } from "../../src/storage/application-database-authority.js";
+import { runtimeDatabaseIn } from "./old-generation-fixture.js";
 import { generationPaths } from "./project-storage-open-fixture.js";
 import { checkedInMigrationRoot, upgradeIds } from "./project-storage-runtime-fixture.js";
 
@@ -18,7 +19,7 @@ export function upgradePaths({ root }: Readonly<{ root: string }>) {
     staging,
     backup,
     stagedCanonical: path.join(staging, "slopstop.db"),
-    stagedRuntime: path.join(staging, "mastra.db"),
+    stagedRuntime: runtimeDatabaseIn(staging),
     backupCanonical: path.join(backup, "slopstop.db"),
     backupRuntime: path.join(backup, "mastra.db"),
   };

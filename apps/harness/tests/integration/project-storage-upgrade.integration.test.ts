@@ -64,7 +64,7 @@ function targetPaths(source: SourcePaths) {
   const target = path.join(source.project, upgradeIds.targetGenerationId);
   return {
     canonical: path.join(target, "slopstop.db"),
-    runtime: path.join(target, "mastra.db"),
+    runtime: path.join(target, "runtime.db"),
   };
 }
 
@@ -97,8 +97,8 @@ function expectUpgradedCanonical(before: SourceSnapshot, target: TargetPaths): v
       metadata_key: "canonical",
       database_kind: "canonical",
       format_version: 1,
-      schema_version: 4,
-      last_migration_id: "0003_conversation_messages",
+      schema_version: 5,
+      last_migration_id: "0004_conversation_reply_attempts",
     },
   ]);
   for (const table of [
@@ -497,7 +497,7 @@ it(
         await readFile(path.join(target, "manifest.json"), "utf8"),
       );
       expect(manifest).toMatchObject({
-        manifestVersion: 2,
+        manifestVersion: 3,
         generationId: upgradeIds.targetGenerationId,
         provenance: {
           kind: "staged-upgrade",
@@ -508,7 +508,7 @@ it(
         projectSequence: 3,
         runtimeWaterline: 0,
         createdAt: upgradeTimes.started,
-        canonical: { schemaVersion: 4 },
+        canonical: { schemaVersion: 5 },
       });
       for (const attempt of [1, 2, 3]) {
         const activation = await fixture.owner.acquireActivation(openRequest);
@@ -586,7 +586,7 @@ const provenanceCases = [
     expected: identityConflictHealth,
   },
   {
-    name: "version-2 manifest without sourceGenerationId",
+    name: "staged-upgrade manifest without sourceGenerationId",
     seed: (input: ProjectRoot) =>
       rewriteManifest(targetManifestPath(input), (manifest) => {
         const { sourceGenerationId: _removed, ...provenance } = manifest["provenance"] as Record<
@@ -598,7 +598,7 @@ const provenanceCases = [
     expected: corruptHealth,
   },
   {
-    name: "version-1 manifest on the upgraded generation",
+    name: "initial-create manifest on the upgraded generation",
     seed: (input: ProjectRoot) =>
       rewriteManifest(targetManifestPath(input), (manifest) => ({
         ...withProvenance(manifest, {
@@ -606,7 +606,6 @@ const provenanceCases = [
           sourceGenerationId: null,
           storageOperationId: null,
         }),
-        manifestVersion: 1,
         projectSequence: 0,
         runtimeWaterline: 0,
       })),
@@ -643,22 +642,21 @@ it.for(provenanceCases.map((provenanceCase) => [provenanceCase.name, provenanceC
 );
 
 it(
-  "bounds manifest versions and provenance at opening: version-2 on a never-upgraded Project",
+  "bounds manifest versions and provenance at opening: staged-upgrade on a never-upgraded Project",
   async () => {
     const root = await createTemporaryApplicationRoot();
     await createCurrentProject({ root });
-    await rewriteManifest(generationPaths(root).manifest, (manifest) => ({
-      ...withProvenance(manifest, {
+    await rewriteManifest(generationPaths(root).manifest, (manifest) =>
+      withProvenance(manifest, {
         kind: "staged-upgrade",
         sourceGenerationId: otherId,
         storageOperationId: (manifest["provenance"] as Record<string, unknown>)["createRequestId"],
       }),
-      manifestVersion: 2,
-    }));
+    );
     await expectSafeModeHealth(
       root,
       identityConflictHealth,
-      "version-2 on a never-upgraded Project",
+      "staged-upgrade on a never-upgraded Project",
     );
   },
   projectStorageIntegrationTimeout,

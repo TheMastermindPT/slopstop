@@ -247,13 +247,13 @@
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/storage/project-storage-healthy-opening.ts:108-115",
+    "entry": "apps/harness/src/storage/project-storage-healthy-opening.ts:110-117",
     "first": "function sameDirectories(",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/storage/project-storage-healthy-opening.ts:147-153",
+    "entry": "apps/harness/src/storage/project-storage-healthy-opening.ts:149-155",
     "first": "  const filesystemAgrees = [",
     "last": "  ].every(Boolean);"
   },
@@ -391,7 +391,7 @@
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/storage/project-storage-upgrade-node-adapter.ts:560-567",
+    "entry": "apps/harness/src/storage/project-storage-upgrade-node-adapter.ts:574-581",
     "first": "function markerQueryFailure(error: unknown): Error {",
     "last": "}"
   },

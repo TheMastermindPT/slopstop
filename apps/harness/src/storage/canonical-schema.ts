@@ -659,6 +659,11 @@ export const conversationMessages = sqliteTable(
     }).onDelete("restrict"),
     uniqueIndex("conversation_messages_branch_cursor_uq").on(table.branchId, table.cursor),
     uniqueIndex("conversation_messages_save_uq").on(table.saveId),
+    uniqueIndex("conversation_messages_conversation_branch_message_uq").on(
+      table.conversationId,
+      table.branchId,
+      table.messageId,
+    ),
     check("conversation_messages_id_uuid", domainIdentityCheck(table.messageId)),
     check("conversation_messages_cursor_positive_safe", positiveSafeIntegerCheck(table.cursor)),
     check("conversation_messages_author", sql`${table.author} in ('user', 'model')`),
@@ -668,5 +673,87 @@ export const conversationMessages = sqliteTable(
     ),
     check("conversation_messages_save_uuid", domainIdentityCheck(table.saveId)),
     check("conversation_messages_save_fingerprint_sha256", sha256Check(table.saveFingerprint)),
+  ],
+);
+
+/**
+ * One row per attempt to answer a person's message, owned by Execution. It is inserted as
+ * `started` and updated once to its end. The records are versioned JSON, because a shipped table
+ * cannot be altered.
+ */
+export const conversationReplyAttempts = sqliteTable(
+  "conversation_reply_attempts",
+  {
+    attemptId: text("attempt_id").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    branchId: text("branch_id").notNull(),
+    answeredMessageId: text("answered_message_id").notNull(),
+    attemptNumber: integer("attempt_number").notNull(),
+    modelRequested: text("model_requested").notNull(),
+    state: text("state", { enum: ["started", "complete", "stopped", "failed"] }).notNull(),
+    failureCode: text("failure_code"),
+    body: text("body"),
+    startRecord: text("start_record").notNull(),
+    endRecord: text("end_record"),
+    startedAt: text("started_at").notNull(),
+    endedAt: text("ended_at"),
+  },
+  (table) => [
+    foreignKey({
+      name: "conversation_reply_attempts_message_fk",
+      columns: [table.conversationId, table.branchId, table.answeredMessageId],
+      foreignColumns: [
+        conversationMessages.conversationId,
+        conversationMessages.branchId,
+        conversationMessages.messageId,
+      ],
+    }).onDelete("restrict"),
+    uniqueIndex("conversation_reply_attempts_message_number_uq").on(
+      table.answeredMessageId,
+      table.attemptNumber,
+    ),
+    uniqueIndex("conversation_reply_attempts_unfinished_uq")
+      .on(table.branchId)
+      .where(sql`${table.state} = 'started'`),
+    check("conversation_reply_attempts_id_uuid", domainIdentityCheck(table.attemptId)),
+    check(
+      "conversation_reply_attempts_number_positive_safe",
+      positiveSafeIntegerCheck(table.attemptNumber),
+    ),
+    check("conversation_reply_attempts_model_nonempty", nonemptyTextCheck(table.modelRequested)),
+    check(
+      "conversation_reply_attempts_state",
+      sql`${table.state} in ('started', 'complete', 'stopped', 'failed')`,
+    ),
+    check(
+      "conversation_reply_attempts_end_shape",
+      sql`
+        (${table.state} = 'started' and ${table.body} is null and ${table.endRecord} is null and ${table.endedAt} is null)
+        or (${table.state} <> 'started' and ${table.body} is not null and ${table.endRecord} is not null and ${table.endedAt} is not null)
+      `,
+    ),
+    check(
+      "conversation_reply_attempts_failure_shape",
+      sql`
+        (${table.state} = 'failed' and ${table.failureCode} is not null and length(trim(${table.failureCode})) > 0)
+        or (${table.state} <> 'failed' and ${table.failureCode} is null)
+      `,
+    ),
+    check(
+      "conversation_reply_attempts_body_size",
+      sql`${table.body} is null or (typeof(${table.body}) = 'text' and length(cast(${table.body} as blob)) <= 4194304)`,
+    ),
+    check(
+      "conversation_reply_attempts_complete_text",
+      sql`${table.state} <> 'complete' or length(cast(${table.body} as blob)) > 0`,
+    ),
+    check(
+      "conversation_reply_attempts_start_record_nonempty",
+      nonemptyTextCheck(table.startRecord),
+    ),
+    check(
+      "conversation_reply_attempts_end_record_nonempty",
+      sql`${table.endRecord} is null or length(trim(${table.endRecord})) > 0`,
+    ),
   ],
 );

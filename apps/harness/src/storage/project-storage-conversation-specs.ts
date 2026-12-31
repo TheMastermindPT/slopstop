@@ -119,7 +119,8 @@ export const conversationChecks: readonly NamedCheckSpec[] = [
   ),
 ];
 
-function uniqueIndex(
+/** A unique index spec; partial exactly when it has a predicate. */
+export function uniqueIndex(
   input: Readonly<{ table: string; name: string; columns: readonly string[]; predicate?: string }>,
 ): NamedIndexSpec {
   const { table, name, columns, predicate = null } = input;
@@ -154,9 +155,16 @@ export const conversationIndexes: readonly NamedIndexSpec[] = [
     name: "conversation_messages_save_uq",
     columns: ["save_id"],
   }),
+  // Added at schema 5: the key a reply attempt references, so it stays on its message's branch.
+  uniqueIndex({
+    table: "conversation_messages",
+    name: "conversation_messages_conversation_branch_message_uq",
+    columns: ["conversation_id", "branch_id", "message_id"],
+  }),
 ];
 
-function restrictForeignKey(
+/** A foreign key spec that refuses to delete a referenced row. */
+export function restrictForeignKey(
   input: Readonly<{
     table: string;
     columns: readonly string[];

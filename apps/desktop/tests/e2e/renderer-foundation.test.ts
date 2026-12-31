@@ -699,7 +699,7 @@ test("LO-B1: gives the window Ragnarok's own look and keeps the centre's layout"
       page.getByRole("heading", { name: "Project repository-b", exact: true }),
     ).toBeVisible();
     await rename(
-      path.join(userData, "storage", "projects", first.projectId, first.generationId, "mastra.db"),
+      path.join(userData, "storage", "projects", first.projectId, first.generationId, "runtime.db"),
       path.join(proof, "held-runtime.db"),
     );
     await page.getByRole("button", { name: "Refresh", exact: true }).click();

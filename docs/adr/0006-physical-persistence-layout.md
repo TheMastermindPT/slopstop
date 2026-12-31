@@ -185,3 +185,14 @@ Context: Conversation C1 raises the canonical database to schema 4, so Projects 
 ## Amendment 2026-10-11: Mastra Withdrawn
 
 Mastra is not used (decision on #101; decisions log §55). In API mode the agent runtime is the official Anthropic client (`@anthropic-ai/sdk`) behind the ADR 0009 AgentRuntime port; subscription mode is a governed Claude CLI session. Read "Mastra" above as the runtime adapter: it owns only its prefixed handoff tables and any adapter-private schema in the runtime database. The runtime database keeps its file name `mastra.db` and the manifest keeps `mastraMigrationHead` until a later code slice, planned after #105 (TypeScript 7) and #123 (Effect migration) and before C2, decides whether a runtime database is still needed and renames or removes it with a storage upgrade (#93).
+
+## Amendment 2026-12-23: Replies And The Runtime Database Name (#93)
+
+- `slopstop.db` gains `conversation_reply_attempts`, owned by Execution. Reply text lives only there; `conversation_messages` holds the person's messages. It replaces the C1 design rule G3 for completed replies.
+- `conversation_context_records` (:73) is deferred. The start record of the attempt holds its facts until p4.
+- The runtime database file is `runtime.db` in every generation with manifest version 3. Version 3 has no `mastraMigrationHead` and carries either provenance: `initial-create` or `staged-upgrade`.
+- Versions 1 and 2 stay readable and always mean `mastra.db`. Opening reports version 4 and above as `unsupported-newer` (changes the 2026-10-06 amendment, which says 3 and above).
+- Agreement rule (replaces the version test in the 2026-10-06 amendment): a completed upgrade targets the active generation exactly when its manifest says `staged-upgrade`, and then names that upgrade.
+- The backup of a version 3 generation has backup manifest version 2: file `runtime.db`, no `mastraMigrationHead`. Backups of older generations keep version 1.
+- A generation that holds any file of the runtime name its manifest version does not use, sidecar files included, is `recovery-required` for the runtime database.
+- The 2026-10-11 note said the rename comes "before C2". It comes with the first p2 upgrade.

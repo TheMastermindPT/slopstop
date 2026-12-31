@@ -89,13 +89,13 @@ function generationPaths() {
     staging: {
       root: "staging",
       canonicalDatabase: "staging/slopstop.db",
-      runtimeDatabase: "staging/mastra.db",
+      runtimeDatabase: "staging/runtime.db",
       manifest: "staging/manifest.json",
     },
     active: {
       root: "active",
       canonicalDatabase: "active/slopstop.db",
-      runtimeDatabase: "active/mastra.db",
+      runtimeDatabase: "active/runtime.db",
       manifest: "active/manifest.json",
     },
   };

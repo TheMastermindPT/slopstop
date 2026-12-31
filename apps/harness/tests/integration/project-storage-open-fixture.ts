@@ -15,6 +15,7 @@ import {
   parseProjectStorageManifest,
   serializeProjectStorageManifest,
 } from "../../src/storage/project-storage-manifest.js";
+import { runtimeDatabaseIn } from "./old-generation-fixture.js";
 import {
   createRequest,
   createStorageRuntimeForRoot,
@@ -155,7 +156,7 @@ export function generationPaths(root: ApplicationRootPath) {
     generation,
     manifest: path.join(generation, "manifest.json"),
     canonical: path.join(generation, "slopstop.db"),
-    runtime: path.join(generation, "mastra.db"),
+    runtime: runtimeDatabaseIn(generation),
   };
 }
 

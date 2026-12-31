@@ -77,7 +77,7 @@ export function inspectRegisteredRecovery(input: {
 }
 
 export type ProjectDatabaseProbe =
-  | Readonly<{ status: "missing" | "unavailable" | "corrupt" | "broken" }>
+  | Readonly<{ status: "missing" | "unavailable" | "corrupt" | "broken" | "recovery-required" }>
   | Readonly<{
       status: "present";
       identityMatches: boolean;
@@ -302,7 +302,16 @@ export async function openingFailureAfterRelease(
   }
 }
 
+const recoveryRequiredHealth = {
+  status: "recovery-required",
+  diagnostic: {
+    code: "DATABASE_RECOVERY_REQUIRED",
+    message: "Database recovery is required.",
+  },
+} as const satisfies ProjectDatabaseHealth;
+
 const failedProbeHealth = {
+  "recovery-required": recoveryRequiredHealth,
   missing: {
     status: "missing",
     diagnostic: {
@@ -332,17 +341,9 @@ const failedProbeHealth = {
     },
   },
 } as const satisfies Record<
-  "missing" | "unavailable" | "corrupt" | "broken",
+  Exclude<ProjectDatabaseProbe["status"], "present">,
   ProjectDatabaseHealth
 >;
-
-const recoveryRequiredHealth = {
-  status: "recovery-required",
-  diagnostic: {
-    code: "DATABASE_RECOVERY_REQUIRED",
-    message: "Database recovery is required.",
-  },
-} as const satisfies ProjectDatabaseHealth;
 
 const compatibilityHealth = {
   "migration-required": {

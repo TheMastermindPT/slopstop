@@ -97,6 +97,12 @@ function saveThrough(
 
 /** The fixture Project's canonical database: one Project per fixture root. */
 const canonicalPaths = new Map<string, string>();
+
+/** Names the canonical database the fixture Project's reconciliations read (an upgrade moves it). */
+export function useCanonicalPath(canonicalDatabasePath: string): void {
+  canonicalPaths.set(createRequest.projectId, canonicalDatabasePath);
+}
+
 function canonicalPathOf(writer: CanonicalProjectWriter): string {
   const path = canonicalPaths.get(writer.projectId);
   if (path === undefined) throw new Error("No canonical path for this Project.");
@@ -134,10 +140,10 @@ export function canonicalSnapshot(root: string) {
   );
 }
 
-/** A schema-4 Project created through the real owner, its owner left running for the test. */
+/** A current Project created through the real owner, its owner left running for the test. */
 export async function createConversationProject(root: string) {
   const fixture = createUpgradeStorageOwner(root);
-  canonicalPaths.set(createRequest.projectId, generationPaths(root).canonical);
+  useCanonicalPath(generationPaths(root).canonical);
   expect(await fixture.owner.create(createRequest)).toMatchObject({
     status: "ready",
     result: { status: "created" },
