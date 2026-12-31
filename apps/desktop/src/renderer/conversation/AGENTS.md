@@ -17,7 +17,7 @@ The workspace view mounts `conversation-region.tsx`; `../shell/use-zone-keys.ts`
 ## Module Structure
 
 - Memory store: `conversation-memory.ts` (`createConversationMemory`, provider, `useConversationMemoryStore`).
-- Pure rules: `save-outcome.ts` (`SaveOutcome`, `StatusLine`), `settle-save.ts`, `saved-at.ts`.
+- Pure rules: `save-outcome.ts` (`SaveOutcome`, `StatusLine`, `sendBlock`, `resendBlock`), `settle-save.ts`, `saved-at.ts`.
 - Hooks: `use-project-conversation.ts`, `use-conversation-load.ts`, `use-conversation-save.ts`.
 - Views: `conversation-region.tsx`, `conversation-parts.tsx`, `status-row.tsx`, `load-notice.tsx`, with their CSS Modules.
 - Test support: `conversation-test-harness.tsx` (`renderWindow`, `openProject`, `gate`, answer builders).
@@ -29,6 +29,10 @@ type SaveOutcome =
   | { kind: "none" } | { kind: "pending" } | { kind: "dropped" }
   | { kind: "answered"; answer: SaveAnswer };   // SaveAnswer includes { status: "rejected-call" }
 ```
+
+## May A Press Send (One Rule Each)
+
+`sendBlock` says why a message may not be sent, and `resendBlock` why Try again may not send; `undefined` means it may. The Save button's state and the save hook both ask `sendBlock`, and no other file decides it again. Whether Try again shows is the view's own rule.
 
 ## Settle Save (A Late Answer Never Overwrites Newer State)
 

@@ -1,39 +1,51 @@
-/** The calendar day of an instant in a time zone, as numbers. */
-function localDay(instant: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(instant);
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
-  return { year: part("year"), month: part("month"), day: part("day") };
+/** The formatters the labels of one time zone need. */
+function formattersFor(timeZone: string) {
+  const formatter = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-GB", { timeZone, ...options });
+  return {
+    calendarDay: formatter({ year: "numeric", month: "numeric", day: "numeric" }),
+    time: formatter({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    date: formatter({ day: "numeric", month: "short" }),
+    dateAndYear: formatter({ day: "numeric", month: "short", year: "numeric" }),
+  };
 }
 
-const dayKey = (day: ReturnType<typeof localDay>) => `${day.year}-${day.month}-${day.day}`;
+const formattersByZone = new Map<string, ReturnType<typeof formattersFor>>();
+
+/** A time zone's formatters, made once: making one costs far more than using it. */
+function zoneFormatters(timeZone: string) {
+  const known = formattersByZone.get(timeZone);
+  if (known !== undefined) return known;
+  const made = formattersFor(timeZone);
+  formattersByZone.set(timeZone, made);
+  return made;
+}
+
+/** The calendar day of an instant in a time zone, as a key: "2026-10-9". */
+export function localDayKey(instant: Date, timeZone: string): string {
+  const parts = zoneFormatters(timeZone).calendarDay.formatToParts(instant);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+const yearOf = (dayKey: string) => dayKey.split("-")[0];
 
 /**
  * A message's saved time in 24-hour en-GB form, in the given time zone: "14:02" today,
- * "9 Oct, 14:02" earlier this year, "9 Oct 2025, 14:02" in another year. Today and the year are
- * the local ones, never UTC's.
+ * "9 Oct, 14:02" earlier this year, "9 Oct 2025, 14:02" in another year. `today` is the
+ * {@link localDayKey} of now in the same time zone, so today and the year are never UTC's.
  */
-export function savedAtLabel(savedAt: string, now: Date, timeZone: string): string {
+export function savedAtLabelOn(savedAt: string, today: string, timeZone: string): string {
   const saved = new Date(savedAt);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(saved);
-  const savedDay = localDay(saved, timeZone);
-  const today = localDay(now, timeZone);
-  if (dayKey(savedDay) === dayKey(today)) return time;
-  const sameYear = savedDay.year === today.year;
-  const date = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-  }).format(saved);
-  return `${date}, ${time}`;
+  const formatters = zoneFormatters(timeZone);
+  const time = formatters.time.format(saved);
+  const savedDay = localDayKey(saved, timeZone);
+  if (savedDay === today) return time;
+  const date = yearOf(savedDay) === yearOf(today) ? formatters.date : formatters.dateAndYear;
+  return `${date.format(saved)}, ${time}`;
+}
+
+/** The {@link savedAtLabelOn} a message has at the instant `now`. */
+export function savedAtLabel(savedAt: string, now: Date, timeZone: string): string {
+  return savedAtLabelOn(savedAt, localDayKey(now, timeZone), timeZone);
 }

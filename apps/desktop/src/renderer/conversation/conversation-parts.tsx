@@ -1,7 +1,7 @@
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, memo, type RefObject, useLayoutEffect, useRef } from "react";
 import theme from "../theme/seixo.module.css";
 import styles from "./conversation-parts.module.css";
-import { savedAtLabel } from "./saved-at.js";
+import { localDayKey, savedAtLabelOn } from "./saved-at.js";
 import type { ShownMessage } from "./use-project-conversation.js";
 
 /** Whether the person asked for reduced motion; no smooth scrolling then (G26). */
@@ -29,9 +29,32 @@ function useStreamEnd(count: number, loaded: boolean) {
   return stream;
 }
 
+/**
+ * The saved messages. Memoized, so a key press leaves the rows alone; their labels depend on the
+ * local day and the time zone too, so both are inputs.
+ */
+const MessageList = memo(function MessageList(
+  props: Readonly<{ messages: ShownMessage[]; today: string; timeZone: string }>,
+) {
+  return (
+    <ol className={styles["messages"]} aria-label="Messages">
+      {props.messages.map((message) => (
+        <li key={message.id} className={styles["message"]}>
+          <div className={styles["meta"]}>
+            <span className={styles["author"]}>You</span>
+            <time className={styles["time"]} dateTime={message.savedAt}>
+              {savedAtLabelOn(message.savedAt, props.today, props.timeZone)}
+            </time>
+          </div>
+          <p className={styles["text"]}>{message.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
+});
+
 /** The ordered stream of saved messages. It announces nothing on its own. */
 export function MessageStream(props: Readonly<{ messages: ShownMessage[]; loaded: boolean }>) {
-  const now = new Date();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const stream = useStreamEnd(props.messages.length, props.loaded);
   const empty = props.loaded && props.messages.length === 0;
@@ -43,19 +66,11 @@ export function MessageStream(props: Readonly<{ messages: ShownMessage[]; loaded
           <p className={styles["emptyText"]}>Messages you save stay on this computer.</p>
         </div>
       ) : null}
-      <ol className={styles["messages"]} aria-label="Messages">
-        {props.messages.map((message) => (
-          <li key={message.id} className={styles["message"]}>
-            <div className={styles["meta"]}>
-              <span className={styles["author"]}>You</span>
-              <time className={styles["time"]} dateTime={message.savedAt}>
-                {savedAtLabel(message.savedAt, now, timeZone)}
-              </time>
-            </div>
-            <p className={styles["text"]}>{message.text}</p>
-          </li>
-        ))}
-      </ol>
+      <MessageList
+        messages={props.messages}
+        today={localDayKey(new Date(), timeZone)}
+        timeZone={timeZone}
+      />
     </div>
   );
 }

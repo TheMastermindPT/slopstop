@@ -3,10 +3,11 @@ import {
   type ProjectConversationReadRequest,
   ProjectConversationReadRequestSchema,
   type ProjectConversationReadResult,
+  ProjectConversationReadResultSchema,
   type ProjectConversationSaveResult,
   projectConversationDiagnostics,
 } from "@slopstop/protocol";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   controls,
@@ -78,6 +79,29 @@ describe("CNV-B18 saves locally and shows Saved only after confirmation", () => 
     view.composer().focus();
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("sends once when Save, or Try again, is pressed twice before the window redraws", async () => {
+    const resent = gate<ProjectConversationSaveResult>();
+    const diagnostic = projectConversationDiagnostics.storageUnavailable;
+    const { user, save } = renderWindow({
+      save: async (request) =>
+        save.mock.calls.length > 1
+          ? resent.promise
+          : { status: "unavailable", request, diagnostic },
+    });
+    const view = await openProject(user);
+    await user.type(view.composer(), "Hello");
+    /** Both presses land inside one `act`, so React draws only after the second. */
+    const pressTwice = (button: HTMLElement) =>
+      act(async () => {
+        button.click();
+        button.click();
+      });
+    await pressTwice(view.save());
+    expect(save).toHaveBeenCalledTimes(1);
+    await pressTwice(await view.region.findByRole("button", { name: "Try again" }));
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it("lists the saved message and carries the returned revision into the next save", async () => {
@@ -570,6 +594,183 @@ describe("CNV-B45 shows each message as written, with its saved time", () => {
     expect(item?.querySelector("b")).toBeNull();
     expect(item?.querySelector("p")?.textContent).toBe(text);
     expect(item?.textContent?.startsWith("You")).toBe(true);
+  });
+});
+
+/**
+ * Counts, until `restore`, the date formatters made and the dates formatted. Formats are counted on
+ * the prototype, so a formatter made before counting started counts too.
+ */
+function countDateWork() {
+  const RealFormat = Intl.DateTimeFormat;
+  const prototype = RealFormat.prototype;
+  const realFormat = Object.getOwnPropertyDescriptor(prototype, "format");
+  const realParts = Object.getOwnPropertyDescriptor(prototype, "formatToParts");
+  if (realFormat?.get === undefined || realParts === undefined)
+    throw new Error("Intl.DateTimeFormat has another shape");
+  const readFormat = realFormat.get;
+  const formatToParts: Intl.DateTimeFormat["formatToParts"] = realParts.value;
+  let made = 0;
+  let formatted = 0;
+  Object.defineProperty(prototype, "format", {
+    ...realFormat,
+    get(this: Intl.DateTimeFormat) {
+      const format: Intl.DateTimeFormat["format"] = readFormat.call(this);
+      return (date?: Date | number) => {
+        formatted += 1;
+        return format(date);
+      };
+    },
+  });
+  Object.defineProperty(prototype, "formatToParts", {
+    ...realParts,
+    value(this: Intl.DateTimeFormat, date?: Date | number) {
+      formatted += 1;
+      return formatToParts.call(this, date);
+    },
+  });
+  Intl.DateTimeFormat = new Proxy(RealFormat, {
+    construct(target, args, newTarget) {
+      made += 1;
+      return Reflect.construct(target, args, newTarget);
+    },
+    apply(target, self, args) {
+      made += 1;
+      return Reflect.apply(target, self, args);
+    },
+  });
+  return {
+    /** The work since the last call. */
+    take() {
+      const work = { made, formatted };
+      made = 0;
+      formatted = 0;
+      return work;
+    },
+    restore() {
+      Intl.DateTimeFormat = RealFormat;
+      Object.defineProperty(prototype, "format", realFormat);
+      Object.defineProperty(prototype, "formatToParts", realParts);
+    },
+  };
+}
+
+describe("typing leaves the saved messages alone", () => {
+  let counter: ReturnType<typeof countDateWork> | undefined;
+
+  afterEach(() => {
+    counter?.restore();
+    counter = undefined;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** The date work of opening a conversation of `count` messages, then of one key press in it. */
+  async function dateWork(count: number) {
+    // A fresh window, so no formatter kept by an earlier test or opening is found again.
+    vi.resetModules();
+    const fresh = await import("./conversation-test-harness.js");
+    const texts = Array.from({ length: count }, (_value, index) => `m${index + 1}`);
+    const { user } = fresh.renderWindow({
+      read: async (request) => fresh.readAnswer(request, { texts }),
+    });
+    counter = countDateWork();
+    const view = await fresh.openProject(user);
+    await waitFor(() => expect(view.messages()).toHaveLength(count));
+    await waitFor(() => expect(document.activeElement).toBe(view.composer()));
+    const opening = counter.take();
+    fireEvent.change(view.composer(), { target: { value: "a" } });
+    expect((view.composer() as HTMLTextAreaElement).value).toBe("a");
+    const keyPress = counter.take();
+    counter.restore();
+    counter = undefined;
+    cleanup();
+    return { opening, keyPress };
+  }
+
+  it("PC-B1: the date work of a key press is the same with 1 and with 100 messages", async () => {
+    const one = await dateWork(1);
+    const hundred = await dateWork(100);
+    // The counter works: each message shown had its date formatted at least once.
+    expect(hundred.opening.formatted).toBeGreaterThanOrEqual(100);
+    expect(hundred.keyPress).toEqual(one.keyPress);
+    expect(hundred.opening.made).toBe(one.opening.made);
+  });
+
+  it("PC-B2: labels follow the local day and the time zone at the next key press", async () => {
+    let zone = "Asia/Tokyo";
+    const realOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return { ...realOptions.call(this), timeZone: zone };
+    });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T14:59:00Z") });
+    const { user } = renderWindow({
+      read: async (request) => {
+        const answer = readAnswer(request, { texts: ["Kept"] });
+        if (answer.status !== "read" || answer.conversation === null) return answer;
+        const messages = answer.conversation.messages.map((message) => ({
+          ...message,
+          savedAt: "2026-12-30T05:02:00.000Z",
+        }));
+        return decodeStrict(ProjectConversationReadResultSchema, {
+          ...answer,
+          conversation: { ...answer.conversation, messages },
+        });
+      },
+    });
+    const view = await openProject(user);
+    await waitFor(() => expect(view.messages()).toHaveLength(1));
+    const label = () => view.region.getByRole("listitem").querySelector("time")?.textContent;
+    expect(label()).toBe("14:02");
+    // Midnight passes in Tokyo.
+    vi.setSystemTime(new Date("2026-12-30T15:01:00Z"));
+    await user.type(view.composer(), "a");
+    expect(label()).toBe("30 Dec, 14:02");
+    // In Lisbon it is still 30 December.
+    zone = "Europe/Lisbon";
+    await user.type(view.composer(), "b");
+    expect(label()).toBe("05:02");
+    // Paris has the same local day as Lisbon, so only the time zone changes here.
+    zone = "Europe/Paris";
+    await user.type(view.composer(), "c");
+    expect(label()).toBe("06:02");
+  });
+
+  it("PC-B3: a saved message shows once, with Saved and after the next key press", async () => {
+    const { user } = renderWindow({ save: async (request) => savedAnswer(request, 1) });
+    const view = await openProject(user);
+    await waitFor(() => expect(document.activeElement).toBe(view.composer()));
+    await user.type(view.composer(), "Kept");
+    await user.click(view.save());
+    await waitFor(() => expect(view.status().textContent).toContain("Saved"));
+    const rows = () => view.messages().filter((text) => text.includes("Kept"));
+    expect(rows()).toHaveLength(1);
+    await user.type(view.composer(), "x");
+    expect(view.status().textContent).not.toContain("Saved");
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("the Save button and Ctrl+Enter obey one rule", () => {
+  it("PC-B6: Save and Ctrl+Enter refuse and accept the same text", async () => {
+    const pending = gate<ProjectConversationSaveResult>();
+    const { user, save } = renderWindow({ save: () => pending.promise });
+    const view = await openProject(user);
+    await waitFor(() => expect(document.activeElement).toBe(view.composer()));
+    await user.type(view.composer(), "   ");
+    expect(view.save().getAttribute("aria-disabled")).toBe("true");
+    await user.click(view.save());
+    view.composer().focus();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(save).not.toHaveBeenCalled();
+    await user.clear(view.composer());
+    await user.type(view.composer(), "Hello");
+    expect(view.save().getAttribute("aria-disabled")).toBeNull();
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0]?.[0].text).toBe("Hello");
   });
 });
 

@@ -1,28 +1,9 @@
-import { conversationTextProblem, type ProjectConversationSaveRequest } from "@slopstop/protocol";
+import type { ProjectConversationSaveRequest } from "@slopstop/protocol";
 import type { RefObject } from "react";
 import type { ConversationMemory, ConversationMemoryStore } from "./conversation-memory.js";
-import type { SaveAnswer, SaveOutcome } from "./save-outcome.js";
+import { resendBlock, type SaveAnswer, type SaveOutcome, sendBlock } from "./save-outcome.js";
 import { settleSave } from "./settle-save.js";
 import type { ConversationActivation, Load } from "./use-conversation-load.js";
-
-/**
- * Whether a press can send: a read-write activation, loaded, no save in flight, and text the
- * protocol accepts (G10, G11).
- */
-function canSend(load: Load, memory: ConversationMemory, readOnly: boolean): boolean {
-  const idle = memory.outcome.kind !== "pending";
-  const writable = !readOnly && load.kind === "loaded";
-  return writable && idle && conversationTextProblem(memory.text) === undefined;
-}
-
-/**
- * Whether Try again can resend: a read-write activation, loaded, nothing in flight, and a kept
- * save identity (G10, G27).
- */
-function canResend(load: Load, memory: ConversationMemory, readOnly: boolean): boolean {
-  const idle = memory.outcome.kind !== "pending";
-  return !readOnly && load.kind === "loaded" && idle && memory.saveId !== undefined;
-}
 
 /** The outcome a new input leaves: "Saved" ends there, other lines stay. */
 function afterInput(outcome: SaveOutcome): SaveOutcome {
@@ -76,15 +57,19 @@ export function useConversationSave(scope: SaveScope) {
     text: memory.text,
   });
 
+  // Both presses ask their rule about the memory as it is now, not as last rendered, so a second
+  // quick press finds the first one's save in flight.
   const save = async () => {
     const memory = store.get(projectId);
-    if (!canSend(load, memory, activation.readOnly)) return;
+    if (sendBlock({ ...memory, load, readOnly: activation.readOnly }) !== undefined) return;
     await send(requestFrom(memory, memory.saveId ?? crypto.randomUUID()));
   };
 
   const tryAgain = async () => {
     const memory = store.get(projectId);
-    if (!canResend(load, memory, activation.readOnly) || memory.saveId === undefined) return;
+    if (resendBlock({ ...memory, load, readOnly: activation.readOnly }) !== undefined) return;
+    // Only narrows the type: the rule has just refused a draft without a save identity.
+    if (memory.saveId === undefined) return;
     const sent = send(requestFrom(memory, memory.saveId));
     scope.saveButton.current?.focus();
     await sent;

@@ -15,4 +15,12 @@ describe("savedAtLabel", () => {
   ])("at %s, a message saved at %s in %s reads %s", (now, savedAt, timeZone, label) => {
     expect(savedAtLabel(savedAt, new Date(now), timeZone)).toBe(label);
   });
+
+  it("PC-B2: labels of two time zones used in turn stay apart", () => {
+    const label = (timeZone: string) =>
+      savedAtLabel("2026-10-09T23:30:00Z", new Date("2026-10-10T12:00:00Z"), timeZone);
+    expect(label("Europe/Lisbon")).toBe("00:30");
+    expect(label("Asia/Tokyo")).toBe("08:30");
+    expect(label("Europe/Lisbon")).toBe("00:30");
+  });
 });

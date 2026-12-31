@@ -1,4 +1,5 @@
 import {
+  conversationTextProblem,
   type ProjectConversationSaveResult,
   projectConversationDiagnostics,
 } from "@slopstop/protocol";
@@ -45,6 +46,41 @@ export const staleActivationDetail =
 /** Outcomes after which the next press mints a new `saveId` (G27); every other one keeps it. */
 export function keepsSaveId(answer: SaveAnswer): boolean {
   return answer.status !== "saved" && answer.status !== "conflict" && answer.status !== "rejected";
+}
+
+/** What decides whether a press may send. */
+type PressState = Readonly<{
+  load: Readonly<{ kind: "loading" | "loaded" | "failed" }>;
+  readOnly: boolean;
+  outcome: SaveOutcome;
+}>;
+
+/** What stands in the way of any press, highest first. */
+function pressBlock(state: PressState) {
+  if (state.load.kind !== "loaded") return "not-loaded";
+  if (state.readOnly) return "read-only";
+  return state.outcome.kind === "pending" ? "saving" : undefined;
+}
+
+export type SendState = PressState & Readonly<{ text: string }>;
+
+/**
+ * Why the draft may not be sent, highest first (G10, G11); `undefined` when it may. The one rule
+ * behind the Save button and every press that saves.
+ */
+export function sendBlock(state: SendState) {
+  const refused = conversationTextProblem(state.text) !== undefined;
+  return pressBlock(state) ?? (refused ? "text" : undefined);
+}
+
+export type ResendState = PressState & Readonly<{ saveId: string | undefined }>;
+
+/**
+ * Why Try again may not send, highest first (G10, G27); `undefined` when it may. It resends a kept
+ * save, so it needs the draft's save identity. Whether the button shows is the view's own rule.
+ */
+export function resendBlock(state: ResendState) {
+  return pressBlock(state) ?? (state.saveId === undefined ? "no-save-identity" : undefined);
 }
 
 /** The status line an answer shows (G24 copy); Try again only where resending can succeed. */

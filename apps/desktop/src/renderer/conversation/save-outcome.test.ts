@@ -8,7 +8,11 @@ import {
   keepsSaveId,
   outcomeLine,
   outcomeOnReturn,
+  type ResendState,
+  resendBlock,
   type SaveAnswer,
+  type SendState,
+  sendBlock,
   statusSlot,
 } from "./save-outcome.js";
 
@@ -143,6 +147,88 @@ describe("the save outcome rules", () => {
   it("shows an old pending save and a dropped save as not confirmed on return", () => {
     for (const outcome of [{ kind: "pending" }, { kind: "dropped" }] as const)
       expect(outcomeLine(outcomeOnReturn(outcome))).toEqual(outcomeLine({ kind: "dropped" }));
+  });
+});
+
+/** A loaded, writable Project with nothing in flight and a message to send. */
+const free: SendState = {
+  load: { kind: "loaded" },
+  readOnly: false,
+  outcome: { kind: "none" },
+  text: "Hello",
+};
+const readOnly = { readOnly: true };
+const saving = { outcome: { kind: "pending" } } as const;
+const spaces = { text: "   " };
+
+describe("why a message may not be sent", () => {
+  // Each row: the situation, what it changes, every later situation of the table, the answer.
+  it.each<[string, Partial<SendState>, Partial<SendState>, string | undefined]>([
+    [
+      "still loading",
+      { load: { kind: "loading" } },
+      { ...readOnly, ...saving, ...spaces },
+      "not-loaded",
+    ],
+    [
+      "a failed load",
+      { load: { kind: "failed" } },
+      { ...readOnly, ...saving, ...spaces },
+      "not-loaded",
+    ],
+    ["read-only", readOnly, { ...saving, ...spaces }, "read-only"],
+    ["a save in flight", saving, spaces, "saving"],
+    ["empty text", { text: "" }, {}, "text"],
+    ["only spaces", spaces, {}, "text"],
+    ["one byte over 32 KiB", { text: `${"é".repeat(16_384)}a` }, {}, "text"],
+    ["exactly 32 KiB", { text: "é".repeat(16_384) }, {}, undefined],
+    ["a lost earlier save", { outcome: { kind: "dropped" } }, {}, undefined],
+    [
+      "a failed earlier save",
+      { outcome: { kind: "answered", answer: rejectedCall } },
+      {},
+      undefined,
+    ],
+    ["none of these", {}, {}, undefined],
+  ])("PC-B4: %s, alone and with every later situation", (_situation, change, later, answer) => {
+    expect(sendBlock({ ...free, ...change })).toBe(answer);
+    expect(sendBlock({ ...free, ...later, ...change })).toBe(answer);
+  });
+});
+
+/** The same Project after a failed save, with the draft and its save identity kept. */
+const resendable: ResendState = {
+  load: { kind: "loaded" },
+  readOnly: false,
+  outcome: { kind: "answered", answer: rejectedCall },
+  saveId: request.saveId,
+};
+const noIdentity = { saveId: undefined };
+
+describe("why Try again may not send", () => {
+  // Rows as in the table above. An edit, an answer that ends the identity and a draft never sent
+  // all leave the same: no `saveId`.
+  it.each<[string, Partial<ResendState>, Partial<ResendState>, string | undefined]>([
+    [
+      "still loading",
+      { load: { kind: "loading" } },
+      { ...readOnly, ...saving, ...noIdentity },
+      "not-loaded",
+    ],
+    [
+      "a failed load",
+      { load: { kind: "failed" } },
+      { ...readOnly, ...saving, ...noIdentity },
+      "not-loaded",
+    ],
+    ["read-only", readOnly, { ...saving, ...noIdentity }, "read-only"],
+    ["a save in flight", saving, noIdentity, "saving"],
+    ["a draft edited after the failed save", noIdentity, {}, "no-save-identity"],
+    ["a draft never sent", { ...noIdentity, outcome: { kind: "none" } }, {}, "no-save-identity"],
+    ["none of these", {}, {}, undefined],
+  ])("PC-B5: %s, alone and with every later situation", (_situation, change, later, answer) => {
+    expect(resendBlock({ ...resendable, ...change })).toBe(answer);
+    expect(resendBlock({ ...resendable, ...later, ...change })).toBe(answer);
   });
 });
 

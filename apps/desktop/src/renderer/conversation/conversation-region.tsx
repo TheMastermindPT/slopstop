@@ -5,7 +5,7 @@ import theme from "../theme/seixo.module.css";
 import { Composer, MessageStream } from "./conversation-parts.js";
 import styles from "./conversation-region.module.css";
 import { isBrokenLoad, LoadNotice, loadFailureTitle } from "./load-notice.js";
-import { outcomeLine, type StatusLine, statusSlot } from "./save-outcome.js";
+import { outcomeLine, type StatusLine, sendBlock, statusSlot } from "./save-outcome.js";
 import { OutcomeAlert, StatusSlot, TryAgain } from "./status-row.js";
 import { type ConversationActivation, useProjectConversation } from "./use-project-conversation.js";
 
@@ -15,8 +15,8 @@ const noModelNote = "No model is connected yet. Messages are saved on this compu
 type Conversation = ReturnType<typeof useProjectConversation>;
 
 /**
- * What the composer and the status slot show: Save is unavailable while loading, pending,
- * read-only or with text the protocol refuses, and is described by the visible reason (G26).
+ * What the composer and the status slot show: Save is unavailable while {@link sendBlock} gives a
+ * reason, and is described by the visible one (G26).
  */
 function composerState(conversation: Conversation, readOnly: boolean) {
   const pending = conversation.outcome.kind === "pending";
@@ -32,7 +32,7 @@ function composerState(conversation: Conversation, readOnly: boolean) {
     overLimit,
     line: slotLine(conversation, kept),
     readOnly: pending || readOnly,
-    unavailable: saveUnavailable(conversation, readOnly),
+    unavailable: sendBlock({ ...conversation, readOnly }) !== undefined,
     describedBy: describedBy(
       conversation.load.kind === "failed",
       readOnly,
@@ -52,13 +52,6 @@ function slotLine(conversation: Conversation, kept: StatusLine | undefined) {
     loading: conversation.loadingShown,
     kept,
   });
-}
-
-/** Save is unavailable while loading or failed, pending, read-only, or for refused text. */
-function saveUnavailable(conversation: Conversation, readOnly: boolean): boolean {
-  const pending = conversation.outcome.kind === "pending";
-  const textRefused = conversation.textProblem !== undefined;
-  return pending || conversation.load.kind !== "loaded" || readOnly || textRefused;
 }
 
 /** The composer's hint; a read-only Project has none (Pedro's decision, ui-ux review 2). */
