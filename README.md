@@ -35,4 +35,4 @@ docs/architecture Executable LikeC4 architecture model
 .rpiv             Tracked requirements, plans, guidance, and decisions
 ```
 
-See `PRODUCT.md` for durable product truth, `CONTEXT.md` for domain vocabulary, `AGENTS.md` for engineering rules, and `docs/adr/0001-repository-foundation.md` for foundation decisions.
+See `PRODUCT.md` for durable product truth, `GLOSSARY.md` for domain vocabulary, `AGENTS.md` for engineering rules, and `docs/adr/0001-repository-foundation.md` for foundation decisions.

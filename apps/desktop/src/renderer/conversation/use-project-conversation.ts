@@ -13,7 +13,11 @@ export type { ConversationActivation, ShownMessage };
 
 type Saved = Extract<SaveAnswer, { status: "saved" }>;
 
-/** The list with a non-replayed saved row appended once. */
+/**
+ * The list with a non-replayed saved row appended once. A row already listed is skipped: the read
+ * after a remount can hold the row a pending save then answers with, and a row {@link useSavedRow}
+ * has kept is offered again by the render.
+ */
 function withSavedRow(current: ShownMessage[], answer: Saved): ShownMessage[] {
   if (current.some((message) => message.id === answer.conversationMessageId)) return current;
   const row = {
@@ -31,7 +35,13 @@ function newRow(outcome: SaveOutcome): Saved | undefined {
   return outcome.answer.replayed ? undefined : outcome.answer;
 }
 
-/** A save that answered while the region was remounted is listed when its outcome arrives. */
+/**
+ * Keeps the saved row in the list: the render shows it only while the outcome says "Saved", and the
+ * next typed character clears that outcome. It also serves a save that answers after a remount.
+ *
+ * Known limit: if the save answers first and an older read answers after it, that read replaces the
+ * list and the row leaves at the next typed character. The app has no path to that order today.
+ */
 function useSavedRow(outcome: SaveOutcome, setMessages: Dispatch<SetStateAction<ShownMessage[]>>) {
   useEffect(() => {
     if (outcome.kind !== "answered" || outcome.answer.status !== "saved") return;

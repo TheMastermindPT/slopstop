@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "mutate": [
+    "apps/desktop/src/main/window-chrome.ts",
+    "apps/desktop/src/main/application-menu.ts",
+    "apps/desktop/src/main/menu-keys-package-smoke.ts",
+    "apps/desktop/src/main/main.ts:102-118",
+    "apps/desktop/src/main/main.ts:252-257",
+    "apps/desktop/src/main/main.ts:289-316",
+    "apps/desktop/src/main/main.ts:322-339",
+    "apps/desktop/src/main/main.ts:346-376",
+    "apps/desktop/src/main/main.ts:379-382",
+    "apps/desktop/src/main/main.ts:399-399",
+    "apps/desktop/src/main/main.ts:435-442",
+    "apps/desktop/src/main/main.ts:531-533",
+    "apps/desktop/src/main/main.ts:553-553",
+    "apps/desktop/src/main/desktop-runtime.ts:208-218",
+    "apps/desktop/src/renderer/shell/title-bar.tsx",
+    "apps/desktop/src/renderer/brand/raidho-mark.tsx"
+  ],
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "apps/desktop/vitest.port-foundation-mutation.config.ts",
+    "related": false
+  },
+  "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
+  "incremental": false,
+  "concurrency": 4,
+  "reporters": ["json", "html"],
+  "htmlReporter": {
+    "fileName": "reports/mutation/port-foundation.html"
+  },
+  "thresholds": {
+    "high": 90,
+    "low": 80,
+    "break": 80
+  }
+}

@@ -1,4 +1,9 @@
-import type { ProjectId, ProjectRegistrationResult } from "@slopstop/protocol";
+import {
+  isRegistryBrokenCode,
+  type ProjectId,
+  type ProjectRegistrationResult,
+} from "@slopstop/protocol";
+import { registryBrokenWords } from "../registry-broken-words.js";
 
 export type OutcomeAction =
   | "open"
@@ -7,18 +12,20 @@ export type OutcomeAction =
   | "back"
   | "show"
   | "retry-preparation"
-  | "retry-confirm"
+  | "retry-step"
   | "retry-git"
   | "check-git"
   | "cancel";
 
-type OutcomeTone = "success" | "neutral" | "warn" | "error";
+/** `broken` is for an outcome nobody can explain; a known failure is `error`. */
+type OutcomeTone = "success" | "neutral" | "warn" | "error" | "broken";
 
 export type Outcome = Readonly<{
   tone: OutcomeTone;
   word: string;
   title: string;
   body: readonly string[];
+  /** What the failure left: that nothing was created, or, after a confirmation, what may exist. */
   nothing?: string;
   actions: readonly OutcomeAction[];
   reference?: string;
@@ -27,17 +34,31 @@ export type Outcome = Readonly<{
   projectName?: string;
   /** Clears the remembered Git approval: the program changed or can't be started. */
   forgetsGit?: boolean;
+  /** The Projects list may no longer match what is shown; it must be read again. */
+  rereadsList?: boolean;
 }>;
 
 const created = "Nothing was created.";
+const mayExist = "The Project may already be in your list.";
+const notAdded = "Not added";
 const leave: readonly OutcomeAction[] = ["choose-another", "back"];
-const invalidFolder = new Set(["NOT_WORKING_TREE", "BARE_REPOSITORY", "REPOSITORY_INVALID"]);
+
+/** A step's answer: the harness result, or a preload call that rejected (IPC failure or decode). */
+export type StepAnswer = ProjectRegistrationResult | Readonly<{ status: "no-answer" }>;
 
 type Coded = Extract<ProjectRegistrationResult, { code: string }>;
+/** The protocol's codes: a misspelt lookup key does not compile. */
+type Code = Coded["code"];
 type FixedOutcome = Omit<Outcome, "reference" | "projectId">;
 
+const invalidFolder: ReadonlySet<string> = new Set<Code>([
+  "NOT_WORKING_TREE",
+  "BARE_REPOSITORY",
+  "REPOSITORY_INVALID",
+]);
+
 // Outcomes that only depend on the code; each carries the code as its reference.
-const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
+const byCode: Readonly<Partial<Record<Code, (name: string) => FixedOutcome>>> = {
   REGISTRATION_INCOMPLETE: (name) => ({
     tone: "warn",
     word: "Needs recovery",
@@ -46,11 +67,12 @@ const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
       "Ragnarok stopped before the Project was fully created. It appears in your list as “Registration incomplete”.",
       "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
     ],
-    actions: ["show", "back"],
+    actions: ["back"],
+    rereadsList: true,
   }),
   REPOSITORY_NOT_FOUND: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "The selected folder can't be found",
     body: ["It may have been moved, renamed or deleted after you chose it."],
     nothing: created,
@@ -58,7 +80,7 @@ const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
   }),
   REPOSITORY_INACCESSIBLE: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "Ragnarok can't open this folder",
     body: ["Windows denied access to it. Check the folder's permissions, then try again."],
     nothing: created,
@@ -66,7 +88,7 @@ const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
   }),
   GIT_QUERY_FAILED: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "Git couldn't read this folder as a repository",
     body: [
       "The folder may not be a Git repository, or Git may have refused its configuration. Git's own messages are not shown here.",
@@ -86,7 +108,7 @@ const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
   }),
   REPOSITORY_IDENTITY_CHANGED: () => ({
     tone: "error",
-    word: "Not added",
+    word: notAdded,
     title: "The folder changed since it was checked",
     body: ["Something went wrong while checking it."],
     nothing: created,
@@ -118,13 +140,13 @@ const byCode: Readonly<Record<string, (name: string) => FixedOutcome>> = {
     title: "Projects are busy",
     body: ["Another Ragnarok window is updating your Projects. Wait a moment, then try again."],
     nothing: created,
-    actions: ["retry-confirm", "cancel"],
+    actions: ["retry-step", "cancel"],
   }),
 };
 
 const invalidFolderOutcome: FixedOutcome = {
   tone: "error",
-  word: "Not added",
+  word: notAdded,
   title: "This folder can't be added as a Project",
   body: [
     "Choose the repository's working folder: the one that contains your checked-out files. A .git folder or a bare repository can't be added.",
@@ -133,40 +155,81 @@ const invalidFolderOutcome: FixedOutcome = {
   actions: leave,
 };
 
-const genericOutcome: FixedOutcome = {
-  tone: "error",
-  word: "Not added",
-  title: "Ragnarok couldn't add this repository",
-  body: ["Something went wrong while checking it."],
-  nothing: created,
-  actions: ["back"],
-};
+/**
+ * The words of a result nobody can explain, and of a step that got no answer. The add flow and the
+ * removal both say them; this is their one owner.
+ */
+export const unknownResult = {
+  word: "Unknown result",
+  title: "Ragnarok couldn't confirm what happened",
+  unexplained: "Ragnarok got an answer it can't explain.",
+  noAnswer: "Ragnarok got no answer for this step.",
+  /** The whole body: what happened, then what to do. */
+  body: (what: string) => `${what} Check your Projects list before trying again.`,
+  references: { unexplained: "UNKNOWN_RESULT", noAnswer: "NO_ANSWER" },
+} as const;
 
-function codedOutcome(result: Coded, name: string): Outcome {
-  const fixed = invalidFolder.has(result.code)
-    ? invalidFolderOutcome
-    : (byCode[result.code]?.(name) ?? genericOutcome);
-  return { ...fixed, reference: result.code };
+/**
+ * An answer the renderer has no words for: it can't say that nothing was created, so the list
+ * is read again and the reference is all the user gets to report.
+ */
+function unknownOutcome(reference: string, what: string = unknownResult.unexplained): Outcome {
+  return {
+    tone: "broken",
+    word: unknownResult.word,
+    title: unknownResult.title,
+    body: [unknownResult.body(what)],
+    actions: ["back"],
+    reference,
+    rereadsList: true,
+  };
 }
 
-// Provisional (queued for the user): the owning Project is hidden, so there is nothing to
-// show; the text says how to bring it back instead.
+/**
+ * A damaged registry is a known cause, in the list's own words: nothing was changed. The list is
+ * read again so the sidebar says the same.
+ */
+function registryBrokenOutcome(reference: string): Outcome {
+  return {
+    tone: "error",
+    word: notAdded,
+    title: registryBrokenWords.title,
+    body: [registryBrokenWords.body],
+    actions: ["back"],
+    reference,
+    rereadsList: true,
+  };
+}
+
+function codedOutcome(result: Coded, name: string): Outcome {
+  if (isRegistryBrokenCode(result.code)) return registryBrokenOutcome(result.code);
+  if (invalidFolder.has(result.code)) return { ...invalidFolderOutcome, reference: result.code };
+  // The code may be outside the union at run time (a newer harness); only own keys count.
+  const known = Object.hasOwn(byCode, result.code) ? byCode[result.code] : undefined;
+  if (known === undefined) return unknownOutcome(result.code);
+  return { ...known(name), reference: result.code };
+}
+
+// The owning Project is hidden, so there is nothing to show; the text says how to bring it
+// back, and the way forward (another folder) comes first.
 function hiddenOwnerOutcome(name: string): Outcome {
   return {
     tone: "neutral",
-    word: "Not added",
+    word: notAdded,
     title: "This worktree is part of a Project you removed from your list",
     body: [
       `This worktree belongs to Project ${name}, which is hidden from your list. Add ${name}'s own folder again to bring it back. Adding further worktrees is not supported yet.`,
     ],
     nothing: "Nothing was created or changed.",
-    actions: ["back"],
+    actions: leave,
   };
 }
 
 /** The outcome screen for a registration result that ends the flow. */
-export function outcomeFor(result: ProjectRegistrationResult, name: string): Outcome {
+export function outcomeFor(result: StepAnswer, name: string): Outcome {
   switch (result.status) {
+    case "no-answer":
+      return unknownOutcome(unknownResult.references.noAnswer, unknownResult.noAnswer);
     case "registered":
       return {
         tone: "success",
@@ -188,6 +251,7 @@ export function outcomeFor(result: ProjectRegistrationResult, name: string): Out
         actions: ["open", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     case "restored-to-list":
       return {
@@ -200,12 +264,13 @@ export function outcomeFor(result: ProjectRegistrationResult, name: string): Out
         actions: ["open", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     case "belongs-to-project":
       if (result.hiddenFromList === true) return hiddenOwnerOutcome(result.name);
       return {
         tone: "neutral",
-        word: "Not added",
+        word: notAdded,
         title: "This worktree is part of a Project you already have",
         body: [
           `This worktree belongs to Project ${result.name}. Adding further worktrees is not supported yet.`,
@@ -214,8 +279,33 @@ export function outcomeFor(result: ProjectRegistrationResult, name: string): Out
         actions: ["show", "back"],
         projectId: result.projectId,
         projectName: result.name,
+        rereadsList: true,
       };
     default:
-      return "code" in result ? codedOutcome(result, name) : { ...genericOutcome };
+      // No code and not a status of its own: a step's `cancelled`, or a status out of place.
+      return "code" in result
+        ? codedOutcome(result, name)
+        : unknownOutcome(unknownResult.references.unexplained);
   }
 }
+
+/**
+ * The outcome of an answer in an add whose confirmation was sent and is not settled. A failure can
+ * come after the harness saved the Project, in whole or in part, and its code does not tell: such an
+ * outcome never says that nothing was created or changed, and the list is read again.
+ */
+export function unsettledOutcomeFor(result: StepAnswer, name: string): Outcome {
+  if (!("code" in result)) return outcomeFor(result, name);
+  if (isRegistryBrokenCode(result.code))
+    return unknownOutcome(result.code, registryBrokenWords.cause);
+  const outcome = outcomeFor(result, name);
+  if (outcome.nothing === undefined) return outcome;
+  const word = outcome.word === notAdded ? unknownResult.word : outcome.word;
+  return { ...outcome, word, nothing: mayExist, rereadsList: true };
+}
+
+/** The notes a cancelled add leaves on the page: the usual one of an outcome, and the unsettled one. */
+export const cancelNotes = {
+  created: `Cancelled. ${created}`,
+  unsettled: `Cancelled. ${mayExist}`,
+} as const;

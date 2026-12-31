@@ -1,0 +1,30 @@
+<svg aria-hidden="true" preserveAspectRatio="none" overflow="visible" style="display: block;" width="193.2" height="193.2" viewBox="0 0 193.2 193.2" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="eclipse slot">
+<circle id="halo" cx="96.6" cy="96.6" r="96.6" fill="url(#paint0_radial_0_23)"/>
+<g id="corona" filter="url(#filter0_f_0_23)">
+<circle cx="96.6" cy="96.6" r="49.14" fill="#E09A4A" fill-opacity="0.55"/>
+</g>
+<g id="sun" filter="url(#filter1_f_0_23)">
+<circle cx="96.6" cy="96.6" r="42" fill="#F2C27A"/>
+</g>
+<circle id="moon" cx="100.128" cy="93.744" r="41" fill="#07080A"/>
+<path id="rune R" d="M86.8 119V74.2L106.4 85.4L86.8 96.6L106.4 119" stroke="#ECEFF1" stroke-width="5.04" stroke-linecap="square"/>
+</g>
+<defs>
+<filter id="filter0_f_0_23" x="37.38" y="37.38" width="118.44" height="118.44" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="5.04" result="effect1_foregroundBlur_0_23"/>
+</filter>
+<filter id="filter1_f_0_23" x="53.4" y="53.4" width="86.4" height="86.4" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="0.6" result="effect1_foregroundBlur_0_23"/>
+</filter>
+<radialGradient id="paint0_radial_0_23" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(96.6 96.6) scale(96.6)">
+<stop stop-color="#E09A4A" stop-opacity="0.26"/>
+<stop offset="0.55" stop-color="#B4511F" stop-opacity="0.07"/>
+<stop offset="1" stop-color="#E09A4A" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

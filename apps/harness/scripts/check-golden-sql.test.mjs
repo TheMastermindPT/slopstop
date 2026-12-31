@@ -222,10 +222,13 @@ function runRootCommand(scannerExit) {
     ? `@echo off\r\necho SCANNER_RAN\r\nexit /b ${scannerExit}\r\n`
     : `#!/bin/sh\nprintf 'SCANNER_RAN\\n'\nexit ${scannerExit}\n`;
   writeFileSync(join(root, windows ? "jscpd.cmd" : "jscpd"), scanner, { mode: 0o755 });
-  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+  // A worker started from PowerShell holds both `Path` and `PATH`; the child must get only one.
+  const isPath = ([key]) => key.toUpperCase() === "PATH";
+  const inherited = Object.entries(process.env);
+  const path = process.env.PATH ?? inherited.find(isPath)?.[1] ?? "";
   const env = {
-    ...process.env,
-    [pathKey]: [root, dirname(process.execPath), process.env[pathKey]].join(delimiter),
+    ...Object.fromEntries(inherited.filter((entry) => !isPath(entry))),
+    PATH: [root, dirname(process.execPath), path].join(delimiter),
   };
   const { scripts } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
   return spawnSync(scripts["check:duplicates"], { cwd: root, env, shell: true, encoding: "utf8" });

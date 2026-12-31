@@ -1,6 +1,6 @@
 # ADR 0013: Effect Reconciliation And Recovery Journal
 
-- Status: Accepted; amended 2026-10-16 (see Amendment 1, Accepted)
+- Status: Accepted; amended 2026-10-16 (see Amendment 1, Accepted); amended 2026-12-23 (see Amendment 2, Accepted)
 - Date: 2026-08-26
 - Decision owners: Pedro Mesquita
 
@@ -43,7 +43,7 @@ Use exactly this top-level `EffectSubjectKind` discriminated union. No generic o
 
 ### Declared Effect Classes And Resource Keys
 
-ADR 0013 is the single owner of the closed v1 `DeclaredEffectSet` class and `EffectResourceKeyKind` vocabularies. Other ADRs and `CONTEXT.md` may reference these exact tokens but must not redefine, copy, narrow, or extend their lists.
+ADR 0013 is the single owner of the closed v1 `DeclaredEffectSet` class and `EffectResourceKeyKind` vocabularies. Other ADRs and `GLOSSARY.md` may reference these exact tokens but must not redefine, copy, narrow, or extend their lists.
 
 Use exactly this closed `DeclaredEffectSet` class vocabulary:
 
@@ -414,3 +414,17 @@ ADR 0021 Amendment 1 adds Run-absent provider calls: Supervisor coordination tur
 
 - A nullable Run on `run-worker`: it would make "no Run" indistinguishable from a missing Run.
 - Modelling the turns as a `project-operation`: that arm owns Artifact and Storage operations, whose owners and before state differ.
+
+## Amendment 2: Effect Subject Of A Conversation Turn
+
+- Status: Accepted (2026-12-23)
+- Date: 2026-12-23
+- Decision owners: Pedro Mesquita
+- Issue: [#136](https://github.com/TheMastermindPT/slopstop/issues/136)
+- Implementation: not built yet; phase p2 of `docs/maps/ragnarok-v1.md` builds it
+
+Line references in this amendment (`:N`) point to the text of this ADR as accepted before the amendment (commit `09efd7b`).
+
+- The closed subject union (:29, :391) gains one arm, `conversation-turn`: exact Project, conversation branch, answered message and attempt. Declared classes: `external-service` and `credential-access`, plus `process-execution` for the CLI process. File, Git and storage classes are forbidden.
+- Until p3 its write-ahead record is the start of the reply attempt. The Recovery Journal and subject tables for this arm are deferred by name.
+- There is no automatic retry. A new try is a new attempt that the person asks for.

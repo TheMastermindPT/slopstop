@@ -1,50 +1,44 @@
-import { MinusCircleIcon } from "@phosphor-icons/react";
 import type { ProjectActivationId, ProjectId } from "@slopstop/protocol";
-import type { ReactNode } from "react";
-import { AddRepositoryFlowView, flowRunning } from "./add-repository/flow-view.js";
-import type { FlowScreen, useAddRepository } from "./add-repository/use-add-repository.js";
+import { flowRunning } from "./add-repository/flow-view.js";
+import type { useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
+import { RunaIcon } from "./icons/runa-icon.js";
+import { ChooseProject } from "./projects/choose-project.js";
 import styles from "./projects-workspace.module.css";
-import { RemovalView } from "./remove-from-list/removal-view.js";
 import type { RemovalScreen, useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
-import theme from "./theme/seixo.module.css";
+import { type ProjectInView, SafeModeView, type UnwritableProject } from "./safe-mode-view.js";
 import { UpgradeProblem } from "./upgrade-problem.js";
 import type { UpgradeProblem as Problem } from "./use-project-upgrade.js";
 
-export type View = {
-  projectId: ProjectId;
-  name: string;
-  label: string;
-  mode: "active" | "safe-mode" | "release-failed";
-  /** The current activation and its access, present only for an active Project. */
-  activationId?: ProjectActivationId;
-  readOnly?: boolean;
-} | null;
+/** An active Project, with its current activation and that activation's access. */
+type ActiveProject = ProjectInView &
+  Readonly<{ mode: "active"; activationId: ProjectActivationId; readOnly: boolean }>;
+
+export type View = ActiveProject | UnwritableProject | null;
 
 const removalRunning = (screen: RemovalScreen) => screen.kind === "confirm" && screen.busy;
 
-// The latest note of what just happened: a removal, or what a cancelled add ran.
-function idleNote(flow: FlowScreen, removal: RemovalScreen): string | undefined {
-  const fromRemoval = removal.kind === "idle" ? removal.note : undefined;
-  return fromRemoval ?? (flow.kind === "idle" ? flow.note : undefined);
-}
-
-/** The workspace region: the add-repository flow while it runs, otherwise the Project view. */
+/**
+ * The workspace region: the Project view. The add flow and the removal are Sheets over it, so the
+ * view stays behind them; the region is busy while either runs.
+ */
 export function WorkspaceSection(
   props: Readonly<{
     flow: ReturnType<typeof useAddRepository>;
     removal: ReturnType<typeof useRemoveFromList>;
     view: View;
     error: string | null;
+    /** How the latest add or removal ended, when it left a note. */
+    note: string | undefined;
     busy: boolean;
+    /** An update runs, not only an opening. */
+    updating: boolean;
     problem: Problem | null;
     onRetry(projectId: ProjectId): void;
   }>,
 ) {
   const { flow, removal } = props;
-  const removing = removal.screen.kind !== "idle";
-  const idle = flow.screen.kind === "idle" && !removing;
-  const regionShown = idle && props.view?.mode === "active";
+  const regionShown = props.view?.mode === "active";
   return (
     <section
       className={
@@ -53,17 +47,14 @@ export function WorkspaceSection(
       aria-label="Project workspace"
       aria-busy={props.busy || flowRunning(flow.screen) || removalRunning(removal.screen)}
     >
-      {flow.screen.kind !== "idle" ? <AddRepositoryFlowView flow={flow} /> : null}
-      {flow.screen.kind === "idle" && removing ? <RemovalView removal={removal} /> : null}
-      {idle ? (
-        <WorkspaceView
-          view={props.view}
-          error={props.error}
-          note={idleNote(flow.screen, removal.screen)}
-          problem={props.problem}
-          onRetry={props.onRetry}
-        />
-      ) : null}
+      <WorkspaceView
+        view={props.view}
+        error={props.error}
+        note={props.note}
+        updating={props.updating}
+        problem={props.problem}
+        onRetry={props.onRetry}
+      />
     </section>
   );
 }
@@ -74,102 +65,82 @@ function WorkspaceView(
     view: View;
     error: string | null;
     note: string | undefined;
+    updating: boolean;
     problem: Problem | null;
     onRetry(projectId: ProjectId): void;
   }>,
 ) {
   const { view, problem } = props;
-  const upgradeProblem =
-    problem === null ? null : (
-      <UpgradeProblem
-        key={problem.result.diagnostic.code}
-        problem={problem}
-        onRetry={() => props.onRetry(problem.projectId)}
-      />
-    );
   if (view?.mode === "active") {
-    return (
-      <ActiveWorkspace
-        view={view}
-        note={props.note}
-        error={props.error}
-        upgradeProblem={upgradeProblem}
-      />
-    );
+    return <ActiveWorkspace view={view} note={props.note} error={props.error} />;
   }
+  if (view === null)
+    return (
+      <>
+        <WorkspaceNotes note={props.note} error={props.error} />
+        <ChooseProject />
+      </>
+    );
   return (
     <>
       <WorkspaceNotes note={props.note} error={props.error} />
-      <h2 id="ws-heading" tabIndex={-1}>
-        {view === null ? "No Project selected" : `Project ${view.name}`}
-      </h2>
-      {view === null ? (
-        <p>
-          Choose a saved Project to open it, or add an existing repository. Access is checked when
-          you open a Project.
-        </p>
-      ) : (
-        <>
-          <code>{view.projectId}</code>
-          <p className={styles["access"]}>{view.label}</p>
-          <p>Writes unavailable. Storage needs attention before this Project can be used.</p>
-          {upgradeProblem}
-        </>
-      )}
+      <SafeModeView view={view} updating={props.updating}>
+        {problem === null ? null : (
+          <UpgradeProblem
+            key={problem.result.diagnostic.code}
+            problem={problem}
+            onRetry={() => props.onRetry(problem.projectId)}
+          />
+        )}
+      </SafeModeView>
     </>
   );
 }
 
-/**
- * An active Project: the Conversation region, with the note, the error and any upgrade problem in
- * a strip above it.
- */
+/** An active Project: the Conversation region, with the note and the error in a strip above it. */
 function ActiveWorkspace(
   props: Readonly<{
-    view: NonNullable<View>;
+    view: ActiveProject;
     note: string | undefined;
     error: string | null;
-    upgradeProblem: ReactNode;
   }>,
 ) {
   const { view } = props;
-  const notes = props.note !== undefined || props.error || props.upgradeProblem !== null;
+  const notes = props.note !== undefined || props.error;
   return (
     <>
       {notes ? (
-        <div className={`${theme["seixoTokens"]} ${styles["noteStrip"]}`}>
+        <div className={styles["noteStrip"]}>
           <WorkspaceNotes note={props.note} error={props.error} />
-          {props.upgradeProblem}
         </div>
       ) : null}
-      {view.activationId === undefined ? null : (
-        <ConversationRegion
-          key={view.activationId}
-          name={view.name}
-          access={view.label}
-          activation={{
-            projectId: view.projectId,
-            activationId: view.activationId,
-            readOnly: view.readOnly === true,
-          }}
-        />
-      )}
+      <ConversationRegion
+        key={view.activationId}
+        name={view.name}
+        access={view.label}
+        activation={{
+          projectId: view.projectId,
+          activationId: view.activationId,
+          readOnly: view.readOnly,
+        }}
+      />
     </>
   );
 }
 
-/** The latest note of what just happened, and the selection error, in their current markup. */
+/** The latest note of what just happened, and the selection error, as the list's notices look. */
 function WorkspaceNotes(props: Readonly<{ note: string | undefined; error: string | null }>) {
   return (
     <>
       {props.note === undefined ? null : (
-        <p className={styles["cancelNote"]} role="status">
-          <MinusCircleIcon size={16} aria-hidden="true" />
+        <p className={styles["note"]} role="status">
+          <RunaIcon name="info" className={styles["noteIcon"]} />
           {props.note}
         </p>
       )}
       {props.error ? (
         <p className={styles["error"]} role="alert">
+          <RunaIcon name="circle-x" className={styles["errorIcon"]} />
           {props.error}
         </p>
       ) : null}

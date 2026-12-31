@@ -1,0 +1,696 @@
+/*
+ * The Sheet. Its box sits inside the window, below the title bar (an Electron drag region takes no
+ * clicks) at every zoom; the body scrolls inside it. Unlayered, Seixo tokens only; the root
+ * carries the Seixo reset. The look is the ui-ux drawing's (ragnarok-hero `regsel/b.css`).
+ */
+.sheet[open] {
+  position: fixed;
+  inset: calc(env(titlebar-area-height, 44px) + var(--space-4)) 0 auto 0;
+  display: flex;
+  flex-direction: column;
+  width: min(580px, calc(100vw - 2 * var(--space-4)));
+  max-width: none;
+  max-height: calc(100vh - env(titlebar-area-height, 44px) - 2 * var(--space-4));
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: 18px;
+  background: var(--forged);
+  box-shadow: var(--shadow-soft-lift);
+  color: var(--ink);
+}
+
+/* The Broken tone: a blood outline around the whole sheet. */
+.sheet[data-kind="outcome"]:has([data-tone="broken"]) {
+  border-color: var(--blood);
+}
+
+.sheet::backdrop {
+  background: rgb(from var(--canvas) r g b / 0.72);
+}
+
+.sheet svg {
+  flex: none;
+}
+
+.sheet code {
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-variant-ligatures: none;
+}
+
+/* ---------- Head: a plate with the folder and the close button ---------- */
+.sheet .head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 62px;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  background: var(--plate);
+}
+
+/* An outcome of a failed folder choice has nothing to show in its head: no empty plate. */
+.sheet .head:not(:has(.subject, .close)) {
+  min-height: 0;
+  padding: 0;
+}
+
+.sheet .subject {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+}
+
+.sheet .subject svg {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  color: var(--frost);
+}
+
+/* A name alone, with no path or short id under it, is level with the icon. */
+.sheet .subject:not(:has(code)) svg {
+  grid-row: auto;
+}
+
+.sheet .subject strong {
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet .subject code {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--ink-dim);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-control),
+    color var(--transition-control);
+}
+
+.sheet .close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sheet .close:not([aria-disabled="true"]):hover {
+  background: var(--button-secondary-hover);
+  color: var(--ink);
+}
+
+/* ---------- Progress: five diamonds on one hairline ---------- */
+.sheet .progress {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(5, 1fr);
+  margin: 0;
+  padding: var(--space-5) var(--space-6) var(--space-2);
+  list-style: none;
+}
+
+.sheet .progress::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-5) + 5px);
+  right: calc(var(--space-6) + 10%);
+  left: calc(var(--space-6) + 10%);
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.sheet .progress li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--ink-dim);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.sheet .node {
+  width: 9px;
+  height: 9px;
+  margin-top: 1px;
+  background: var(--forged);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transform: rotate(45deg);
+}
+
+.sheet [data-mark="done"] .node {
+  background: var(--moss);
+  box-shadow: none;
+}
+
+.sheet [data-mark="current"] .node {
+  background: var(--frost);
+  box-shadow: 0 0 0 4px rgb(from var(--frost) r g b / 0.18);
+}
+
+.sheet .progress [data-mark="current"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- Body: the part that scrolls; the head, the progress and the foot keep their place ---------- */
+.sheet .body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--ink-muted);
+}
+
+.sheet .body > * {
+  margin: 0;
+}
+
+.sheet .body h2 {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.sheet .body :is(p, dd) :is(code, strong) {
+  color: var(--ink);
+}
+
+/* Iron panels: the Git program, the facts and the folded queries. */
+.sheet .program,
+.sheet .facts {
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--iron);
+}
+
+.sheet .program {
+  display: grid;
+  gap: 2px;
+}
+
+.sheet .program span {
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sheet .program strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sheet .program strong svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-muted);
+}
+
+.sheet .program code {
+  color: var(--ink-dim);
+}
+
+.sheet .facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-6);
+}
+
+.sheet .facts dt {
+  color: var(--ink-dim);
+}
+
+.sheet .facts dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.sheet .facts dd span {
+  margin-left: var(--space-2);
+  color: var(--ink-dim);
+  font-size: 12px;
+}
+
+/* Notes: the warning in ember, the information in frost. */
+.sheet .note {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-row);
+}
+
+.sheet .note svg {
+  grid-row: span 2;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+}
+
+.sheet .note strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sheet .note p {
+  grid-column: 2;
+  margin: 0;
+  line-height: 19px;
+}
+
+.sheet .note[data-tone="warn"] {
+  background: var(--ember-tint);
+  box-shadow: inset 0 0 0 1px rgb(from var(--ember) r g b / 0.35);
+}
+
+.sheet .note[data-tone="warn"] svg {
+  color: var(--ember);
+}
+
+.sheet .note[data-tone="info"] {
+  background: var(--frost-tint);
+}
+
+.sheet .note[data-tone="info"] svg {
+  color: var(--frost);
+}
+
+.sheet .queries {
+  border-radius: var(--radius-row);
+  background: var(--iron);
+}
+
+.sheet .queries summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px var(--space-4);
+  border-radius: var(--radius-row);
+  color: var(--ink-muted);
+  list-style: none;
+  cursor: pointer;
+}
+
+.sheet .queries summary::-webkit-details-marker {
+  display: none;
+}
+
+.sheet .queries summary svg {
+  transition: transform var(--transition-control);
+}
+
+.sheet .queries[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.sheet .queries summary:hover {
+  color: var(--ink);
+}
+
+.sheet .queries ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 22px);
+  list-style: none;
+}
+
+.sheet .queries li {
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sheet .queries li code {
+  display: block;
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+/* The lead sits close under the title. */
+.sheet .body h2 + p {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.sheet .busy {
+  color: var(--frost);
+  font-size: 13px;
+}
+
+/* What a removal does: an iron panel, each icon in its own column so a long line wraps under its text. */
+.sheet .effects {
+  display: grid;
+  gap: 10px;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--iron);
+  list-style: none;
+}
+
+.sheet .effects li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: var(--space-3);
+  line-height: 20px;
+}
+
+.sheet .effects svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.sheet .effects [data-tone="out"] {
+  color: var(--ink);
+}
+
+.sheet .effects [data-tone="kept"] svg {
+  color: var(--moss);
+}
+
+.sheet .effects [data-tone="info"] svg {
+  color: var(--frost);
+}
+
+/*
+ * A running removal's line stays at the bottom edge of the scrolled body, over what scrolls under
+ * it. A column, not the body's grid: a sticky grid item never leaves its own row.
+ */
+.sheet .body:has(> .effects + .busy) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.sheet .body > .effects + .busy {
+  position: sticky;
+  bottom: 0;
+  margin-top: calc(var(--space-2) * -1);
+  padding: var(--space-2) 0 var(--space-6);
+  background: var(--forged);
+}
+
+/* ---------- Foot: a plate with the hint and the buttons ---------- */
+.sheet .foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line-subtle);
+  background: var(--plate);
+}
+
+.sheet .hint,
+.sheet .reference {
+  margin: 0;
+  color: var(--ink-dim);
+  font: 400 11px / 16px var(--font-code);
+  font-variant-ligatures: none;
+}
+
+.sheet .hint[data-busy] {
+  color: var(--frost);
+}
+
+.sheet .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.sheet .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: var(--radius-band);
+  font: 500 14px / 20px var(--font-text);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-control),
+    color var(--transition-control),
+    opacity var(--transition-control);
+}
+
+.sheet .primary {
+  background: var(--frost);
+  color: var(--frost-on);
+  font-weight: 600;
+  box-shadow: var(--shadow-frost-lift);
+}
+
+.sheet .secondary {
+  background: var(--iron);
+  color: var(--ink);
+  box-shadow: var(--shadow-button-lift);
+}
+
+.sheet .ghost {
+  background: none;
+  color: var(--ink-dim);
+}
+
+/*
+ * This sheet loads after the Seixo module, so a fill's own shadow would replace the Seixo ring at
+ * equal specificity: the secondary button, the only one with a shadow and no Seixo ring rule of
+ * its own, keeps the ring above its lift.
+ */
+.sheet .secondary:focus-visible {
+  box-shadow: var(--focus-ring), var(--shadow-button-lift);
+}
+
+.sheet .primary:not([aria-disabled="true"]):hover {
+  background: var(--button-primary-hover);
+}
+
+.sheet .secondary:not([aria-disabled="true"]):hover,
+.sheet .ghost:not([aria-disabled="true"]):hover {
+  background: var(--button-secondary-hover);
+  color: var(--ink);
+}
+
+.sheet :is(.button, .close)[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* ---------- Outcome: a seal, the word, the title ---------- */
+.sheet .outcome {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sheet .outcome .body {
+  justify-items: center;
+  padding-top: var(--space-8);
+  text-align: center;
+}
+
+.sheet .outcome .body > p {
+  max-width: 46ch;
+}
+
+.sheet .seal {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-band);
+  background: var(--plate);
+  box-shadow: var(--shadow-soft-lift);
+  color: var(--ink-muted);
+}
+
+.sheet .seal svg {
+  width: 24px;
+  height: 24px;
+}
+
+.sheet [data-tone="success"] .seal {
+  background: var(--moss-tint);
+  box-shadow: inset 0 0 0 1px rgb(from var(--moss) r g b / 0.32);
+  color: var(--moss);
+}
+
+.sheet [data-tone="warn"] .seal {
+  background: var(--ember-tint);
+  box-shadow: inset 0 0 0 1px rgb(from var(--ember) r g b / 0.35);
+  color: var(--ember);
+}
+
+.sheet [data-tone="error"] .seal {
+  background: var(--blood-tint);
+  box-shadow: none;
+  color: var(--blood);
+}
+
+.sheet [data-tone="broken"] .seal {
+  background: var(--forged);
+  box-shadow: inset 0 0 0 1px var(--blood);
+  color: var(--blood);
+}
+
+.sheet .word {
+  margin-top: var(--space-1);
+  margin-bottom: calc(var(--space-2) * -1);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+}
+
+.sheet [data-tone="success"] .word {
+  color: var(--moss);
+}
+
+.sheet [data-tone="warn"] .word {
+  color: var(--ember);
+}
+
+.sheet :is([data-tone="error"], [data-tone="broken"]) .word {
+  color: var(--blood);
+}
+
+.sheet .nothing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+.sheet .srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * A low window, such as 640 by 480 at zoom 200%: the fixed head, progress and foot would leave the
+ * body no room and push the buttons out of the box. The whole sheet scrolls instead, and the body
+ * does not, so there is one scroller; a running removal's line then sticks to the sheet's edge. The
+ * foot and its hint leave the view with the rest, so the running line that ends an add step sticks
+ * there too, in a column for the same reason as the removal's.
+ */
+@media (max-height: 360px) {
+  .sheet[open] {
+    overflow: hidden auto;
+  }
+
+  .sheet .body {
+    flex: none;
+    overflow: visible;
+  }
+
+  .sheet .progress + .body:has(> .busy:last-child) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+
+  .sheet .progress + .body > .busy:last-child {
+    position: sticky;
+    bottom: 0;
+    padding: var(--space-2) 0 var(--space-3);
+    background: var(--forged);
+  }
+
+  .sheet .outcome {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet .queries summary svg,
+  .sheet .button,
+  .sheet .close {
+    transition-duration: 0s;
+  }
+}
+
+/* Tints and shadows go under forced colours; each surface that relied on one gets a border. */
+@media (forced-colors: active) {
+  .sheet[open],
+  .sheet .program,
+  .sheet .facts,
+  .sheet .note,
+  .sheet .queries,
+  .sheet .effects,
+  .sheet .seal {
+    border: 1px solid CanvasText;
+  }
+
+  /* Without their fill the buttons would read as plain text. */
+  .sheet .button,
+  .sheet .close {
+    border: 1px solid ButtonText;
+  }
+
+  /* The diamonds are drawn with shadows and fills, which forced colours remove. */
+  .sheet .node {
+    border: 1px solid CanvasText;
+  }
+
+  .sheet [data-mark="done"] .node,
+  .sheet [data-mark="current"] .node {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .sheet [data-mark="current"] .node {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

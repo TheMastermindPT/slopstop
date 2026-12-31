@@ -22,7 +22,7 @@ This document records coordination and sequencing, not a replacement behavioral 
 
 ## Product And UX Direction
 
-`PRODUCT.md` owns the official Ragnarok name and provisional visual identity; `CONTEXT.md` owns domain vocabulary. Technical SlopStop identifiers remain until a separately scoped rename.
+`PRODUCT.md` owns the official Ragnarok name and provisional visual identity; `GLOSSARY.md` owns domain vocabulary. Technical SlopStop identifiers remain until a separately scoped rename.
 
 Design and test the first functional UI/UX journey alongside Board contract preparation, before real Conversation/Frame implementation. Reuse accepted prototype learning while allowing substantial changes based on use. The name informs exploration without selecting a mythology or visual treatment automatically. Accessibility and clear failure states accompany every delivered surface.
 
@@ -47,7 +47,7 @@ The Project's primary conversation does not enter Board. Board references requir
 
 - Repository: `C:/Users/pedro/Documents/GitHub/slopstop`.
 - Local branch: `main`, HEAD `97678d2a131daaf0791822ed3f5a7c3977ee7e7c`, seven commits ahead of the locally recorded `origin/main`. No fetch/push/integration performed by this coordination step.
-- Intentional existing edits: `PRODUCT.md`, `CONTEXT.md`, `README.md` contain the Ragnarok naming decision. Preserve them; a new worktree would not automatically inherit them.
+- Intentional existing edits: `PRODUCT.md`, `GLOSSARY.md`, `README.md` contain the Ragnarok naming decision. Preserve them; a new worktree would not automatically inherit them.
 - Writer evidence: `.rpiv/artifacts/evidence/2026-09-10_canonical-project-writer-s7.md`, especially the final practical review and package renewal section. It records final Windows and Linux package success after the fractional wait-timer correction. It explicitly preserves the historical literal deep-gate failure and failed Sonar requests; these are not relabelled as passing checks.
 - GitHub issue `#90` remains open and describes design-only work with unchecked acceptance criteria. Tracker wording is behind local implementation and requires an evidence-grounded update; it is not implementation authority.
 - No new application behavior, worktree, commit or GitHub mutation is authorized by this baseline record alone.
@@ -104,7 +104,7 @@ The repository-registration identity decision remains accepted. Whole-intent ind
 ## References
 
 - `../PRODUCT.md`
-- `../CONTEXT.md`
+- `../GLOSSARY.md`
 - `adr/0004-canonical-board-index.md`
 - `adr/0006-physical-persistence-layout.md`
 - [Trust spine delivery #85](https://github.com/TheMastermindPT/slopstop/issues/85)

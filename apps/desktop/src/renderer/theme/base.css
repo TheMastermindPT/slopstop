@@ -1,0 +1,58 @@
+/*
+ * The window-wide rules, and nothing else: the page, the selection, the scrollbars and one focus
+ * line. Unlayered, written from the theme tokens. No rule here names an element of a screen: an
+ * element rule would win over the Seixo reset, which has no specificity.
+ */
+:root {
+  color-scheme: dark;
+  font-family: var(--font-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+::selection {
+  background: rgb(from var(--frost) r g b / 0.28);
+  color: var(--ink);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  background-clip: padding-box;
+}
+
+/*
+ * Whatever takes focus and no screen styles: a container that scrolls is a Tab stop when nothing
+ * inside it can be reached with Tab. The line is inside the edge, where the window cannot cut it.
+ */
+:where(:focus-visible) {
+  outline: 2px solid var(--frost);
+  outline-offset: -2px;
+}

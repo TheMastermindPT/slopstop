@@ -14,6 +14,8 @@ content_hash: efbb38119911f7254f57d0b4b88c90cd794f41b04aec63653d361e088dd5af46
 
 # Pending-work inventory and roadmap reference point (2026-10-10)
 
+> Superseded on 2026-12-14: order and status now live in `docs/maps/ragnarok-v1.md`. The text below is a snapshot of 2026-11-15.
+
 ## Status and rules
 
 - **Purpose.** The user asked (2026-10-10) for one reference point of everything still to do. It consolidates three read-only sweeps: GitHub issues (open, and deferrals in closed issues), the ADRs with PRODUCT.md, CONTEXT.md and DESIGN.md, and the rpiv artifacts (FRDs, designs, plans, evidence, the decisions log).
@@ -54,7 +56,7 @@ Revision 2 (2026-10-10), after an adversarial completeness and ordering review; 
 4. **Done 2026-10-23: #133** successful-upgrade log and the proven log link (`7d04277`, pushed; closed 2026-10-31).
 5. **#135** multi-process storage tests: the upgrade-vs-open race integration test, then a packaged upgrade-kill stage (DL §89).
 6. **#95, #97** C1-0 residuals.
-7. **Runtime-database cleanup (#93, after #105 and #123, before any new feature; user 2026-10-11, DL §55):** with Mastra withdrawn, decide whether a runtime database is still needed, then rename or remove `mastra.db` and `mastraMigrationHead` with a storage upgrade, red-green and review. [DL §55 predates the Part A/B split; confirm with the user whether Part A is enough as the trigger.]
+7. **Decided 2026-11-18 (user): #93 goes inside C2.** A second, runtime database stays, with a neutral name (for example `runtime.db`); `mastraMigrationHead` leaves the manifest. Both changes ride in the first storage upgrade C2 needs, so the upgrade cost is paid once. This replaces the "before any new feature" timing below; the ADR 0006 "Mastra Withdrawn" amendment ("before C2") is corrected in the C2 design. Earlier text: **Runtime-database cleanup (#93, after #105 and #123, before any new feature; user 2026-10-11, DL §55):** with Mastra withdrawn, decide whether a runtime database is still needed, then rename or remove `mastra.db` and `mastraMigrationHead` with a storage upgrade, red-green and review. [DL §55 predates the Part A/B split; confirm with the user whether Part A is enough as the trigger.]
 8. **Moved after C2: #123 Part B**, the module-by-module SQL-to-Effect pass with performance measured before and after, the remaining Promise facades, the EW1-EW3 races, and `project-registration-preparation.ts` to Code Health 10 (DL §102, §103.4). See Phase 5b. [The Code Health 10 refactor of `project-registration-preparation.ts` was done early, in review Phase 3 slice p3-s7 (#129 closed 2026-10-31).]
 
 9. **Done 2026-10-23: whole-project architecture review** (`/rpiv:architectural-review`), scheduled by the coordinator on the user's delegation (2026-10-22). It runs after #123 Part A is integrated and the TS 7 switch has landed, and before Phase 3 and C2. Why then: the runtime, lifecycle and bridge foundations are settled, and C2 will build streaming and cancellation on them, so structural problems are cheapest to fix now. Scope: all workspaces (kernel, protocol, harness, desktop), checking the AGENTS.md boundaries, the Effect rules, duplication and the Part B candidates. The findings become a phased polish plan. Each item is then scheduled with the user, and none starts on its own.

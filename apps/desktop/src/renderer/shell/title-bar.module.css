@@ -1,0 +1,96 @@
+/*
+ * The rune title bar. It sits in the title-bar area that Windows leaves beside the native buttons
+ * (`env(titlebar-area-*)`), so nothing is drawn under them; without an overlay the area is the
+ * whole width. Every colour and font comes from the theme tokens.
+ */
+.bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: env(titlebar-area-height, 44px);
+  padding-left: env(titlebar-area-x, 0px);
+  padding-right: calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%));
+  background: var(--canvas);
+  color: var(--ink);
+  app-region: drag;
+  user-select: none;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  /* The inset and the gap follow the bar's height, so the brand keeps its proportion (Q16). */
+  gap: calc(env(titlebar-area-height, 44px) * 8 / 44);
+  min-width: 0;
+  padding-inline: calc(env(titlebar-area-height, 44px) * 16 / 44);
+}
+
+.mark {
+  flex: none;
+  /* Sized from the bar's height, so it keeps its proportion at every page zoom (Q15). */
+  width: calc(env(titlebar-area-height, 44px) * 11 / 44);
+  height: calc(env(titlebar-area-height, 44px) * 21 / 44);
+  /* Wins over the SVG's stroke-width attribute; the path inherits it (non-scaling stroke). */
+  stroke-width: calc(env(titlebar-area-height, 44px) * 1.25 / 44);
+  color: var(--frost);
+}
+
+.wordmark {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-mark);
+  font-size: calc(env(titlebar-area-height, 44px) * 16 / 44);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .mark {
+    color: CanvasText;
+  }
+}
+
+/*
+ * The open Project's name (sh-s3). Its wrapper carries the `seixo` class, so the button gets the
+ * Seixo ring and outline; the wrapper still drags, and only the button is `no-drag`. Its sizes
+ * follow the bar's height, as the brand's do. A long name is cut here, never the brand.
+ */
+.project {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  /* A gap before the native buttons, sized like the brand's gap, so the focus ring stays clear. */
+  padding-inline-end: calc(env(titlebar-area-height, 44px) * 8 / 44);
+  background: none;
+}
+
+.name {
+  max-width: 100%;
+  height: calc(env(titlebar-area-height, 44px) * 28 / 44);
+  padding-inline: calc(env(titlebar-area-height, 44px) * 10 / 44);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-muted);
+  font: 500 calc(env(titlebar-area-height, 44px) * 13 / 44) / 1 var(--font-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  app-region: no-drag;
+}
+
+.name:hover {
+  color: var(--ink);
+}
+
+/* Under forced colours the resting name still reads as a button (the Seixo precedent). */
+@media (forced-colors: active) {
+  .name {
+    border: 1px solid ButtonText;
+  }
+}

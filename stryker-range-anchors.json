@@ -61,50 +61,74 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-list.tsx:50-56",
+    "entry": "apps/desktop/src/renderer/projects/choose-project.tsx:14-23",
+    "first": "      <h2 {...workHeading} className={styles[\"title\"]} tabIndex={-1}>",
+    "last": "      </p>"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/projects-list.tsx:59-65",
     "first": "function canOpen(project: Entry): boolean {",
     "last": "}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:81-81",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:83-363",
+    "first": "const inCentre = (element: Element | null) =>",
+    "last": "});"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:445-445",
     "first": "    conversationMemory.newEpoch();",
     "last": "    conversationMemory.newEpoch();"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:94-94",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:458-458",
     "first": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);",
     "last": "  }, [ready, attempt, refresh, clearProblem, conversationMemory]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:106-107",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:470-471",
     "first": "        activationId: result.activationId,",
     "last": "        readOnly: result.access === \"read-only\","
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:307-317",
-    "first": "      <ConversationMemoryProvider value={conversationMemory}>",
-    "last": "      </ConversationMemoryProvider>"
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:506-518",
+    "first": "    if (result.status === \"target-result\") {",
+    "last": "    }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:46-58",
-    "first": "  const idle = flow.screen.kind === \"idle\" && !removing;",
-    "last": "      {idle ? ("
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:712-724",
+    "first": "        <ConversationMemoryProvider value={conversationMemory}>",
+    "last": "        </ConversationMemoryProvider>"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:82-116",
-    "first": "  const upgradeProblem =",
-    "last": "          {upgradeProblem}"
+    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:38-131",
+    "first": "function healthTone(status: ProjectDatabaseHealth[\"status\"]): \"accepted\" | \"amber\" | \"fault\" {",
+    "last": "}"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/workspace-view.tsx:122-178",
-    "first": "",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:41-49",
+    "first": "  const regionShown = props.view?.mode === \"active\";",
+    "last": "    >"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:73-97",
+    "first": "  const { view, problem } = props;",
+    "last": "  );"
+  },
+  {
+    "config": "stryker.config.json",
+    "entry": "apps/desktop/src/renderer/workspace-view.tsx:101-149",
+    "first": "function ActiveWorkspace(",
     "last": "}"
   },
   {
@@ -127,7 +151,7 @@
   },
   {
     "config": "stryker.desktop-s6.config.json",
-    "entry": "apps/desktop/src/main/main.ts:89-99",
+    "entry": "apps/desktop/src/main/main.ts:123-133",
     "first": "let shutdownServices: DesktopServices | undefined;",
     "last": "    servicesAtShutdown()?.logger.error({ err: error }, \"SlopStop shutdown failed.\"),"
   },
@@ -139,7 +163,7 @@
   },
   {
     "config": "stryker.desktop-s6.config.json",
-    "entry": "apps/desktop/src/main/main.ts:384-384",
+    "entry": "apps/desktop/src/main/main.ts:548-548",
     "first": "  if (!desktopShutdown.accepting()) return;",
     "last": "  if (!desktopShutdown.accepting()) return;"
   },
@@ -181,7 +205,7 @@
   },
   {
     "config": "stryker.desktop-s7.config.json",
-    "entry": "apps/desktop/src/main/desktop-runtime.ts:173-196",
+    "entry": "apps/desktop/src/main/desktop-runtime.ts:183-206",
     "first": "  const bridgesLayer = Layer.effect(",
     "last": "  );"
   },
@@ -382,5 +406,83 @@
     "entry": "apps/harness/src/registration/registration-registry.ts:209-227",
     "first": "    stop: async () => {",
     "last": "    },"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:102-118",
+    "first": "  windowChromePorts: (logger) => ({",
+    "last": "  }),"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:252-257",
+    "first": "      const menuKeysStage = await proveMenuKeys(context);",
+    "last": "      }"
+  },
+  {
+    "config": "stryker.shell.config.json",
+    "entry": "apps/desktop/src/main/main.ts:289-316",
+    "first": "function armMenuKeysMarker(contents: WebContents) {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.shell.config.json",
+    "entry": "apps/desktop/src/main/main.ts:322-339",
+    "first": "function countLoads(contents: WebContents) {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:289-316",
+    "first": "function armMenuKeysMarker(contents: WebContents) {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:322-339",
+    "first": "function countLoads(contents: WebContents) {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:346-376",
+    "first": "function proveMenuKeys(",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:379-382",
+    "first": "function reportPackageSmokeStage(stage: string): void {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:399-399",
+    "first": "  reportPackageSmokeStage(failureStage);",
+    "last": "  reportPackageSmokeStage(failureStage);"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:435-442",
+    "first": "  const window = runtime.runSync(",
+    "last": "  );"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:531-533",
+    "first": "function setStartMenu(): void {",
+    "last": "}"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/main.ts:553-553",
+    "first": "  setStartMenu();",
+    "last": "  setStartMenu();"
+  },
+  {
+    "config": "stryker.port-foundation.config.json",
+    "entry": "apps/desktop/src/main/desktop-runtime.ts:208-218",
+    "first": "  const chromeLayer = Layer.effect(",
+    "last": "  );"
   }
 ]

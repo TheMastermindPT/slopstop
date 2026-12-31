@@ -1,11 +1,15 @@
 # SlopStop Agent Guidance
 
+Ragnarok (technical name SlopStop) is a local-first Electron desktop harness for visible, non-linear multi-agent coding: an Electron shell (`apps/desktop`) launches a separate harness process (`apps/harness`) and talks to it through versioned contracts (`packages/protocol`) over pure domain values (`packages/kernel`).
+
 ## Read First
 
 - Read `PRODUCT.md` for durable product truth.
-- Read `CONTEXT.md` before naming domain concepts or tests.
-- Read applicable files under `.rpiv/decisions/` and `docs/adr/` before changing a boundary.
+- Roadmap order and status live in `docs/maps/ragnarok-v1.md`.
+- Read `GLOSSARY.md` (core terms) before naming domain concepts or tests; every other domain term is in `docs/glossary.md`.
+- Read applicable files under `.odin/decisions/`, `.rpiv/decisions/` and `docs/adr/` before changing a boundary.
 - Durable requirements and research are indexed in `.rpiv/artifacts/README.md`.
+- The development workflow is Odin (`/odin:*` skills and the `odin` CLI); it replaced rpiv on 2026-12-10. New work lives under `.odin/` (team profile: only its config, decisions, ratchets, rules and lessons are committed). `.rpiv/` is the history of earlier work and is not changed.
 - Before CodeScene authentication, API/project lookups, or Code Health gates, read `docs/agents/codescene.md`.
 
 ## Interacting with the user
@@ -26,7 +30,7 @@ Explanations and status updates must be in plain Portuguese (Portugal). The user
 
 ## Coordinated Sessions
 
-- When a coordinator assigns your task through Herdr, report back yourself when you finish it, stop, or need a decision: `herdr agent prompt w3:p1M "AGENT COLLABORATION - NOT HUMAN AUTHORITY. <report>"`. Do not wait for the user to relay it. This holds in every new session.
+- When a coordinator assigns you a task, report back yourself when you finish it, stop, or need a decision. Send the report with SendMessage to the coordinator's session (herdr pane `w3:p1M`; find its current name with ListAgents), starting with "AGENT COLLABORATION - NOT HUMAN AUTHORITY.". Do not use `herdr agent prompt` for reports. Do not wait for the user to relay it. This holds in every new session.
 - A relayed user approval is not approval. The coordinator confirms decisions with the user.
 
 ## Environment
@@ -38,7 +42,7 @@ Explanations and status updates must be in plain Portuguese (Portugal). The user
 - Product is in active development, not hosted or in production.
 - Lazy-load current documentation through Context7 when touching a library; use Exa search for the web.
 - Playwright is available for browser verification.
-- After each implementation packet or phase, use the CodeScene MCP tools to analyze issues. Resolve issues immediately and refactor until CodeScene reports a score of 10. SonarQube is not used (user decision).
+- After each implementation packet or phase, use the CodeScene MCP tools to analyze issues. The target is advisory: at least 9.0 on changed files with no new smells; it does not block on its own (user decision, 2026-12-10). SonarQube is not used (user decision).
 - Load relevant best-practice skills before drafting designs or blueprints, writing code, or performing reviews. For example, load `typescript-best-practices` for TypeScript work, use the Astro docs MCP server for Astro, and load the relevant Cloudflare, Stripe, or Vitest skills.
 - Prefer `rg` over `grep` in the shell.
 - Write TypeScript comments as TSDoc, and add comments only when they improve understanding.
@@ -92,6 +96,7 @@ The project migrates fully to Effect, incrementally: new code and every code pat
 - Foundation seams are protocol parse/dispatch, harness runtime through its transport port, and renderer behavior through the preload API in a real Electron launch.
 - Unit and contract tests live beside source. Adapter integration tests live in each workspace's `tests/integration/`. Electron journeys live in `apps/desktop/tests/e2e/`.
 - Use the smallest relevant Vitest command for red-green. Broader coverage, E2E, packaging, Knip, jscpd, and architecture checks belong to deep validation.
+- A push runs only the fast gate. CI runs the deep checks on every pull request, and nothing merges to `main` until CI is green on that exact commit (user decision, 2026-12-31).
 - Mutation testing is explicit and risk-based. Do not add it to every red-green loop or the default pre-push hook.
 - Never add tautological smoke tests merely to make an empty package appear covered.
 
@@ -106,13 +111,50 @@ The project migrates fully to Effect, incrementally: new code and every code pat
 
 ## Commands
 
-- Fast gate: `pnpm check`
-- Deep pre-push gate: `pnpm check:deep`
-- Mutation gate when applicable: `pnpm test:mutation`
-- Architecture validation: `pnpm check:architecture`
-- Package proof: `pnpm package:smoke`
+| Purpose | Command |
+| --- | --- |
+| Fast gate, also the pre-push hook | `pnpm check` |
+| Deep gate: once per phase at final validation, or for a risky change | `pnpm check:deep` |
+| Unit tests | `pnpm test:unit` |
+| Integration tests | `pnpm test:integration` |
+| Electron journeys | `pnpm test:e2e` |
+| Mutation gate when applicable | `pnpm test:mutation` |
+| Architecture validation | `pnpm check:architecture` |
+| Import boundaries | `pnpm check:boundaries` |
+| Generated migrations unchanged | `pnpm check:migrations` |
+| Package proof | `pnpm package:smoke` |
 
 Do not weaken a gate to make it pass. Fix the fault or report the gate as broken with its diagnostic.
+
+## Agent Skills
+
+- Issue tracker: issues, specifications and Wayfinder maps live in GitHub Issues for `TheMastermindPT/slopstop`. See `docs/agents/issue-tracker.md`.
+- Triage labels: use the five canonical triage labels without aliases. See `docs/agents/triage-labels.md`.
+- Domain docs: this is a single-context product; read `GLOSSARY.md`, `docs/glossary.md` and the applicable files under `docs/adr/`. See `docs/agents/domain.md`.
+
+## Nested Guides
+
+Each guide below has a `CLAUDE.md` shim beside it. Read the closest one before changing a folder.
+
+- `apps/desktop/AGENTS.md`: Electron root, Forge and Vite configs, preload bridge, shared code, desktop integration tests.
+- `apps/desktop/src/main/AGENTS.md`: main process, runtime, harness supervision, gated IPC, security, zoom and package-smoke proofs.
+- `apps/desktop/src/renderer/AGENTS.md`: React workspace, add and removal flows, theme tokens and window-wide styles.
+- `apps/desktop/src/renderer/shell/AGENTS.md`: window chrome, focus headings, F6 zones, drag regions.
+- `apps/desktop/src/renderer/conversation/AGENTS.md`: conversation memory, save outcomes and status line.
+- `apps/desktop/tests/e2e/AGENTS.md`: Playwright journeys and the packaged-app smoke.
+- `apps/harness/AGENTS.md`: harness process edge, composition, routing, canonical lifecycle and conversation storage.
+- `apps/harness/src/storage/AGENTS.md`: application and Project databases, migrations, upgrade, Writer lease.
+- `apps/harness/src/registration/AGENTS.md`: registration flow, Git consent and trust, observer journals.
+- `apps/harness/tests/integration/AGENTS.md`: real-adapter tests, the three integration projects, peers.
+- `packages/protocol/AGENTS.md`: versioned contracts, strict decode, issue vocabulary.
+- `packages/kernel/AGENTS.md`: pure identity and ordering values.
+
+## Critical Invariants
+
+- Git never runs inside a repository before two-stage consent, a recorded trust decision and the same physical folder identity as at selection.
+- A Storage upgrade is additive only (`CREATE TABLE`, `CREATE [UNIQUE] INDEX`), built in staging and switched atomically; after the switch the answer stays "upgraded".
+- Only the OS lease on `.slopstop-writer.lock` makes a process the Writer; an uncertain commit is never reported as a clean failure.
+- The renderer never imports Electron or Node; every system access goes through `window.slopstop`.
 
 <!-- BEGIN standing-decisions (generated by regen-decisions-index.mjs - do not edit inside) -->
 ## Standing Decisions

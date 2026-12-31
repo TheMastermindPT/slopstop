@@ -23,6 +23,7 @@ test-results/
 
 # Application runtime state
 projects/
+!/apps/desktop/src/renderer/projects/
 *.log
 *.db-shm
 *.db-wal
@@ -48,3 +49,10 @@ projects/
 .DS_Store
 Thumbs.db
 Desktop.ini
+.odin/*
+!.odin/config.json
+!.odin/config.schema.json
+!.odin/decisions/
+!.odin/ratchets.json
+!.odin/rules/
+!.odin/lessons/

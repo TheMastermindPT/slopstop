@@ -5,7 +5,9 @@ import {
   CanonicalProjectSwitchResultSchema,
   decodeStrict,
   type HarnessStatus,
+  harnessFailureRows,
   type ProjectDatabaseHealth,
+  ProjectDatabaseHealthSchema,
   type ProjectListResult,
   ProjectListResultSchema,
   ProjectUpgradeRequestSchema,
@@ -18,6 +20,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { upgradeResultForRow } from "../shared/upgrade-result-fixtures.js";
 import { App } from "./app.js";
+import { RunaIcon, type RunaIconName } from "./icons/runa-icon.js";
 import { exposeApi, readyApi, readyStatus } from "./test-api.js";
 
 const olderId = "00000000-0000-4000-8000-000000000010";
@@ -89,12 +92,15 @@ function safeMode(
   });
 }
 
+/** A Project's activation in these tests: never the Project's own id, so a mix-up shows. */
+const activationOf = (projectId: string) => `a${projectId.slice(1)}`;
+
 function active(projectId: string): CanonicalProjectActivationResult {
   return decodeStrict(CanonicalProjectActivationResultSchema, {
     status: "active",
     request: { projectId },
     access: "read-write",
-    activationId: projectId,
+    activationId: activationOf(projectId),
     writerGeneration: 1,
   });
 }
@@ -146,6 +152,7 @@ function scripted(
   }>,
 ) {
   const calls: string[] = [];
+  const switchSources: CanonicalProjectSwitchResult["request"]["from"][] = [];
   let notify: ((status: HarnessStatus) => void) | undefined;
   const next = <Value,>(queue: Answer<Value>[] | undefined, name: string): Promise<Value> => {
     const answer = queue?.shift();
@@ -175,6 +182,7 @@ function scripted(
         return next(script.upgrade, "upgradeProject");
       },
       switchProject: (request) => {
+        switchSources.push(request.from);
         calls.push(`switch ${request.from.projectId} -> ${request.to.projectId}`);
         return next(script.switch, "switchProject");
       },
@@ -182,6 +190,8 @@ function scripted(
   );
   return {
     calls,
+    /** The activation each switch was made from. */
+    switchSources,
     projectCalls: () => calls.filter((call) => call !== "list"),
     /** The harness restarts: `ready` with a new attempt. */
     restart: async () => {
@@ -323,7 +333,7 @@ describe("updates a migration-required Project and opens it", () => {
         status: "target-result",
         sourceReleased: true,
         request: {
-          from: { projectId: otherId, activationId: otherId },
+          from: { projectId: otherId, activationId: activationOf(otherId) },
           to: olderRequest,
         },
         target: safeMode(olderId, migrationRequired),
@@ -558,7 +568,12 @@ describe("explains a failed update and retries it", () => {
     }
     const alert = await within(workspace()).findByRole("alert");
     expect(alert.textContent).toBe(notConfirmed);
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
+    // SL-B8: the error shows above the heading, so it comes first in the page's order.
+    const chooseHeading = within(workspace()).getByRole("heading", { name: "Choose a Project" });
+    expect(
+      alert.compareDocumentPosition(chooseHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(openButton().hasAttribute("disabled")).toBe(false);
   });
 
@@ -573,7 +588,7 @@ describe("explains a failed update and retries it", () => {
     await within(workspace()).findByText(safeModeMigration);
     await api.restart();
     await upgrade.release(upgraded);
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
     expect(api.projectCalls()).toEqual([`activate ${olderId}`, `upgrade ${olderId}`]);
     const button = await screen.findByRole("button", { name: openOlder });
     expect(button.hasAttribute("disabled")).toBe(false);
@@ -593,7 +608,7 @@ describe("explains a failed update and retries it", () => {
     await api.restart();
     await second.release(active(olderId));
     expect(within(workspace()).queryByText("Read-write")).toBeNull();
-    expectNoPanel("No Project selected");
+    expectNoPanel("Choose a Project");
   });
 
   it("keeps a newer open guarded when a stale upgrade settles", async () => {
@@ -674,7 +689,7 @@ describe("explains a failed update and retries it", () => {
     const remove = screen.getByRole("button", { name: "Remove repo-a from list" });
     expect(remove.getAttribute("aria-disabled")).toBe("true");
     await user.click(remove);
-    expect(within(workspace()).queryByText("Remove from list")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText(busyReason)).toBeTruthy();
     await upgrade.release(failed);
     expectPanel(failed);
@@ -717,7 +732,9 @@ describe("clears the update panel", () => {
   it("when the remove flow starts and is cancelled", async () => {
     const { user } = await withPanel();
     await user.click(screen.getByRole("button", { name: "Remove repo-a from list" }));
-    await user.click(within(workspace()).getByRole("button", { name: "Cancel" }));
+    const cancels = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Cancel" });
+    await user.click(cancels[1] as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(within(workspace()).queryByText(sentence)).toBeNull();
   });
 
@@ -725,5 +742,566 @@ describe("clears the update panel", () => {
     const { api } = await withPanel();
     await api.restart();
     expect(within(workspace()).queryByText(sentence)).toBeNull();
+  });
+});
+
+const alphaId = "55555555-5555-4555-8555-555555555555";
+const betaId = "66666666-6666-4666-8666-666666666666";
+const oldDbId = "77777777-7777-4777-8777-777777777777";
+
+/** A listed, registered Project with a name. */
+const named = (projectId: string, name: string) => ({ ...registeredOther, projectId, name });
+
+/** "alpha", "beta" and "old-db"; what a row says of its storage plays no part in these tests. */
+const namedList = decodeStrict(ProjectListResultSchema, {
+  status: "listed",
+  projects: [named(alphaId, "alpha"), named(betaId, "beta"), named(oldDbId, "old-db")],
+  hiddenCount: 0,
+});
+
+const storageSentence = "Storage needs attention before this Project can be used.";
+const updating = "Updating Project…";
+const missing = {
+  status: "missing",
+  diagnostic: { code: "DATABASE_MISSING", message: "Database missing" },
+} as const;
+const corrupt = {
+  status: "corrupt",
+  diagnostic: { code: "DATABASE_CORRUPT", message: "Database corrupt" },
+} as const;
+
+/** Renders the app over `namedList` and opens "old-db". */
+async function openOldDb(script: Omit<Parameters<typeof scripted>[0], "list">) {
+  const api = scripted({ list: namedList, ...script });
+  render(<App />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Open Project old-db" }));
+  return { api, user };
+}
+
+const cardName = { name: "Writes unavailable" };
+const findCard = () => within(workspace()).findByRole("region", cardName);
+const queryCard = () => within(workspace()).queryByRole("region", cardName);
+
+/** One database's line in the card: its tone and the texts it reads, in order. */
+function databaseLine(card: HTMLElement, database: "Canonical" | "Runtime") {
+  const line = within(card).getByText(database).closest("[data-tone]");
+  if (!(line instanceof HTMLElement)) throw new Error(`No line for ${database}`);
+  const texts = Array.from(line.querySelectorAll("*"))
+    .filter((element) => element.childElementCount === 0 && element.textContent !== "")
+    .map((element) => element.textContent);
+  return { tone: line.dataset["tone"], texts };
+}
+
+describe("SM-B1: a Project in safe mode says why in a card", () => {
+  it("SM-B1: shows the head, the sentence and a line for each database", async () => {
+    const { api } = await openOldDb({
+      activate: [
+        safeMode(
+          oldDbId,
+          {
+            status: "migration-required",
+            diagnostic: {
+              code: "DATABASE_MIGRATION_REQUIRED",
+              message: "Database migration is required.",
+            },
+          },
+          missing,
+        ),
+      ],
+    });
+    const card = await findCard();
+    const view = within(workspace());
+    expect(view.getByRole("heading", { level: 2, name: "Project old-db" }).id).toBe("ws-heading");
+    expect(
+      view.getByText("Safe mode · Canonical migration required · Runtime missing"),
+    ).toBeTruthy();
+    expect(view.getByText(oldDbId)).toBeTruthy();
+    expect(within(card).getByRole("heading", { level: 3, ...cardName })).toBeTruthy();
+    expect(within(card).getByText(storageSentence)).toBeTruthy();
+    expect(databaseLine(card, "Canonical")).toEqual({
+      tone: "amber",
+      texts: [
+        "Canonical",
+        "Migration required",
+        "Database migration is required.",
+        "DATABASE_MIGRATION_REQUIRED",
+      ],
+    });
+    expect(databaseLine(card, "Runtime")).toEqual({
+      tone: "fault",
+      texts: ["Runtime", "Missing", "Database missing", "DATABASE_MISSING"],
+    });
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(card.textContent).not.toContain(updating);
+    expect(api.projectCalls()).toEqual([`activate ${oldDbId}`]);
+  });
+
+  it.each([
+    ["healthy", undefined, "Healthy", "accepted"],
+    ["migration-required", "DATABASE_MIGRATION_REQUIRED", "Migration required", "amber"],
+    ["recovery-required", "DATABASE_RECOVERY_REQUIRED", "Recovery required", "amber"],
+    ["missing", "DATABASE_MISSING", "Missing", "fault"],
+    ["corrupt", "DATABASE_CORRUPT", "Corrupt", "fault"],
+    ["identity-conflict", "DATABASE_IDENTITY_CONFLICT", "Identity conflict", "fault"],
+    ["unsupported-newer", "DATABASE_UNSUPPORTED_NEWER", "Unsupported newer", "fault"],
+    ["unavailable", "DATABASE_UNAVAILABLE", "Unavailable", "fault"],
+    ["broken", "DATABASE_BROKEN", "Broken", "fault"],
+  ] as const)("SM-B1: reads a %s database", async (status, code, words, tone) => {
+    const message = `The harness's reason for ${status}.`;
+    const runtime = decodeStrict(
+      ProjectDatabaseHealthSchema,
+      code === undefined ? { status } : { status, diagnostic: { code, message } },
+    );
+    // Beside a healthy runtime the canonical database is corrupt, so no update starts.
+    const canonical = code === undefined ? corrupt : migrationRequired;
+    await openOldDb({ activate: [safeMode(oldDbId, canonical, runtime)] });
+    expect(databaseLine(await findCard(), "Runtime")).toEqual({
+      tone,
+      texts: code === undefined ? ["Runtime", words] : ["Runtime", words, message, code],
+    });
+  });
+});
+
+/** A switch answer from "alpha"; the schema checks it. */
+const switchAnswer = (to: string, answer: object) =>
+  decodeStrict(CanonicalProjectSwitchResultSchema, {
+    request: {
+      from: { projectId: alphaId, activationId: activationOf(alphaId) },
+      to: { projectId: to },
+    },
+    ...answer,
+  });
+
+const releaseReason = "Project activation resources could not be released.";
+const releaseReference = "Reference: PROJECT_STORAGE_RELEASE_FAILED";
+const releaseSentence = "This Project could not be closed, so writes stay unavailable.";
+const releaseFailed = switchAnswer(betaId, {
+  status: "release-failed",
+  diagnostic: { code: "PROJECT_STORAGE_RELEASE_FAILED", message: releaseReason, retryable: true },
+});
+const staleActivation = switchAnswer(betaId, {
+  status: "stale-activation",
+  diagnostic: {
+    code: "PROJECT_ACTIVATION_STALE",
+    message: "The activation is stale.",
+    retryable: false,
+  },
+});
+
+/** Opens "alpha" read-write, then asks for another Project: the first switch. */
+async function openAlphaThen(
+  name: "beta" | "old-db",
+  script: Omit<Parameters<typeof scripted>[0], "list" | "activate">,
+) {
+  const api = scripted({ list: namedList, activate: [active(alphaId)], ...script });
+  render(<App />);
+  const user = userEvent.setup();
+  const ask = async (project: string) =>
+    user.click(await screen.findByRole("button", { name: `Open Project ${project}` }));
+  await ask("alpha");
+  await within(workspace()).findByRole("heading", { name: "Project alpha" });
+  await ask(name);
+  return { api, ask };
+}
+
+const alertTexts = () => screen.queryAllByRole("alert").map((alert) => alert.textContent);
+
+describe("SM-B2: a Project that could not be closed says so in its card", () => {
+  it("SM-B2: shows its own sentence, the reason and the reference", async () => {
+    await openAlphaThen("beta", { switch: [releaseFailed] });
+    const card = await findCard();
+    const view = within(workspace());
+    expect(view.getByRole("heading", { level: 2, name: "Project alpha" })).toBeTruthy();
+    expect(view.getByText("Release failed — writes unavailable")).toBeTruthy();
+    expect(screen.queryByText(storageSentence)).toBeNull();
+    expect(within(card).getByText(releaseSentence)).toBeTruthy();
+    expect(within(within(card).getByRole("alert")).getByText(releaseReason)).toBeTruthy();
+    expect(within(card).getByText(releaseReference)).toBeTruthy();
+    expect(card.querySelector("[data-tone]")).toBeNull();
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(screen.getAllByText(releaseReason, { exact: false })).toHaveLength(1);
+  });
+
+  it("SM-B2: drops the reason when a new selection starts, and shows only the new failure", async () => {
+    const second = gate<CanonicalProjectSwitchResult>();
+    const { ask } = await openAlphaThen("beta", { switch: [releaseFailed, second.promise] });
+    await within(workspace()).findByText(releaseReason);
+    await ask("beta");
+    expect(within(await findCard()).getByText(releaseSentence)).toBeTruthy();
+    expect(screen.queryByText(releaseReason)).toBeNull();
+    expect(screen.queryByText(releaseReference)).toBeNull();
+    expect(alertTexts()).toEqual([]);
+    await second.release(staleActivation);
+    expect(alertTexts()).toEqual(["The activation is stale."]);
+    expect(queryCard()).toBeNull();
+  });
+});
+
+const needsUpdate = safeMode(oldDbId, migrationRequired);
+const failedWith = (row: (typeof rows)[keyof typeof rows]) =>
+  upgradeResultForRow(decodeStrict(ProjectUpgradeRequestSchema, { projectId: oldDbId }), row);
+const openOldDbCalls = [`activate ${oldDbId}`, `upgrade ${oldDbId}`];
+
+/** The elements a screen reader is told about that hold this text. */
+const announcers = (text: string) =>
+  Array.from(document.querySelectorAll("[aria-live], [role=status], [role=alert]")).filter(
+    (element) => element.textContent?.includes(text),
+  );
+
+describe("SM-B3: the card shows a running update and the progress paragraph announces it", () => {
+  it("SM-B3: shows the running line, hidden from a screen reader", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [gate<ProjectUpgradeResult>().promise] });
+    const card = await findCard();
+    const line = within(card).getByText(updating);
+    expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(progress().textContent).toBe(updating);
+    expect(announcers(updating)).toEqual([progress()]);
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
+  it("SM-B3: shows no running line while another Project opens", async () => {
+    const { user } = await openOldDb({
+      activate: [safeMode(oldDbId, corrupt), gate<CanonicalProjectActivationResult>().promise],
+    });
+    await findCard();
+    await user.click(screen.getByRole("button", { name: "Open Project alpha" }));
+    expect(progress().textContent).toBe("Opening Project…");
+    expect((await findCard()).textContent).not.toContain(updating);
+  });
+
+  it("SM-B3: leaves with the card once the Project opens read-write", async () => {
+    const upgrade = gate<ProjectUpgradeResult>();
+    const { api } = await openOldDb({
+      activate: [needsUpdate, active(oldDbId)],
+      upgrade: [upgrade.promise],
+    });
+    await findCard();
+    await upgrade.release(
+      decodeStrict(ProjectUpgradeResultSchema, {
+        ...upgraded,
+        request: { projectId: oldDbId },
+      }),
+    );
+    await within(workspace()).findByText("Read-write");
+    expect(queryCard()).toBeNull();
+    expect(api.projectCalls()).toEqual([...openOldDbCalls, `activate ${oldDbId}`]);
+  });
+
+  it("SM-B3: shows the running line again, and no problem, after Try again", async () => {
+    const { user } = await openOldDb({
+      activate: [needsUpdate],
+      upgrade: [failedWith(rows.verificationFailed), gate<ProjectUpgradeResult>().promise],
+    });
+    await within(workspace()).findByText(sentence);
+    await retry(user);
+    expect(within(await findCard()).getByText(updating)).toBeTruthy();
+    expect(screen.queryByText(sentence)).toBeNull();
+    expect(alertTexts()).toEqual([]);
+  });
+});
+
+describe("SM-B4: a failed update shows inside the card", () => {
+  /** The alert's three lines, read inside the card; it is the page's only alert. */
+  async function expectProblemInCard(code: string, message: string) {
+    await within(workspace()).findByText(message);
+    const card = await findCard();
+    const alert = within(card).getByRole("alert");
+    expect(Array.from(alert.children, (line) => line.textContent)).toEqual([
+      "This Project could not be updated. Your data is intact.",
+      message,
+      `Reference: ${code}`,
+    ]);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    return card;
+  }
+
+  it("SM-B4: shows the problem, then Try again with focus, beside the database lines", async () => {
+    await openOldDb({
+      activate: [needsUpdate],
+      upgrade: [failedWith(rows.verificationFailed)],
+    });
+    const card = await expectProblemInCard(
+      "PROJECT_UPGRADE_VERIFICATION_FAILED",
+      "The upgraded copy did not match the original data.",
+    );
+    const buttons = within(card).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["Try again"]);
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(databaseLine(card, "Canonical").tone).toBe("amber");
+    expect(databaseLine(card, "Runtime").tone).toBe("accepted");
+    expect(card.textContent).not.toContain(updating);
+  });
+
+  it("SM-B4: offers no Try again when the same request cannot succeed", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.unsupported)] });
+    const card = await expectProblemInCard("PROJECT_UPGRADE_UNSUPPORTED", rows.unsupported.message);
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(document.activeElement).toBe(within(card).getByText(sentence));
+  });
+
+  it("SM-B4: shows a false success as a broken update, inside the card", async () => {
+    await openOldDb({
+      activate: [needsUpdate, needsUpdate],
+      upgrade: [
+        decodeStrict(ProjectUpgradeResultSchema, {
+          status: "not-required",
+          request: { projectId: oldDbId },
+        }),
+      ],
+    });
+    await expectProblemInCard("PROJECT_STORAGE_BROKEN", rows.storageBroken.message);
+  });
+
+  it("SM-B4: moves focus into a second failure with another code", async () => {
+    const { user } = await openOldDb({
+      activate: [needsUpdate],
+      upgrade: [failedWith(rows.verificationFailed), failedWith(rows.unsupported)],
+    });
+    await within(workspace()).findByText(sentence);
+    await retry(user);
+    const card = await expectProblemInCard("PROJECT_UPGRADE_UNSUPPORTED", rows.unsupported.message);
+    expect(document.activeElement).toBe(within(card).getByText(sentence));
+  });
+});
+
+describe("SM-B5: a switch that did not release the open Project keeps it open", () => {
+  const fromAlpha = { projectId: alphaId, activationId: activationOf(alphaId) };
+  const notReleased = (target: CanonicalProjectActivationResult) =>
+    switchAnswer(oldDbId, { status: "target-result", sourceReleased: false, target });
+  const readOnly = decodeStrict(CanonicalProjectActivationResultSchema, {
+    status: "active",
+    request: { projectId: oldDbId },
+    access: "read-only",
+    activationId: activationOf(oldDbId),
+    writerGeneration: null,
+    diagnostic: {
+      code: "WRITER_UNAVAILABLE",
+      message: "Another SlopStop process holds Project write authority.",
+      retryable: true,
+    },
+  });
+
+  it.each([
+    ["safe mode that needs an update", needsUpdate],
+    ["safe mode with no update to run", safeMode(oldDbId, corrupt)],
+    ["active read-write", active(oldDbId)],
+    ["active read-only", readOnly],
+  ])("SM-B5: keeps alpha open when the target is %s", async (_name, target) => {
+    const { api, ask } = await openAlphaThen("old-db", {
+      switch: [notReleased(target), staleActivation],
+      upgrade: [failedWith(rows.verificationFailed)],
+    });
+    await screen.findByRole("alert");
+    const view = within(workspace());
+    expect(view.getByRole("heading", { name: "Project alpha" })).toBeTruthy();
+    expect(view.getByText("Read-write")).toBeTruthy();
+    expect(view.getByRole("textbox", { name: "Message" })).toBeTruthy();
+    expect(alertTexts()).toEqual([notConfirmed]);
+    expect(queryCard()).toBeNull();
+    expect(upgradeCalls(api.calls)).toEqual([]);
+
+    await ask("beta");
+    await screen.findByText("The activation is stale.");
+    expect(api.switchSources).toEqual([fromAlpha, fromAlpha]);
+    expect(api.projectCalls()).toEqual([
+      `activate ${alphaId}`,
+      `switch ${alphaId} -> ${oldDbId}`,
+      `switch ${alphaId} -> ${betaId}`,
+    ]);
+  });
+
+  it("SM-B5: keeps a Project that could not be closed, without its earlier reason", async () => {
+    const { api, ask } = await openAlphaThen("beta", {
+      switch: [releaseFailed, notReleased(needsUpdate), staleActivation],
+      upgrade: [failedWith(rows.verificationFailed)],
+    });
+    await within(workspace()).findByText(releaseReason);
+    await ask("old-db");
+    await screen.findByText(notConfirmed);
+    expect(within(workspace()).getByRole("heading", { name: "Project alpha" })).toBeTruthy();
+    expect(within(await findCard()).getByText(releaseSentence)).toBeTruthy();
+    expect(screen.queryByText(releaseReason)).toBeNull();
+    expect(screen.queryByText(releaseReference)).toBeNull();
+    expect(alertTexts()).toEqual([notConfirmed]);
+    expect(upgradeCalls(api.calls)).toEqual([]);
+
+    await ask("beta");
+    await screen.findByText("The activation is stale.");
+    expect(api.switchSources).toEqual([fromAlpha, fromAlpha, fromAlpha]);
+  });
+
+  it("SM-B5: presents the target of an answer that does not say whether alpha was released", async () => {
+    const { api, ask } = await openAlphaThen("old-db", {
+      switch: [
+        switchAnswer(oldDbId, { status: "target-result", target: active(oldDbId) }),
+        decodeStrict(CanonicalProjectSwitchResultSchema, {
+          ...staleActivation,
+          request: {
+            from: { projectId: oldDbId, activationId: activationOf(oldDbId) },
+            to: { projectId: betaId },
+          },
+        }),
+      ],
+    });
+    await within(workspace()).findByRole("heading", { name: "Project old-db" });
+    expect(alertTexts()).toEqual([]);
+    await ask("beta");
+    await screen.findByText("The activation is stale.");
+    expect(api.switchSources).toEqual([
+      fromAlpha,
+      { projectId: oldDbId, activationId: activationOf(oldDbId) },
+    ]);
+  });
+});
+
+describe("SV-B2: a refused target leaves the next switch with the Project that stayed open", () => {
+  it("SV-B2: switches from alpha again, with no second activate call", async () => {
+    const request = { from: { projectId: alphaId, activationId: activationOf(alphaId) } };
+    const refused = switchAnswer(betaId, {
+      status: "target-result",
+      sourceReleased: false,
+      target: {
+        status: "unavailable",
+        request: { projectId: betaId },
+        diagnostic: {
+          code: "PROJECT_STORAGE_UNAVAILABLE",
+          message: "Target unavailable",
+          retryable: true,
+        },
+      },
+    });
+    const { api, ask } = await openAlphaThen("beta", { switch: [refused, staleActivation] });
+    expect((await screen.findByRole("alert")).textContent).toContain("Target unavailable");
+    expect(within(workspace()).getByRole("heading", { name: "Project alpha" })).toBeTruthy();
+
+    await ask("beta");
+    await screen.findByText("The activation is stale.");
+    expect(api.switchSources).toEqual([request.from, request.from]);
+    expect(api.projectCalls()).toEqual([
+      `activate ${alphaId}`,
+      `switch ${alphaId} -> ${betaId}`,
+      `switch ${alphaId} -> ${betaId}`,
+    ]);
+  });
+});
+
+describe("SM-B6: every other failed switch keeps the centre's error line", () => {
+  it.each([
+    ["stale-activation", "PROJECT_ACTIVATION_STALE", "The activation is stale."],
+    ["inactive", "PROJECT_INACTIVE", "No Project is active for switching."],
+    ["project-mismatch", "PROJECT_NOT_ACTIVE", "The switch source Project is not active."],
+    [
+      "coordinator-unavailable",
+      "PROJECT_COORDINATOR_UNAVAILABLE",
+      "Canonical Project coordination is unavailable.",
+    ],
+  ])("SM-B6: says why after %s, with no card", async (status, code, message) => {
+    await expectErrorLine(status, { code, message, retryable: false });
+  });
+
+  it("SM-B6: says why after broken, with no card", async () => {
+    await expectErrorLine("broken", harnessFailureRows.HARNESS_INTERNAL_FAILURE);
+  });
+
+  async function expectErrorLine(
+    status: string,
+    diagnostic: Readonly<{ code: string; message: string; retryable: boolean }>,
+  ) {
+    const { message } = diagnostic;
+    await openAlphaThen("beta", { switch: [switchAnswer(betaId, { status, diagnostic })] });
+    await screen.findByText(message);
+    expect(within(workspace()).getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(alertTexts()).toEqual([message]);
+    expect(queryCard()).toBeNull();
+  }
+});
+
+describe("SV-B1: the safe-mode card and each state in it carry their icon", () => {
+  const names = ["triangle-alert", "circle-x", "rotate-ccw", "loader-circle"] as const;
+
+  /** The names of the icons inside `element`, in order; each must be hidden. */
+  function icons(element: Element): (RunaIconName | undefined)[] {
+    const drawn = render(names.map((name) => <RunaIcon key={name} name={name} />));
+    const staves = Array.from(drawn.container.querySelectorAll("path"), (path) =>
+      path.getAttribute("d"),
+    );
+    drawn.unmount();
+    return Array.from(element.querySelectorAll("svg"), (svg) => {
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+      return names[staves.indexOf(svg.querySelector("path")?.getAttribute("d") ?? "")];
+    });
+  }
+
+  it("SV-B1: marks the card, the failure and Try again", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.verificationFailed)] });
+    await within(workspace()).findByText(sentence);
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "circle-x", "rotate-ccw"]);
+    expect(icons(within(card).getByRole("alert"))).toEqual([]);
+    expect(icons(within(card).getByRole("button", { name: "Try again" }))).toEqual(["rotate-ccw"]);
+  });
+
+  it("SV-B1: marks the running line", async () => {
+    await openOldDb({
+      activate: [needsUpdate],
+      upgrade: [gate<ProjectUpgradeResult>().promise],
+    });
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "loader-circle"]);
+    expect(icons(within(card).getByText(updating))).toEqual(["loader-circle"]);
+  });
+
+  it("SV-B1: marks a failure that cannot be tried again, with no button", async () => {
+    await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.unsupported)] });
+    await within(workspace()).findByText(sentence);
+    expect(icons(await findCard())).toEqual(["triangle-alert", "circle-x"]);
+  });
+
+  it("SV-B1: marks a failed release while its reason shows", async () => {
+    const { ask } = await openAlphaThen("beta", {
+      switch: [releaseFailed, gate<CanonicalProjectSwitchResult>().promise],
+    });
+    const card = await findCard();
+    expect(icons(card)).toEqual(["triangle-alert", "circle-x"]);
+    await ask("old-db");
+    expect(screen.queryByText(releaseReason)).toBeNull();
+    expect(icons(await findCard())).toEqual(["triangle-alert"]);
+  });
+});
+
+describe("TG-B6: an answer from before a new harness connection changes nothing", () => {
+  it("TG-B6: drops a switch answered after a new connection", async () => {
+    const switching = gate<CanonicalProjectSwitchResult>();
+    const { api } = await openAlphaThen("beta", { switch: [switching.promise] });
+    expect(progress().textContent).toBe("Opening Project…");
+    await api.restart();
+    await switching.release(
+      switchAnswer(betaId, {
+        status: "target-result",
+        sourceReleased: true,
+        target: active(betaId),
+      }),
+    );
+    const view = within(workspace());
+    expect(view.getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(view.queryByRole("heading", { name: "Project beta" })).toBeNull();
+  });
+
+  it("TG-B6: drops an open rejected after a new connection", async () => {
+    let reject: (reason: Error) => void = () => undefined;
+    const opening = new Promise<CanonicalProjectActivationResult>((_resolve, fail) => {
+      reject = fail;
+    });
+    const api = scripted({ list: namedList, activate: [opening] });
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open Project alpha" }));
+    expect(progress().textContent).toBe("Opening Project…");
+    await api.restart();
+    await act(async () => reject(new Error("IPC call failed")));
+    const view = within(workspace());
+    expect(view.getByRole("heading", { name: "Choose a Project" })).toBeTruthy();
+    expect(alertTexts()).toEqual([]);
   });
 });

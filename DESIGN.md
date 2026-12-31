@@ -221,8 +221,8 @@ The world is carbon and graphite. Four state colours each carry exactly one mean
 
 ### Neutral
 - **Canvas** (canvas): the app background, the rail, the Attention sidebar and the right panel.
-- **Iron** (iron): the central work area: Conversation, Map, Decisions.
-- **Forged** (forged): cards, selected rows, the active rail item, the hover fill of ghost buttons.
+- **Iron** (iron): the central work area: Conversation, Map, Decisions; and a sidebar while it is over the centre (below 860px).
+- **Forged** (forged): cards, selected rows, the active rail item (no fill while its sidebar is closed), the hover fill of ghost buttons.
 - **Plate** (plate): borderless fills for fields, secondary buttons, chips and counts, plus quotes ("Came from").
 - **Line Subtle** (line-subtle) and **Line Strong** (line-strong): separators inside cards and lists, map edges, and dashed outlines for stubs and "not specified" items.
 - **Ink** (ink), **Ink Muted** (ink-muted) and **Ink Dim** (ink-dim): three text roles only: what you read, resting icons, and secondary text (times, provenance, meta).
@@ -276,7 +276,7 @@ Conversation content sits in one centred column with a measure of 720px; the hea
 Breakpoints:
 - **Below 1280px:** the rail loses its labels; the sidebar narrows to 248px and the panel to 320px.
 - **Below 1100px:** the right panel becomes an overlay and starts closed; the Decisions detail stacks under its board.
-- **Below 860px:** the sidebar hides.
+- **Below 860px:** the sidebar hides. The rail's current item opens it over the centre, beside the rail and under the harness strip, and closes it again; Esc, a press on the dimmed centre, opening a Project and focus moving into the centre close it too. It starts open while no Project is in view. Over the centre it stands on iron with the left overlay shadow, and the centre is dimmed with canvas at 45%. Below 480px it stacks above the centre, on canvas, and nothing is dimmed.
 
 The map is a derived layered graph. Rows come from dependencies, with at most 3 nodes per row and visible wrapping; nodes shrink to fit when the panel opens. Edges are routed orthogonally in the gaps between rows and never cross a node or its text.
 
@@ -286,17 +286,18 @@ Depth comes from tonal steps (canvas, then iron, then forged, then plate) and fr
 
 ### Shadow Vocabulary
 - **Soft lift** (`box-shadow: 0 10px 28px -14px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(236 239 241 / 0.04)`): cards, checkpoints, map nodes, theme groups, quotes, notices, the user's message, code blocks, menus.
-- **Row lift** (`box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.9)`): the current Attention item and the active rail item.
+- **Row lift** (`box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.9)`): the current Attention item and the active rail item, except while its sidebar is closed.
 - **Button lift** (`box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(236 239 241 / 0.05)`): secondary buttons.
 - **Frost lift** (`box-shadow: 0 6px 16px -8px rgb(156 201 224 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.35)`): the primary and Send buttons.
 - **Composer lift** (`box-shadow: 0 10px 28px -14px rgb(0 0 0 / 0.9)`): the message field above the stream.
 - **Overlay** (`box-shadow: -24px 0 48px -12px rgb(0 0 0 / 0.8)`): the right panel as an overlay on narrow windows.
+- **Left overlay** (`box-shadow: 24px 0 48px -12px rgb(0 0 0 / 0.8)`): the sidebar over the centre below 860px. It falls on the centre only, never on the harness strip or the title bar.
 - **Focus ring** (`box-shadow: 0 0 0 1.5px frost, 0 0 0 5px rgb(156 201 224 / 0.22)`, with `outline: 2px solid transparent; outline-offset: 2px`): every focusable control and every field. On frost-filled buttons a 2px canvas gap separates the ring from the fill (`0 0 0 2px canvas, 0 0 0 3.5px frost, 0 0 0 7px rgb(156 201 224 / 0.22)`). Under forced colours the shadow disappears and the transparent outline is painted in the system colour.
 
 ### Named Rules
 **The Brand Moment Rule.** The fire-and-ice glow (ember top-left, frost bottom-right) and the ash belong to the startup screen only. The eclipse is reserved for big moments: startup, empty states, loading and recovery. Daily working screens carry no background glow. The eclipse is an ornament, never a domain object.
 
-**The Soft Stone Rule.** Separate regions with tone and soft lift, not with boxes inside boxes. An outline appears only to carry meaning: an ember frame for "needs you", a blood outline for broken, a frost border for selection, a dashed line for another Strand or something not yet specified.
+**The Soft Stone Rule.** Separate regions with tone and soft lift, not with boxes inside boxes. An outline appears only to carry meaning: an ember frame for "needs you", a blood outline for broken, a frost border for selection, a dashed line for another Strand or something not yet specified, a line-strong edge for the active rail item while its sidebar is closed.
 
 ## Shapes
 
@@ -339,7 +340,7 @@ Soft and calm: pill-shaped, recessive at rest, clear on interaction.
 - **Edit field (decision wording):** plate fill, 14px corners, the focus ring while editing.
 
 ### Navigation
-- **Rail:** Runa icons at one stroke width (1.5), with labels at 1280px and wider. The active item is a forged fill with 12px corners and the row lift; Attention is the Kenaz (torch) rune mark with an ember count of actionable items.
+- **Rail:** Runa icons at one stroke width (1.5), with labels at 1280px and wider. The active item is a forged fill with 12px corners and the row lift; while its sidebar is closed (below 860px) it has no fill and a 1px line-strong edge instead, and the focus ring alone under focus. Attention is the Kenaz (torch) rune mark with an ember count of actionable items.
 - **Centre tabs:** dim text that turns ink when active, with a 1px frost underline. Temporary tabs carry a close button and mark the current page.
 - **Scope breadcrumb:** a pill with Project › scope, plus a branch pill in Cascadia.
 
@@ -351,7 +352,7 @@ Soft and calm: pill-shaped, recessive at rest, clear on interaction.
 - **Run timeline (approved 2026-10-10, #121):** The Run timeline shows the Supervisor and every agent of the Runs in progress, on one shared clock, grouped by Waypoint (Supervisor on top; in each Waypoint the Forger first, then Workers with their role marks). It lives on the Runs page, above the list. A Waypoint filter dims the other Waypoints (their waits stay ember and their failures stay blood at full strength), keeps the Supervisor lane visible with steps about other Waypoints at half light, and never changes the time scale. A dialogue shows as a linked pair of spans that ends in its closing state (agreement, no agreement, needs you). Waits for the person are ember and failures are blood. Every step shows its time, task and cost in dollars and tokens on hover and on keyboard focus; the timeline is one Tab stop with arrow-key navigation.
 - **Waypoint Changes tab (approved 2026-10-10, #121):** its own tab; the panel widens to 480px while it is open. It opens on the Run that waits for the person, else the one writing. Each file row carries the Worker role mark and, on hover and focus, the Worker name. A file above 800 changed lines shows a summary only. Broken never reads as "no changes".
 - **Window chrome and notifications (approved 2026-10-10, #121):** native Windows caption buttons through `titleBarOverlay` inside the dark rune title bar (Snap layouts kept). No tray icon in v1: minimised, Runs keep working; closing the window asks, then pauses Runs at a safe checkpoint. Windows toasts only for needs-you, broken, plan at 80% (once per usage window) and a proposed architecture review, never model text; the toast follows Do Not Disturb, while our own per-event sound always plays. Hide-details on the lock screen is on by default ("Ragnarok needs you"). The taskbar flashes only for broken and plan at 100%. One event never raises both an in-app toast and a Windows toast.
-- **First use and accessibility baseline (approved 2026-10-10, #121):** first use runs data copy (only when the old SlopStop folder exists; repeated failure offers "Start from scratch" behind a confirmation and never deletes the old folder) → billing (skippable; Attention reminds before the first Run) → default model (Opus 5.5 preselected) → crash reports (off until consent) → first Project. Sounds are not a setup step: after the first real Run sound a toast offers Turn off or Keep. Text follows the Windows Text size setting; toasts pause on hover or focus and stay 12s with a screen reader; under reduced motion the map zoom becomes a 120ms fade; the stronger focus ring and the 12-point accessibility checklist apply to every slice from the React port onward.
+- **First use and accessibility baseline (approved 2026-10-10, #121):** first use runs data copy (only when the old SlopStop folder exists; repeated failure offers "Start from scratch" behind a confirmation and never deletes the old folder) → billing (skippable; Attention reminds before the first Run) → default model (Opus 5.6 preselected) → crash reports (off until consent) → first Project. Sounds are not a setup step: after the first real Run sound a toast offers Turn off or Keep. Text follows the Windows Text size setting; toasts pause on hover or focus and stay 12s with a screen reader; under reduced motion the map zoom becomes a 120ms fade; the stronger focus ring and the 12-point accessibility checklist apply to every slice from the React port onward.
 - **App icon (candidate, 2026-10-10, #121):** the Raidho rune in frost on a carbon plate (candidate B), hand-tuned at 16/20/24px before the .ico.
 
 ## Do's and Don'ts

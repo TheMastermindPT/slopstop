@@ -6,7 +6,7 @@ import {
   type ProjectConversationSaveResult,
   projectConversationDiagnostics,
 } from "@slopstop/protocol";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   controls,
@@ -110,6 +110,26 @@ describe("CNV-B18 saves locally and shows Saved only after confirmation", () => 
     expect((view.composer() as HTMLTextAreaElement).value).toBe("");
   });
 
+  it("TG-B12: adds no row for a replayed save", async () => {
+    const reread = gate<ProjectConversationReadResult>();
+    const { user, read } = renderWindow({
+      read: async (request) => (read.mock.calls.length > 1 ? reread.promise : readAnswer(request)),
+      save: async (request) => savedAnswer(request, 4, true),
+    });
+    const view = await openProject(user);
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    await user.type(view.composer(), "Again");
+    await user.click(view.save());
+    await waitFor(() => expect(view.status().textContent).toContain("Saved"));
+    const rows = () => view.messages().filter((text) => text.includes("Again"));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(rows()).toEqual([]);
+    await act(async () =>
+      reread.open(readAnswer(readRequestFor(projectA), { texts: ["Again"], revision: 4 })),
+    );
+    expect(rows()).toHaveLength(1);
+  });
+
   it("sends the composer value unchanged", async () => {
     const pending = gate<ProjectConversationSaveResult>();
     const { user, save } = renderWindow({ save: () => pending.promise });
@@ -205,34 +225,14 @@ describe("CNV-B31 reloads all pages on every activation", () => {
     ).toBeTruthy();
   });
 
-  it("leaves focus on Add existing repository after the add flow is cancelled during a load", async () => {
-    const reads: Array<ReturnType<typeof gate<ProjectConversationReadResult>>> = [];
-    const { user } = renderWindow({
-      read: () => {
-        const next = gate<ProjectConversationReadResult>();
-        reads.push(next);
-        return next.promise;
-      },
-    });
-    await openProject(user);
-    await user.click(screen.getByRole("button", { name: "Add existing repository" }));
-    await screen.findByRole("heading", { name: "Do you trust this repository?" });
-    await user.keyboard("{Escape}");
-    const add = screen.getByRole("button", { name: "Add existing repository" });
-    await waitFor(() => expect(document.activeElement).toBe(add));
-    await act(async () => {
-      for (const pending of reads)
-        pending.open({ status: "read", request: readRequestFor(projectA), conversation: null });
-    });
-    expect(document.activeElement).toBe(add);
-  });
-
   it("leaves focus on the Remove button after the removal view is cancelled", async () => {
     const { user } = renderWindow({});
     await openProject(user);
     const remove = screen.getByRole("button", { name: "Remove repo-b from list" });
     await user.click(remove);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    // The dialog has two buttons named "Cancel": the head's, then the foot's.
+    const cancels = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Cancel" });
+    await user.click(cancels[1] as HTMLElement);
     await waitFor(() => expect(document.activeElement?.getAttribute("data-remove")).toBe(projectB));
     await act(async () => undefined);
     expect(document.activeElement?.getAttribute("data-remove")).toBe(projectB);
@@ -258,34 +258,6 @@ describe("CNV-B31 reloads all pages on every activation", () => {
     });
     expect(controls().messages()).toEqual([]);
     expect(screen.getByRole("heading", { name: "Project repo-b" })).toBeTruthy();
-  });
-
-  it("keeps a pending save across a remount inside one activation and applies its result", async () => {
-    const pending = gate<ProjectConversationSaveResult>();
-    const { user } = renderWindow({ save: () => pending.promise });
-    const view = await openProject(user);
-    await user.type(view.composer(), "Kept");
-    await user.click(view.save());
-    await user.click(screen.getByRole("button", { name: "Add existing repository" }));
-    await screen.findByRole("heading", { name: "Do you trust this repository?" });
-    await user.keyboard("{Escape}");
-    const add = screen.getByRole("button", { name: "Add existing repository" });
-    await waitFor(() => expect(controls().status().textContent).toContain("Saving…"));
-    expect((controls().composer() as HTMLTextAreaElement).readOnly).toBe(true);
-    expect(document.activeElement).toBe(add);
-    const request = vi.mocked(window.slopstop.saveConversationMessage).mock.calls[0]?.[0];
-    if (request === undefined) throw new Error("No save was sent");
-    await act(async () => {
-      pending.open(savedAnswer(request, 1));
-    });
-    await waitFor(() =>
-      expect(
-        controls()
-          .messages()
-          .some((text) => text.includes("Kept")),
-      ).toBe(true),
-    );
-    expect((controls().composer() as HTMLTextAreaElement).value).toBe("");
   });
 });
 

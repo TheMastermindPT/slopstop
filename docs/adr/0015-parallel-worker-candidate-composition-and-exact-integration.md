@@ -222,7 +222,7 @@ Add or revise these `slopstop.db` records under ADR 0006 Project keys and owner 
 ## References
 
 - `PRODUCT.md`
-- `CONTEXT.md`
+- `GLOSSARY.md`
 - `AGENTS.md`
 - ADR 0006: Physical Persistence Layout
 - ADR 0007: Supervised Execution Aggregate Ownership

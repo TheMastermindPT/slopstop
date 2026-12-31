@@ -27,29 +27,52 @@ export function useRegistrationCapability(ready: boolean, attempt: number) {
   return capability;
 }
 
-const focusSelector = (selector: string) =>
-  document.querySelector<HTMLButtonElement>(selector)?.focus();
+/** Makes the Projects sidebar current, so the controls a flow hands focus back to are there. */
+type ShowProjects = Readonly<{ showProjects: () => void }>;
+
+/**
+ * Focuses the first element matching `selector`, after making the Projects sidebar current, and
+ * answers whether it took focus: `false` when it is not in the page or cannot be focused (a
+ * natively disabled button), so the caller can fall back to another control.
+ */
+const focusInProjects = (actions: ShowProjects, selector: string): boolean => {
+  actions.showProjects();
+  const target = document.querySelector<HTMLElement>(selector);
+  if (target === null) return false;
+  target.focus();
+  return document.activeElement === target;
+};
 
 /** The removal's host: focus targets in the document plus the workspace's list. */
 export function workspaceRemovalHost(
-  actions: Pick<RemovalHost, "visibleOrder" | "refresh" | "announce">,
+  actions: Omit<RemovalHost, "focusAdd" | "focusProject" | "focusRemove"> & ShowProjects,
 ): RemovalHost {
+  const { showProjects: _, ...rest } = actions;
   return {
-    ...actions,
-    focusAdd: () => document.getElementById("add-repository")?.focus(),
-    focusProject: (projectId: ProjectId) => focusSelector(`[data-project="${projectId}"]`),
-    focusRemove: (projectId: ProjectId) => focusSelector(`[data-remove="${projectId}"]`),
+    ...rest,
+    focusAdd: () => void focusInProjects(actions, "#add-repository"),
+    focusProject: (projectId: ProjectId) =>
+      focusInProjects(actions, `[data-project="${projectId}"]`),
+    focusRemove: (projectId: ProjectId) => focusInProjects(actions, `[data-remove="${projectId}"]`),
   };
 }
 
+/** Why a Project's row is not in the page now, in the page's words. */
+type WhyNoRow = Readonly<{ whyNoRow: () => string }>;
+
 /** The add flow's host: focus targets in the document plus the workspace's own actions. */
 export function workspaceFlowHost(
-  actions: Pick<FlowHost, "registered" | "restored" | "open" | "announce">,
+  actions: Omit<FlowHost, "focusAdd" | "show"> & ShowProjects & WhyNoRow,
 ): FlowHost {
+  const { showProjects: _, whyNoRow, ...rest } = actions;
   return {
-    ...actions,
-    focusAdd: () => document.getElementById("add-repository")?.focus(),
+    ...rest,
+    focusAdd: () => void focusInProjects(actions, "#add-repository"),
+    // The row's Open is natively disabled for the open Project, among others; its Remove never is.
     show: (projectId: ProjectId) =>
-      document.querySelector<HTMLButtonElement>(`[data-project="${projectId}"]`)?.focus(),
+      focusInProjects(actions, `[data-project="${projectId}"]`) ||
+      focusInProjects(actions, `[data-remove="${projectId}"]`)
+        ? undefined
+        : whyNoRow(),
   };
 }

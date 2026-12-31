@@ -8,8 +8,16 @@ import {
   RetryHarnessResultSchema,
 } from "@slopstop/protocol";
 import { Effect } from "effect";
-import { app, BrowserWindow } from "electron";
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  nativeTheme,
+  systemPreferences,
+  type WebContents,
+} from "electron";
 import { desktopIpcChannels } from "../shared/desktop-api.js";
+import { applicationMenu } from "./application-menu.js";
 import { runCanonicalWriterPackageSmoke } from "./canonical-writer-package-smoke.js";
 import { initializeCrashReporting } from "./crash-reporting.js";
 import {
@@ -26,6 +34,12 @@ import { HarnessSupervisor, harnessEntryPath } from "./harness-supervisor.js";
 import { handleIpc } from "./ipc-gate.js";
 import { createIpcSender, type IpcSender } from "./ipc-sender.js";
 import { createMainLogger } from "./logger.js";
+import {
+  MenuKeysProofError,
+  type MenuKeysProofStage,
+  menuKeysProof,
+  PageTokenUnread,
+} from "./menu-keys-package-smoke.js";
 import {
   applyPackageSmokeAuthorization,
   type PackageSmokeAuthorization,
@@ -50,9 +64,12 @@ import {
 } from "./project-storage-package-smoke.js";
 import { runRegistrationPackageSmoke } from "./registration-package-smoke.js";
 import { configureSessionSecurity, lockNavigation } from "./security.js";
+import { canvasColour, type WindowChromeService } from "./window-chrome.js";
 import { reopenWindowWhenNoneIsOpen } from "./window-reopen.js";
 import { broadcastWorkspaceNotification, registerWorkspaceIpc } from "./workspace-ipc.js";
 import { writeWriterProofReport } from "./writer-proof-report.js";
+import { liftSavedZoom } from "./zoom-floor.js";
+import { attachZoomKeys } from "./zoom-keys.js";
 
 /** The main logger, which logs the start and crash reporting before any other owner exists. */
 function startMainLogger() {
@@ -82,6 +99,23 @@ const runtime = makeDesktopRuntime({
   createSupervisor: (logger, entryPath, bootstrap, clock) =>
     new HarnessSupervisor(entryPath, logger, bootstrap, clock),
   createHarnessBridges,
+  windowChromePorts: (logger) => ({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    highContrast: () => nativeTheme.shouldUseHighContrastColors,
+    systemColour: (name) => systemPreferences.getColor(name),
+    onThemeUpdated: (listener) => {
+      nativeTheme.on("updated", listener);
+      return () => nativeTheme.removeListener("updated", listener);
+    },
+    createWindow: (options) => new BrowserWindow(options),
+    // The colour's name only, never its value.
+    reportUnreadableColour: (name) =>
+      logger.warn(
+        { code: "DESKTOP_SYSTEM_COLOUR_UNREADABLE", colour: name },
+        "System colour unreadable.",
+      ),
+  }),
 });
 let packageSmokeState: "inactive" | "pending" | "passed" = "inactive";
 // The services as the shutdown program first found them: undefined if never built. Dispose
@@ -215,6 +249,12 @@ const runPackageSmokeIfReady = (): void => {
         await desktopShutdown.requestExit(1);
         return;
       }
+      const menuKeysStage = await proveMenuKeys(context);
+      if (menuKeysStage !== undefined) {
+        reportPackageSmokeStage(menuKeysStage);
+        await desktopShutdown.requestExit(1);
+        return;
+      }
       packageSmokeState = "passed";
       await desktopShutdown.requestExit(0);
     } catch {
@@ -222,6 +262,124 @@ const runPackageSmokeIfReady = (): void => {
     }
   })();
 };
+
+/** The console line the page writes once it has been through Ctrl+R and Ctrl+Shift+I. */
+const menuKeysMarker = "slopstop-menu-keys-marker";
+
+/**
+ * Run in the page before the keys: it sets `token` on its document, and writes the marker when
+ * Ctrl+Shift+I comes back up. A reload makes a new document, which has neither.
+ */
+const menuKeysMarkerScript = (
+  token: string,
+) => `document.slopstopMenuKeysToken = ${JSON.stringify(token)};
+addEventListener("keyup", (event) => {
+  if ([event.code, event.ctrlKey, event.shiftKey].join() === "KeyI,true,true") console.debug(${JSON.stringify(menuKeysMarker)});
+}, true);`;
+
+/** Read in the page after the marker: the token its document holds, if any. */
+const menuKeysTokenScript = "document.slopstopMenuKeysToken";
+
+/**
+ * Arms the page's marker for the keys proof: listens for the page's console line, then has the
+ * page set a token made for this arming and add its key listener, before any key is sent.
+ * Answers the proof's two reads of the page: whether the marker has come, and whether the page
+ * still holds the token (a second round trip; another value or none is another document).
+ */
+function armMenuKeysMarker(contents: WebContents) {
+  return Effect.gen(function* () {
+    const marker = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const state = { seen: false };
+        const listener = (details: Readonly<{ message: string }>) => {
+          if (details.message === menuKeysMarker) state.seen = true;
+        };
+        contents.on("console-message", listener);
+        return { state, listener };
+      }),
+      ({ listener }) => Effect.sync(() => contents.removeListener("console-message", listener)),
+    );
+    const token = randomUUID();
+    yield* Effect.tryPromise({
+      try: () => contents.executeJavaScript(menuKeysMarkerScript(token)),
+      catch: (cause) => new MenuKeysProofError("menu-keys-unseen", cause),
+    });
+    return {
+      markerSeen: () => Effect.sync(() => marker.state.seen),
+      samePage: () =>
+        Effect.tryPromise({
+          try: () => contents.executeJavaScript(menuKeysTokenScript),
+          catch: () => new PageTokenUnread(),
+        }).pipe(Effect.map((held: unknown) => held === token)),
+    };
+  });
+}
+
+/**
+ * Counts the loads and navigations the window starts, from now until the scope closes: any is a
+ * reload to the keys proof (`did-start-navigation` also fires inside a document and for a frame).
+ */
+function countLoads(contents: WebContents) {
+  return Effect.acquireRelease(
+    Effect.sync(() => {
+      const counter = { started: 0 };
+      const listener = () => {
+        counter.started += 1;
+      };
+      contents.on("did-start-loading", listener);
+      contents.on("did-start-navigation", listener);
+      return { counter, listener };
+    }),
+    ({ listener }) =>
+      Effect.sync(() => {
+        contents.removeListener("did-start-loading", listener);
+        contents.removeListener("did-start-navigation", listener);
+      }),
+  );
+}
+
+/**
+ * On Windows the bootstrap smoke also proves the packaged window's keys (zoom answers; reload and
+ * DevTools do not) in the smoke's window. Answers the failed stage, or nothing when it passed or
+ * does not apply (Q9: other platforms keep the default menu).
+ */
+function proveMenuKeys(
+  context: NonNullable<ReturnType<typeof readyPackageSmokeContext>>,
+): Promise<MenuKeysProofStage | undefined> {
+  if (process.platform !== "win32" || context.authorization.scenario !== "bootstrap")
+    return Promise.resolve(undefined);
+  const contents = context.window.webContents;
+  const proof = Effect.gen(function* () {
+    // From before Ctrl+R until the proof's last read.
+    const loads = yield* countLoads(contents);
+    const page = yield* armMenuKeysMarker(contents);
+    yield* menuKeysProof({
+      ...page,
+      sendKey: (key) =>
+        Effect.sync(() => {
+          context.window.focus();
+          contents.focus();
+          const modifiers = [...key.modifiers];
+          contents.sendInputEvent({ type: "keyDown", keyCode: key.keyCode, modifiers });
+          contents.sendInputEvent({ type: "keyUp", keyCode: key.keyCode, modifiers });
+        }),
+      zoomLevel: () => Effect.sync(() => contents.getZoomLevel()),
+      loadsStarted: () => Effect.sync(() => loads.counter.started),
+      devToolsOpen: () => Effect.sync(() => contents.isDevToolsOpened()),
+    });
+  });
+  return Effect.runPromise(
+    Effect.scoped(proof).pipe(
+      Effect.match({ onSuccess: () => undefined, onFailure: (error) => error.stage }),
+    ),
+  );
+}
+
+/** With diagnostics on, names the stage a package smoke proof failed at. */
+function reportPackageSmokeStage(stage: string): void {
+  if (process.env["SLOPSTOP_PACKAGE_SMOKE_DIAGNOSTICS"] !== "1") return;
+  process.stderr.write(`Package smoke proof failed at ${stage}.\n`);
+}
 
 function reportPackageSmokeFailure(results: readonly PromiseSettledResult<unknown>[]): void {
   if (process.env["SLOPSTOP_PACKAGE_SMOKE_DIAGNOSTICS"] !== "1") return;
@@ -238,7 +396,7 @@ function reportPackageSmokeFailure(results: readonly PromiseSettledResult<unknow
       : storageStage === undefined
         ? "storage"
         : `storage-${storageStage}`;
-  process.stderr.write(`Package smoke proof failed at ${failureStage}.\n`);
+  reportPackageSmokeStage(failureStage);
 }
 
 function broadcastHarnessStatus(status: HarnessStatus): void {
@@ -272,25 +430,19 @@ type WindowOptions = Readonly<{
 async function createApplicationWindow(
   options: WindowOptions,
   sender: IpcSenderRule,
+  chrome: WindowChromeService<BrowserWindow>,
 ): Promise<BrowserWindow> {
-  const window = new BrowserWindow({
-    width: options.width,
-    height: options.height,
-    minWidth: 640,
-    minHeight: 480,
-    show: false,
-    backgroundColor: options.backgroundColor,
-    webPreferences: {
-      contextIsolation: true,
-      devTools: !app.isPackaged,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
+  const window = runtime.runSync(
+    chrome.open({
+      width: options.width,
+      height: options.height,
+      backgroundColor: options.backgroundColor,
       preload: options.preload,
-    },
-  });
+    }),
+  );
   // Tracked before the page loads: the renderer calls IPC while it is still loading.
   sender.track(window);
+  attachZoomKeys(startPlace(), window.webContents);
 
   window.once("ready-to-show", () => {
     window.show();
@@ -304,20 +456,24 @@ async function createApplicationWindow(
     lockNavigation(window.webContents, pathToFileURL(rendererPath).href);
     await window.loadFile(rendererPath);
   }
+  liftSavedZoom(window.webContents);
 
   return window;
 }
 
-function createActiveWindow(sender: IpcSenderRule): Promise<BrowserWindow> {
+function createActiveWindow(
+  sender: IpcSenderRule,
+  chrome: WindowChromeService<BrowserWindow>,
+): Promise<BrowserWindow> {
   const options: WindowOptions = {
     width: 1120,
     height: 720,
-    backgroundColor: "#101411",
+    backgroundColor: canvasColour,
     devServerUrl: MAIN_WINDOW_VITE_DEV_SERVER_URL,
     viteName: MAIN_WINDOW_VITE_NAME,
     preload: path.join(__dirname, "preload.js"),
   };
-  return createApplicationWindow(options, sender);
+  return createApplicationWindow(options, sender, chrome);
 }
 
 /** In package-smoke mode, checks its authorization and moves `userData` to its root. */
@@ -368,6 +524,14 @@ function focusExistingWindow(): void {
   window.focus();
 }
 
+/** Where this process runs, for the menu and the zoom keys. */
+const startPlace = () => ({ packaged: app.isPackaged, platform: process.platform });
+
+/** Before the first window: packaged Windows has no menu; elsewhere the default menu stays. */
+function setStartMenu(): void {
+  if (applicationMenu(startPlace()) === null) Menu.setApplicationMenu(null);
+}
+
 async function bootstrap(): Promise<void> {
   // The package-smoke userData is set first: the single-instance lock belongs to it.
   const authorization = authorizePackageSmoke();
@@ -386,13 +550,15 @@ async function bootstrap(): Promise<void> {
   app.setAppLogsPath();
 
   configureSessionSecurity();
+  setStartMenu();
 
   // The one read of the services builds every owner, after the logs and userData paths are set.
-  const { logger, harness, projectEntry, workspace } = runtime.runSync(readDesktopServices);
+  const { logger, harness, projectEntry, workspace, windowChrome } =
+    runtime.runSync(readDesktopServices);
 
   const supervisor = harness.owner;
   const sender = createIpcSender({ logger });
-  const createWindow = () => createActiveWindow(sender);
+  const createWindow = () => createActiveWindow(sender, windowChrome);
   registerProjectEntryIpc(projectEntry.owner, desktopShutdown, sender);
   registerHarnessIpc(supervisor, sender);
   registerProjectRegistrationIpc(projectEntry.owner, desktopShutdown, sender);

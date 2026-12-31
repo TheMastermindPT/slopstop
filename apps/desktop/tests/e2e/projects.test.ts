@@ -62,6 +62,12 @@ test("lists and switches real saved Projects through the sandboxed Electron prel
     await application.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.setSize(640, 480),
     );
+    // A narrow window with a Project in view has no sidebar until the rail opens it.
+    await expect(page.getByRole("heading", { name: "Projects", exact: true })).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "Activity" })
+      .getByRole("button", { name: "Projects", exact: true })
+      .click();
     await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

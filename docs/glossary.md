@@ -1,36 +1,9 @@
-# Ragnarok Domain Context
+# Ragnarok Glossary: Extended Terms
 
-Use these terms consistently in code, schemas, tests, and UI copy.
+The core terms, former names and status families are in the root [`GLOSSARY.md`](../GLOSSARY.md). This file defines every other domain term. A term lives in exactly one of the two files.
 
 | Term | Meaning |
 | --- | --- |
-| Ragnarok | The official name of the local-first desktop coding harness previously called SlopStop. Product identity and UI/UX direction are recorded in `PRODUCT.md`. |
-| SlopStop | The former provisional name of Ragnarok; references under this name denote the same product. |
-| Project | One saved Git repository and its local SlopStop state. |
-| Project lifecycle | The independent active or archived axis of one Project; archiving preserves identity and history and never means close, delete, ready, or healthy. |
-| Project backup | A sealed, checksum-verified snapshot of both quiescent Project databases and their identity/schema manifest; it contains no raw credentials. |
-| Project restore | A staged, verified activation of a Project backup for the same Project and database lineages that preserves the previously active generation. |
-| Project export | A portable Project backup stored outside application data for reinstall or machine transfer; it excludes machine-local paths and raw credentials. |
-| Project snapshot | One immutable backup or export with its own opaque identity, sealed manifest, and checksums over an exact Storage generation. |
-| Application registry | Reconstructible installation-local location and active-generation data used to find and operate Storage; it is never canonical Project truth. |
-| Canonical database | The Project's `slopstop.db`, which owns directly queryable current state, immutable Accepted revisions, command settlement, and Canonical events without requiring event replay. |
-| Runtime database | The separately owned runtime database (file `mastra.db` until the storage cleanup that follows #101), whose private runtime state cannot decide canonical Project truth. |
-| Database lineage | The opaque identity of one canonical or runtime database history, preserved by same-Project restore and replaced only by a contract that explicitly permits it. |
-| Canonical recovery package | An explicitly incomplete package containing verified canonical Project truth when runtime persistence is unavailable; it opens only in safe mode and requires explicit runtime reset before normal use. |
-| Persistence health | The independent healthy, migration-required, recovery-required, missing, corrupt, identity-conflict, unsupported-newer, unavailable, or broken state of one canonical or runtime database. |
-| Storage generation | One activated physical pairing of canonical and runtime Project persistence; restore, import, or runtime reset creates a new generation without redefining Project identity. |
-| Storage operation | One durable backup, export, migration, restore, import, runtime-reset, or delete attempt whose journal and ADR 0013 `storage-operation` Effect partition remain together in `application.db`, outside every Storage generation it may alter. |
-| Staged upgrade | The temporary single-marker form of the migration Storage operation (ADR 0005 amendment of 2026-10-06): one `storage_upgrades` row per upgrade until the full Storage-operation journal replaces it. |
-| Pre-upgrade backup | The pre-migration backup that ADR 0005 requires, taken by a staged upgrade under `snapshots/<upgradeId>/`; both names denote the same backup. |
-| Storage safe mode | The read-only Project mode entered when either database is not healthy; only diagnosis and explicit storage-recovery operations remain available. |
-| Prior-state witness | Any registry record, marker, manifest, generation, database sidecar, local snapshot, or unfinished-operation journal proving that missing files must enter recovery instead of fresh initialization. |
-| Deletion tombstone | The external operation witness retained while destructive Project-data deletion is incomplete; it blocks fresh initialization until deletion either completes or is recovered. |
-| Strand | (Formerly Feature.) A durable objective container with its own Frame record, goals, constraints, revisions, and Waypoints; it may have one Strand coordination budget, which Execution owns. |
-| Waypoint | A durable project objective; never an agent session or temporary worker task. |
-| Application coordinator | Deterministic software that owns canonical project state, scheduling, policy, budgets, and recovery. |
-| Forger | The single logical AI lead of one Run (formerly "Waypoint parent"; ADRs 0007-0020 and existing code identifiers keep the former name until migrated), preserving identity across safe restart, resume, compaction, runtime session replacement, and model changes. |
-| Worker | One bounded, attributed, non-nesting attempt to perform an exact Delegation task. |
-| Supervisor | ADR 0021 (GitHub #99): the agent above Runs that proposes how to split a user request into new or changed Waypoints (through Frame, as a map revision the user accepts), coordinates Forgers of linked Waypoints by admitting and routing cross-Waypoint dialogues, answers as Supervisor proxy for a Waypoint without a Run, and commissions deep and architecture reviews; it never changes files, approves, starts a Run, or reads code. |
 | Worker family | Doers, which may change files, or readers, which only research or review and never change anything. |
 | Agent dialogue | An application-mediated conversation between agents: durable, attributed, budgeted from the Run inside one Run (or from a coordination budget across Waypoints), shown in its own thread, entering another agent's context only as an agent-authored source without authority. |
 | Cross-Waypoint dialogue | ADR 0021 Amendment 1: a phase 2 Agent dialogue between two Waypoint sides, each that Waypoint's Forger or a Supervisor proxy; Execution-owned, Project-keyed, admitted and routed by the Supervisor, paid by one coordination budget, and shown in every involved Run overview. |
@@ -47,12 +20,8 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Project coordination reserve | The Project's coordination budget, approved once, which pays Supervisor-opened dialogues, conflict scans, Project-scope decision searches, Foundation inference, and a Strand's turns before that Strand has a budget. |
 | Decision checkpoint | A group of proposed decisions shown together; each is accepted on its own or with Accept all, or corrected in conversation. |
 | Turn Machine | The Execution-owned internal sequence controller for one Forger, Worker, or Run-absent invocation; it is reconstructed from durable records, is not a domain aggregate, and never replaces Worker state authority. |
-| Run | One supervised attempt to perform an exact Action version on one Waypoint. |
 | Run slot | The current exclusive claim that permits at most one nonterminal Run for a Waypoint without adding execution state to the Waypoint aggregate. |
-| Action | A reusable capability such as Frame, Research, Implement, or Validate; not a mandatory pipeline stage. |
 | Action availability | A versioned live projection of whether one Action is available, blocked, unavailable, or broken for one Waypoint; it is recalculated from authoritative inputs and never set directly. |
-| Behavior Contract | One immutable accepted revision of the user-visible outcomes, examples, non-goals, limits, and failure behavior expected from an exact Waypoint Action. |
-| Test Contract | One immutable accepted revision of the checks, oracles, commands, and Evidence required to prove exact Behavior Contract and Completion Contract clauses. |
 | Comprehension checkpoint | The pre-approval completeness condition recorded in one sealed Run approval proposal, proving that its exact currently owned Waypoint and Behavior Contract revisions expose the consequential, ambiguous, disputed, limit, and failure expectations; it is not a separate revision aggregate. |
 | Delegation plan | The just-in-time worker roles, tasks, tools, budgets, dependencies, models, and risks proposed for a Run and accepted only through generic Run approval. |
 | Delegation plan proposal | One immutable non-authoritative proposal containing provisional task nodes and dependency edges; rejection or supersession creates no Delegation task identity or Task DAG. |
@@ -65,7 +34,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Approval Dependency Graph | A rebuildable reverse invalidation and explanation index over exact approved references; it never accepts a plan, decides applicability, or authorizes dispatch. |
 | Task input snapshot | One immutable sealed input for a Delegation task, bound to the common sibling baseline, one accepted predecessor result, or a deterministic materialization of all required predecessor results. |
 | Worker result | One immutable accepted output of an exact Worker attempt, binding its Task input snapshot, result manifest, Worker delta, Evidence, Artifacts, effects, and usage without making a live worktree authoritative. |
-| Composition | One deterministic operation that combines an exact predecessor-closed selection of Worker results into a downstream Task input or Candidate manifest; conflict or incomplete input creates no output authority. |
 | Resolver Worker | A new Worker for a new Resolver Delegation task approved through a Run amendment request, accepted plan revision, and Run policy epoch after an input-composition conflict; it is never an implicit retry. |
 | Control request | One durable typed intent whose kind fixes its target: Run pause, resume, cancellation, and Run amendment requests target the Run; Worker stop and Worker model change target one Worker; Waypoint-parent model change targets that parent; a task hold targets the Run and lists exact held Delegation tasks. |
 | Run amendment request | One Run-targeted Control request asking for a compatible replacement of current Run authority; incompatible intent is not an amendment and must use the separate Run-supersession authority. |
@@ -85,7 +53,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Context record | One Conversation-owned immutable record linked to an exact response message, describing what that direct response used and excluded; its `responseMessageId` contract is never reused as Execution invocation state. |
 | Invocation context record | One Execution-owned immutable record of the exact purpose, prompt sources, and deterministic compiled context prepared for one Forger, Worker, or Run-absent provider candidate (a Run-absent record has no policy epoch); a model-based compaction uses the specialized `context-compaction` purpose and produces an artifact only for a later record. It is separate from every Conversation Context record. |
 | Tool invocation | One durable attributed attempt to handle an exact model-visible tool proposal through ordered observations; an effectful invocation receives its effect-start observation only after ADR 0013's accepted pre-boundary `EFFECT_STARTED_UNSETTLED` decision, and its terminal transport observation is not semantic or effect success. |
-| Effect | One stable attributed identity for one immutable declared attempt to cross a local, process, repository, credential, or external-service boundary; it has exactly one closed Effect subject and keeps intent/dispatch history separate from its Evidence-owned current outcome. |
 | Effect subject | The closed discriminated union `run-worker`, `project-operation`, `integration`, or `project-coordination` (ADR 0013 Amendment 1); each arm requires only its exact owner, operation, scope, workspace, and before-state fields, and any further or generic owner arm is invalid. |
 | Run/Worker effect | A `run-worker` Effect bound to one exact Run and one `run`, `waypoint-parent`, or `worker` target, plus exactly one `run-workspace` or explicit `no-workspace` binding and its matching Evidence scope; the `no-workspace` arm uses the Run's scope only to partition Effect and Recovery authority and declares no repository input, resource, or fingerprint dependency. It has no Project-operation or Integration identity. A Forger turn in a cross-Waypoint dialogue stays a Run/Worker effect of its own Run. |
 | Project operation effect | A `project-operation` Effect bound to one exact `artifact-removal` or `storage-operation` owner operation and Project-operation Evidence scope; it has operation-specific before state and no Run, Worker, Waypoint parent, Delegation task, or Run-workspace identity. Run-absent coordination turns use a Project-coordination effect instead. |
@@ -121,7 +88,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Convergence proof bundle | One stable opaque identity under a Convergence proof request with append-only immutable versions containing closed typed Execution and Evidence references, exact observed current-authority tuples, canonical positions, causal edges, counts, and fingerprints; it copies no upstream authority. |
 | Convergence proof bundle validity | One bounded validation proving whether an exact bundle version matches every required immutable record and exact current authority at one held read waterline; inspection results authorize nothing after release, while a favorable consuming command must settle its own decision before releasing the same waterline. |
 | Finding proposal | One immutable attributed technical claim identified by `FindingProposalId` before canonical admission; current accepted Evidence may settle it exactly once by creating or attaching a Finding, dismissing proved absence/non-applicability, or naming a changed successor proposal, while conflict or non-conclusive Evidence leaves it visibly unsettled. |
-| Finding | One stable canonical Project-scoped material claim identified by `FindingId`; its current class and disposition come only from its immutable Finding decision ledger and atomic current decision pointer, never from a validator or Validation Episode. |
 | Finding decision | One immutable typed decision that admits, classifies, routes, authorizes remediation, records a fix or explicit no-fix result, accepts risk, defers, marks false positive or out of scope, closes, reopens, or supersedes one Finding under exact Evidence, actor, policy, scope, and command authority. |
 | Validation Episode | A rebuildable read model for one immutable Validation request, grouping attributed validator work, commands, Evidence, Findings, decisions, remediation, and rechecks; it has no table-owned status, repository mutation, or Finding authority. |
 | Remediation handoff | One immutable bounded authorization containing the exact Finding authority snapshot, Evidence, clauses, scope, permissions, tests, artifacts, starting fingerprint, output contract, independence rule, and reserved limits given to a remediation Worker. |
@@ -143,7 +109,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Evidence scope fingerprint | One immutable typed state identity bound to an exact Run-workspace, Task-workspace, Candidate, Integration-target, or Artifact scope; Project-operation before state instead uses its exact typed Artifact-state or Storage-generation dependencies and has no generic fingerprint arm, and a Project-coordination scope has no fingerprint. |
 | Project-coordination Evidence scope | The Evidence scope of one Run-absent coordination invocation and its Project-coordination effect; it has no state fingerprint. |
 | Decision-search capture | A strictly local read-only capture, `decision-search-capture`, that Integration performs of one Integration-target fingerprint for a change-time decision search or Foundation inference; Evidence owns its observation and immutable content Artifact (an `evidence-produced` Artifact). Both passes of the search read it; it never advances current Integration-target authority and grants no applicability, lease, or apply authority. |
-| Task workspace | The Evidence scope for one immutable Delegation task and Worker attempt over one exact Run workspace, sealed input snapshot, accepted start fingerprint, result fingerprint, and attributed producer; it is not another checkout or Execution aggregate. |
 | Candidate scope | The Evidence scope for one immutable Candidate delta, its source baseline and Candidate fingerprints, and its exact selected Worker results and deltas; Task-workspace green Evidence is not Completion Evidence for the combination. |
 | Candidate evaluation | One technical Evidence verdict for an exact Candidate: acceptable, changes required, blocked, stale, uncertain, or broken; user approval, rejection, and Candidate change requests are separate canonical actions. |
 | Candidate materialization | One rebuildable read-only physical tree reconstructed and fingerprint-checked from an immutable Candidate manifest; it is neither Candidate identity nor Integration input authority. |
@@ -159,16 +124,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Completion Finding snapshot | One immutable direct-query result over exact current Finding aggregate authority, relevant unsettled or blocking proposals, and supporting technical Evidence for one Completion scope; separate member sets reference immutable Finding and Evidence records while copying observed versions and hashes, and consumers rerun the scoped query rather than treating unrelated Project sequence changes as invalidation. |
 | Completion acceptance | One immutable user decision to accept, reject, or request changes against exact current Completion Evidence, contracts, and output fingerprint. |
 | Completion authorization | One immutable Evidence-owned proof that an exact Run output has both current contract proof and an exact accepted Completion decision; Execution must recheck both before completing the Run. |
-| Board | The canonical append-only index of ordered references to one Waypoint's conversation messages and approved typed events; it owns neither source content nor presentation. |
-| Board entry | One immutable, Project-ordered reference to a Waypoint conversation message or approved typed event, with structural provenance and optional supersession but no copied source content. |
-| Board position | A monotonic Project-scoped ordering value assigned by the canonical writer when it accepts a Board entry; it is separate from Board-entry identity and source time. |
-| Board admission policy | The versioned canonical policy that decides which typed event references enter a Waypoint Board and which of those also appear in the Project activity feed. |
-| Board read position | The monotonic highest contiguous Board position confirmed as presented in one scope; the Project feed and each Waypoint keep independent positions. |
-| Typed command | A validated request that may change canonical state through the coordinator. |
-| Command receipt | The durable applied, unchanged, or rejected settlement of the first distinct Typed-command fingerprint under one Project and command identity. |
-| Canonical event | An append-only fact emitted only by an applied command for audit and integration; current Project state never depends on replaying it. |
-| Accepted revision | An immutable, explicitly accepted version of canonical aggregate content to which directly queryable current state may point. |
-| Decision scope | Where one accepted product or plan decision applies: the Project, one Strand, or one Waypoint; recorded separately from the Waypoints that implement it and never inferred from conversation location or `blocks`. |
 | Implementing Waypoint | A Waypoint explicitly linked as planned work that realizes an accepted decision; one decision may have zero or more. |
 | Accepted decision revision | One immutable Accepted revision of a product or plan decision (ADR 0022). Distinct from an Evidence decision, which is an ADR 0010 family decision; new text uses these qualified names. |
 | Decision meaning version | The number each accepted decision revision stores; it increments on every revision except one the user marks wording only, and always on a restore. |
@@ -177,17 +132,12 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Decision echo | An attributed, anchored record, made after an applied Integration, that a document repeats an accepted decision revision; navigation only, never trust. Its granularity and recording moment are provisional: see the label in ADR 0022 Amendment 1. |
 | Decision echo search | The change-time two-pass search over one decision-search capture (a deterministic literal pass, then the Run-absent read-only Project agent); outcomes `pending`, `complete`, `empty`, `truncated`, `failed`, `not-run(reason)`, and only `empty` reads as "no documents found". The two passes and their funding are provisional: see the label in ADR 0022 Amendment 1. |
 | Decision-change item | The one Attention item per changed or retired decision, keyed by decision; each row holds exactly one decision point or is information only. Its row layout and resolution actions are provisional: see the label in ADR 0022 Amendment 1. |
-| Attention | The list of items that need the user's action, ordered by impact then age; it counts items, not rows, and a load failure never shows as an empty list. |
-| Writer generation | A durable fencing identity acquired under the operating-system writer lease and checked by every canonical command settlement. |
-| Runtime handoff | A versioned immutable request crossing from canonical outbox to the runtime inbox through at-least-once delivery, stable reservation, and evidence-backed reconciliation. |
-| Workspace protocol | The application-facing identity and transport boundary for Conversation, Frame, and Memory projections; it owns no Execution checkout, lease, process, or effect state. |
 | Run workspace | One separate Execution-owned logical binding to an exact mode, Repository binding, baseline, physical-resource collection, and fingerprint waterline; it never reuses Workspace-protocol identity. |
 | Run-workspace resource | One physical checkout, managed worktree, composition area, Candidate materialization, or validation copy within a Run workspace, identified by Repository and Git administration rather than path alone. |
 | Read claim | A short-lived Process-job claim permitting observation of one Run-workspace resource at one accepted fingerprint. |
 | Repository resource key | One canonical coordination identity for an exact Run-workspace resource or Integration target; a path alone is never sufficient. |
 | Repository mutation lease | The durable exclusive grant allowing one exact Worker or Execution operation to mutate a Run-workspace resource, or one Integration attempt to mutate its exact target; it never expires or releases solely because time passed or a process stopped. |
 | Compound code anchor | A Git-, text-, symbol-, syntax-, and optional LSP-backed code reference registered against one exact typed Evidence scope and captured scope fingerprint; historical inspection never changes its separate current-location authority. |
-| Verified memory | A durable claim accepted through evidence and policy, with provenance, scope, confidence, and invalidation rules; its mandatory dependencies may also include accepted decision revisions. |
 | Memory Topic | A stable project-local organizer for related Verified Memories; it has navigational metadata but no trust state, and each memory has one primary topic. |
 | Memory Revision | An immutable version of a Verified Memory's claim, applicability scope, limitations, verification policy, and mandatory dependencies (Evidence decisions, plus any accepted decision revisions). A semantic edit or re-verification creates a new revision; once accepted, a revision may become stale but never returns to accepted. |
 | Mandatory Memory Evidence dependency | An authoritative binding from one Memory Revision to one exact accepted Evidence evaluation and decision; trusted use requires that exact authority to remain current. Every dependency set keeps at least one (the Evidence floor, provisional: see the label in ADR 0017 Amendment 1). |
@@ -199,7 +149,6 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Memory Proposal | An untrusted structured candidate produced by an attributed worker with approved `memory-propose` capability; it links claim, topic, scope, evidence, invalidation dependencies, and limitations but cannot enter trusted retrieval until user acceptance. |
 | Memory Retrieval | A typed, bounded, and audited query authorized by an approved plan; trusted retrieval returns only accepted revisions whose complete mandatory dependency set remains valid (every exact Evidence decision still current, and every bound decision still at its meaning version and not retired), while stale revisions require explicit inspection or re-verification. |
 | Capability catalogue | The provenance-aware inventory of skills, tools, prompts, analyzers, servers, and extensions that may become available. |
-| Recovery journal | Evidence-owned append-only write-ahead facts for one Effect's intent, start, dispatch, terminal, fingerprint, cancellation, and reconciliation observations; the facts preserve history but do not decide the current outcome. |
 | Run recovery reconciliation | One accepted Evidence-backed reconciliation that removes only the resolved recovery condition, then recomputes Run state and every remaining blocker before dispatch, retry, or model replacement may continue. |
 | Uncertain side effect | An operation known to have started but lacking durable proof of completion; it cannot be replayed automatically. |
 | Run-workspace fingerprint | A Git, diff, and untracked-file identity binding Evidence to one exact physical resource state inside a logical Run workspace. |
@@ -225,27 +174,3 @@ Use these terms consistently in code, schemas, tests, and UI copy.
 | Language mutation callback observation | One immutable Language-Intelligence-owned fact that an admitted Language operation received an exact mutation callback before adapter response; it preserves the callback even when no terminal Language observation follows. |
 | Language mutation proposal | One immutable attributed ordered edit set with an exact callback observation, preimage or destination-absence proof, result Artifacts where applicable, scope, and fingerprints; it grants no Tool, Effect, Candidate, lease, approval, or write authority. |
 | Debug observation | Registered and redacted runtime evidence from a future DAP session; supporting evidence, never red-green proof. |
-
-## Former Names
-
-Older documents, accepted ADR text and code identifiers may still use a former name; it denotes the same concept. Code identifiers move in a dedicated rename slice.
-
-| Former name | Current name | Since |
-| --- | --- | --- |
-| Feature | Strand | 2026-10-10 (decisions log §30) |
-| Saga (map view label) | Weave | 2026-10-10 (decisions log §30) |
-| Chapter (map view label) | Strand view | 2026-10-10 (decisions log §30) |
-| Waypoint parent | Forger | 2026-10-09 (ADR 0021) |
-| SlopStop | Ragnarok | product name; technical rename deferred |
-
-## Status Families
-
-Waypoint, Run, Worker, Control request, Run-workspace resource, Process job, Language process set, Language operation attempt, Composition, Candidate user review, Finding, Integration, Memory Revision trust, onboarding readiness, Project lifecycle, Storage operation, and persistence health statuses are separate fixed models. Logical Run-workspace health is a derived projection over its Run and resource states, not another mutable status authority. Action availability is a separate derived projection. Each Evidence family has its own versioned observation, evaluation, decision, and verdict vocabulary; there is no universal Evidence verdict. Do not reuse one family's state to stand in for another.
-
-## Graphs
-
-- The project graph stores durable intent, decisions, relationships, evidence, and status.
-- An execution graph represents one attempt with tools, workers, retries, and approvals.
-- A conversation graph stores model turns, forks, summaries, and tool results.
-
-These graphs link to one another but never share one canonical state model.

@@ -21,7 +21,27 @@ const ids = {
 };
 
 type Step = RendererRegistrationRequest["step"];
-type Answers = Partial<Record<Step, ProjectRegistrationResult | ProjectRegistrationResult[]>>;
+/** An answer, or a held one: a promise the test settles (rejects) when it chooses. */
+type Held<Answer> = Answer | Promise<Answer>;
+type StepAnswer = Held<ProjectRegistrationResult>;
+type ChoiceAnswer = Held<RepositoryChoiceResult>;
+type Answers = Partial<Record<Step, StepAnswer | StepAnswer[]>>;
+
+type WireAnswer = Readonly<{ status: "broken" | "unavailable"; code: string }>;
+
+/**
+ * A step answer as it could arrive untyped from the wire, with a code this renderer's protocol
+ * version does not know, or knows only under another status. This cast and {@link wireListAnswer}'s
+ * are deliberate and are the only ones: the flows must survive such an answer.
+ */
+export const wireAnswer = (answer: WireAnswer) => answer as ProjectRegistrationResult;
+
+/** The same for an answer to a read of the Projects list. */
+export const wireListAnswer = (answer: WireAnswer) => answer as ProjectListResult;
+
+/** The next scripted answer: a list answers successive calls in order, its last one repeating. */
+const nextOf = <Answer>(queue: Answer[] | undefined) =>
+  queue !== undefined && queue.length > 1 ? queue.shift() : queue?.[0];
 
 const defaults: Record<Step, ProjectRegistrationResult> = {
   "decide-trust": { status: "trust-recorded" },
@@ -46,7 +66,8 @@ const defaults: Record<Step, ProjectRegistrationResult> = {
   "remove-from-list": { status: "removed", projectId },
 };
 
-function listedRepository(): ProjectListResult {
+/** A list that holds the Project "repository". */
+export function listedRepository(): ProjectListResult {
   return decodeStrict(ProjectListResultSchema, {
     status: "listed",
     projects: [
@@ -67,11 +88,14 @@ function listedRepository(): ProjectListResult {
 
 /**
  * A preload API whose registration answers each step with a default or a scripted result; a
- * list of results answers successive calls of that step in order.
+ * list of results answers successive calls of that step in order. The folder choice takes one
+ * answer or a list in the same way. Any answer may be a held promise that the test rejects later.
+ * `listProjects` is a spy a test can script (`mockResolvedValueOnce`); a caller's `overrides`
+ * are applied last and win over it.
  */
 export function registrationApi(
   answers: Answers = {},
-  choice: RepositoryChoiceResult = {
+  choice: ChoiceAnswer | ChoiceAnswer[] = {
     status: "repository-selected",
     repositorySelectionId: ids.repositorySelectionId,
     directory: "C:\\work\\repository",
@@ -79,20 +103,22 @@ export function registrationApi(
   overrides: Partial<SlopStopApi> = {},
 ) {
   const calls: RendererRegistrationRequest[] = [];
-  const queues = new Map(
-    Object.entries(answers).map(([step, value]) => [
-      step,
-      Array.isArray(value) ? [...value] : [value],
-    ]),
-  );
+  const queues = new Map(Object.entries(answers).map(([step, value]) => [step, [value].flat()]));
   const registerProject = vi.fn(async (request: RendererRegistrationRequest) => {
     calls.push(request);
-    const queue = queues.get(request.step);
-    const scripted = queue !== undefined && queue.length > 1 ? queue.shift() : queue?.[0];
-    return scripted ?? defaults[request.step];
+    return (await nextOf(queues.get(request.step))) ?? defaults[request.step];
   });
   let registered = false;
-  const chooseRepository = vi.fn(async () => choice);
+  const choices = [choice].flat();
+  const chooseRepository = vi.fn(async () => {
+    const chosen = await nextOf(choices);
+    if (chosen === undefined) throw new Error("The fake has no folder choice to answer with.");
+    return chosen;
+  });
+  const listProjects = vi.fn(
+    async (): Promise<ProjectListResult> =>
+      registered ? listedRepository() : { status: "listed", projects: [], hiddenCount: 0 },
+  );
   const api = readyApi({
     chooseRepository,
     registerProject: async (request) => {
@@ -100,9 +126,14 @@ export function registrationApi(
       if (result.status === "registered") registered = true;
       return result;
     },
-    listProjects: async () =>
-      registered ? listedRepository() : { status: "listed", projects: [], hiddenCount: 0 },
+    listProjects,
     ...overrides,
   });
-  return { api, calls, chooseRepository, steps: () => calls.map((call) => call.step) };
+  return {
+    api,
+    calls,
+    chooseRepository,
+    listProjects,
+    steps: () => calls.map((call) => call.step),
+  };
 }

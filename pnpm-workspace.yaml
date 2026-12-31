@@ -33,7 +33,6 @@ catalog:
   "@fontsource/cinzel": 5.3.0
   "@fontsource/red-hat-text": 5.3.0
   "@playwright/test": 1.62.1
-  "@phosphor-icons/react": 2.1.10
   "@sentry/electron": 7.16.0
   "@stryker-mutator/core": 10.0.0
   "@stryker-mutator/vitest-runner": 10.0.0
@@ -52,6 +51,7 @@ catalog:
   effect: 4.0.0
   electron: 43.4.0
   fs-native-extensions: 1.5.1
+  happy-dom: 21.0.4
   husky: 9.1.7
   jscpd: 5.0.15
   jsdom: 30.0.1
