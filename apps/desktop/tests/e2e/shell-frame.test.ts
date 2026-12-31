@@ -22,6 +22,8 @@ async function inShellWindow(
   try {
     const page = await application.firstWindow();
     await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+    // A connection that turns ready opens a narrow window's sidebar again, so it comes first.
+    await expect(page.getByRole("status")).toContainText("Harness ready");
     await journey(application, page);
   } finally {
     await application.close();
