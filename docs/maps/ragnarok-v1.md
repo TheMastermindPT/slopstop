@@ -38,7 +38,7 @@ Rules that hold in every phase:
   - The model is exactly Opus 5.6. The last plan usage seen is shown after each reply.
 - **Open decisions:** How much of the conversation is sent with each message (settled in the design of p2-s2).
 - **Moved to p4:** Per-message model choice, branching, Context proposals, the full usage meter and API mode.
-- **Building:** p2-s1 is being built since 2026-12-31 (Pedro's yes); each later slice is designed after the one before it is accepted.
+- **Building:** p2-s1 was accepted on 2026-12-31 at `0eb567d` (local); each later slice is designed after the one before it is accepted. The clearer Projects list is a small separate part, from Pedro's own use of the app: short plain words for each state, and Remove also for the open Project, so the last one can leave the list. Pedro approves the words before it is built.
 - **Effort:** unknown
 
 ## p3: First complete loop
@@ -160,7 +160,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2026-12-31T18:45:34Z",
+  "updated": "2026-12-31T19:40:52Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
@@ -175,11 +175,12 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
     { "id": "p1-integrate", "title": "Bring the window and Projects work to main", "kind": "task", "status": "done", "depends_on": ["p1-validate"], "needs": {"p1-validate": "only validated work goes to main"}, "owner": "human" },
     { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "done", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note", "p1-validate", "p1-integrate"] },
     { "id": "p2-decide", "title": "Decide how a Project session is launched and what the reply knows (#136), then design p2", "kind": "task", "status": "done", "depends_on": [] },
-    { "id": "p2-s1", "title": "Store replies and give the runtime database a neutral name (#93)", "kind": "slice", "status": "doing", "depends_on": ["p2-decide", "p1-integrate"], "needs": {"p2-decide": "the approved contract and the owner of a reply", "p1-integrate": "the storage upgrade is built on the code that reaches main in p1"} },
-    { "id": "p2-s2", "title": "First real reply: stream, stop, and ask on closing", "kind": "slice", "status": "todo", "depends_on": ["p2-s1"], "needs": {"p2-s1": "the table that stores the start and the end of a reply"} },
+    { "id": "p2-s1", "title": "Store replies and give the runtime database a neutral name (#93)", "kind": "slice", "status": "done", "depends_on": ["p2-decide", "p1-integrate"], "needs": {"p2-decide": "the approved contract and the owner of a reply", "p1-integrate": "the storage upgrade is built on the code that reaches main in p1"} },
+    { "id": "p2-list-clarity", "title": "Clear words in the Projects list, and remove the open Project", "kind": "slice", "status": "todo", "depends_on": ["p1"], "needs": {"p1": "the Projects list and the removal it changes"} },
+    { "id": "p2-s2", "title": "First real reply: stream, stop, and ask on closing", "kind": "slice", "status": "todo", "depends_on": ["p2-s1", "p2-list-clarity"], "needs": {"p2-s1": "the table that stores the start and the end of a reply", "p2-list-clarity": "both change the Projects view; its design can start before, its build cannot"} },
     { "id": "p2-s3", "title": "Say why a reply failed, help with sign-in, show the last plan usage", "kind": "slice", "status": "todo", "depends_on": ["p2-s2"], "needs": {"p2-s2": "a real session whose failures and usage can be read"} },
     { "id": "p2-s4", "title": "Finish a reply in the background after a Project switch", "kind": "slice", "status": "todo", "depends_on": ["p2-s2"], "needs": {"p2-s2": "a running reply to keep alive"} },
-    { "id": "p2", "title": "Talk to a Project", "kind": "epic", "status": "doing", "depends_on": ["p2-decide", "p2-s1", "p2-s2", "p2-s3", "p2-s4"] },
+    { "id": "p2", "title": "Talk to a Project", "kind": "epic", "status": "doing", "depends_on": ["p2-decide", "p2-s1", "p2-list-clarity", "p2-s2", "p2-s3", "p2-s4"] },
     { "id": "p3", "title": "First complete loop", "kind": "epic", "status": "todo", "depends_on": ["p2"], "needs": {"p2": "a Claude session that streams, stops and fails visibly, tried before an agent changes files"} },
     { "id": "p4", "title": "Full Conversation", "kind": "epic", "status": "todo", "depends_on": ["p3"], "needs": {"p3": "the review after p3 in real use decides what this phase contains"} },
     { "id": "p5", "title": "Frame and the real map", "kind": "epic", "status": "todo", "depends_on": ["p3", "p4"], "needs": {"p3": "the first accepted Strand and Waypoint records and a real Run to show", "p4": "unsure: Waypoint conversations may need p4's several conversations per Project"} },
