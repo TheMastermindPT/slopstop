@@ -21,7 +21,7 @@ import { systemUtcClock } from "./utc-clock.js";
 export function createNodeActiveProjectCoordinator(
   input: Pick<
     ActiveProjectCoordinatorDependencies,
-    "storage" | "validateTarget" | "validateSession"
+    "storage" | "validateTarget" | "validateSession" | "replies"
   >,
 ) {
   return createActiveProjectCoordinator({

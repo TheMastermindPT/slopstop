@@ -4,11 +4,14 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   decodeStrict,
+  ProjectIdSchema,
   ProjectStorageCreateRequestSchema,
   ProjectStorageCreateResultSchema,
   RegisteredProjectSchema,
 } from "@slopstop/protocol";
+import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
+import { readListedProjectName } from "../../src/registration/project-listing.js";
 import { createProjectRegistrationOwner } from "../../src/registration/project-registration-owner.js";
 import { createRegistrationRegistry } from "../../src/registration/registration-registry.js";
 import { RepositoryTrustDecisionSchema } from "../../src/registration/repository-trust.js";
@@ -154,6 +157,7 @@ async function expectListedAfterRestart(
     identity: IdentityChild;
     root: string;
     directory: string;
+    options: ListOptions;
   }>,
 ) {
   const { registered, identity, root, directory } = context;
@@ -161,6 +165,13 @@ async function expectListedAfterRestart(
   expect(await owner.listProjects()).toEqual(expected);
   expect(await owner.listProjects()).toEqual(expected);
   expect(identity.calls()).toBe(registration === "registered" ? 18 : 12);
+  // The name that Claude is told is the one in the list; an unknown Project has none.
+  const nameOf = (projectId: string) =>
+    Effect.runPromise(
+      readListedProjectName(context.options, decodeStrict(ProjectIdSchema, projectId)),
+    );
+  expect(await nameOf(registered.projectId)).toBe("repository");
+  expect(await nameOf(randomUUID())).toBeNull();
   expectNoRootSpelling(JSON.stringify(await owner.listProjects()), root);
   if (registration !== "registered") return;
   await rm(directory, { recursive: true });
@@ -217,6 +228,7 @@ async function listAfterRestart(
       identity,
       root,
       directory,
+      options,
     });
   } finally {
     await closeLive(live, scenario);

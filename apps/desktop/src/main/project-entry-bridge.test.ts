@@ -11,6 +11,10 @@ import {
   createProjectConversationSaveResultEvent,
   createProjectListResultEvent,
   createProjectRegistrationResultEvent,
+  createProjectReplyReadResultEvent,
+  createProjectReplySaveResultEvent,
+  createProjectReplyStartResultEvent,
+  createProjectReplyStopResultEvent,
   createProjectSwitchResultEvent,
   createProjectUpgradeResultEvent,
   createRequestFailureEvent,
@@ -25,11 +29,15 @@ import {
   ProjectConversationSaveResultSchema,
   ProjectRegistrationRequestSchema,
   ProjectRegistrationResultSchema,
+  ProjectReplyReadRequestSchema,
+  ProjectReplyStartRequestSchema,
+  ProjectReplyStopRequestSchema,
   ProjectUpgradeRequestSchema,
   type ProjectUpgradeResult,
   ProjectUpgradeResultSchema,
   projectAvailabilityMessages,
   projectConversationDiagnostics,
+  projectReplyDiagnostics,
   projectUpgradeDiagnostics,
 } from "@slopstop/protocol";
 import { expect, it } from "vitest";
@@ -783,6 +791,119 @@ it("maps a send refused as an invalid message to broken for both operations", ()
   expect(readConversationFailure(readRequest, fault)).toEqual({ ...invalid, request: readRequest });
   expect(saveConversationFailure(saveRequest, fault)).toEqual({ ...invalid, request: saveRequest });
 });
+
+const replyAttempt = { ...readRequest, attemptId: randomUUID() };
+const attemptRequest = {
+  projectId: replyAttempt.projectId,
+  activationId: replyAttempt.activationId,
+  attemptId: replyAttempt.attemptId,
+};
+const startRequest = decodeStrict(ProjectReplyStartRequestSchema, {
+  ...attemptRequest,
+  conversationMessageId: randomUUID(),
+});
+const textRequest = decodeStrict(ProjectReplyReadRequestSchema, {
+  ...attemptRequest,
+  kind: "text",
+  position: 3,
+});
+const stopRequest = decodeStrict(ProjectReplyStopRequestSchema, attemptRequest);
+const startUnconfirmed = {
+  status: "uncertain",
+  diagnostic: projectReplyDiagnostics.startUnconfirmed,
+};
+
+/** Each reply request: its command, one answer of the harness, and what a lost one answers. */
+const replyRows = [
+  {
+    name: "start",
+    request: startRequest,
+    call: ({ bridge }: Fixture) => bridge.startReply(startRequest),
+    answer: (port: Port) =>
+      createProjectReplyStartResultEvent(port.metadata(), {
+        status: "started",
+        request: startRequest,
+        olderOmitted: true,
+      }),
+    result: { status: "started", request: startRequest, olderOmitted: true },
+    lostPending: startUnconfirmed,
+    malformed: startUnconfirmed,
+  },
+  {
+    name: "read",
+    request: textRequest,
+    call: ({ bridge }: Fixture) => bridge.readReplies(textRequest),
+    answer: (port: Port) =>
+      createProjectReplyReadResultEvent(port.metadata(), {
+        status: "unknown-reply",
+        request: textRequest,
+      }),
+    result: { status: "unknown-reply", request: textRequest },
+    lostPending: lost,
+    malformed: invalid,
+  },
+  {
+    name: "stop",
+    request: stopRequest,
+    call: ({ bridge }: Fixture) => bridge.stopReply(stopRequest),
+    answer: (port: Port) =>
+      createProjectReplyStopResultEvent(port.metadata(), {
+        status: "accepted",
+        request: stopRequest,
+      }),
+    result: { status: "accepted", request: stopRequest },
+    lostPending: lost,
+    malformed: invalid,
+  },
+  {
+    name: "save",
+    request: stopRequest,
+    call: ({ bridge }: Fixture) => bridge.saveReply(stopRequest),
+    answer: (port: Port) =>
+      createProjectReplySaveResultEvent(port.metadata(), {
+        status: "saved",
+        request: stopRequest,
+      }),
+    result: { status: "saved", request: stopRequest },
+    lostPending: lost,
+    malformed: invalid,
+  },
+] as const;
+
+it.each(replyRows)(
+  "B21: a reply $name passes its answer and never waits for a lost one",
+  async (row) => {
+    const answered = setup();
+    const passed = row.call(answered);
+    expect(answered.port.sent).toEqual([
+      expect.objectContaining({ command: `project.reply.${row.name}`, payload: row.request }),
+    ]);
+    answered.port.emit("message", { data: row.answer(answered.port) });
+    expect(await passed).toEqual(row.result);
+    answered.bridge.stop();
+
+    const dropped = setup();
+    const pending = row.call(dropped);
+    dropped.session.detach();
+    expect(await pending).toEqual({ ...row.lostPending, request: row.request });
+    // Nothing was sent after the connection was lost, so nothing is uncertain.
+    expect(await row.call(dropped)).toEqual({ ...lost, request: row.request });
+
+    const garbled = setup();
+    const unreadable = row.call(garbled);
+    garbled.port.emit("message", { data: { event: `project.reply.${row.name}.result` } });
+    expect(await unreadable).toEqual({ ...row.malformed, request: row.request });
+
+    const failed = setup();
+    const internal = row.call(failed);
+    failed.port.failLast("HARNESS_INTERNAL_FAILURE", "private");
+    expect(await internal).toEqual({
+      status: "broken",
+      request: row.request,
+      diagnostic: harnessFailureRows.HARNESS_INTERNAL_FAILURE,
+    });
+  },
+);
 
 /** A project-entry bridge over the scripted session (s7 rows). */
 function scripted() {

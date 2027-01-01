@@ -20,6 +20,7 @@ import {
   verifyRuntimeWitness,
 } from "../../src/main/package-smoke-runtime.ts";
 import { nativeAddonLoadOrder } from "./package-smoke-load-order.mjs";
+import { claudeProgramsIn, sealedClaudeSearch } from "./sealed-environment.ts";
 
 const smokeTimeoutMs = 30_000;
 const writerTimeoutMs = 120_000;
@@ -285,8 +286,12 @@ async function launchPackagedApp({ root, token, scenario }) {
     const executable = packagedExecutable();
     const env = {
       ...process.env,
+      ...sealedClaudeSearch(process.env),
       SLOPSTOP_PACKAGE_SMOKE: "1",
     };
+    // The seal is checked on the very environment the app gets, before it starts.
+    if (claudeProgramsIn(env).length > 0)
+      throw new Error("The packaged-app smoke could reach the person's Claude.");
     if (process.env["CI"] === "true") {
       env.SLOPSTOP_PACKAGE_SMOKE_DIAGNOSTICS = "1";
     } else {

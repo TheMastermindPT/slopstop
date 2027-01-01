@@ -28,6 +28,7 @@ export function createWindowsObserverApi() {
     queryJob: bind(
       "int __stdcall QueryInformationJobObject(void *job, int infoClass, void *info, uint32_t length, void *returnLength)",
     ),
+    assignToJob: bind("int __stdcall AssignProcessToJobObject(void *job, void *process)"),
     inJob: bind("int __stdcall IsProcessInJob(void *process, void *job, _Out_ int *result)"),
     terminateJob: bind("int __stdcall TerminateJobObject(void *job, uint32_t exitCode)"),
     initializeAttributes: bind(

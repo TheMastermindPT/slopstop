@@ -59,6 +59,11 @@ model {
     description "User-configured provider-neutral models reached only through the harness."
   }
 
+  claudeCli = external "Claude's program" {
+    technology "Claude Code CLI, installed and signed in by the person"
+    description "One process for each reply, without tools or the person's setup, ended together with everything it started."
+  }
+
   operatingSystem = external "Operating system services" {
     description "Process isolation, filesystem, and encrypted credential storage."
   }
@@ -78,6 +83,7 @@ model {
   slopstop.harness -[persists]-> slopstop.runtimeDb "isolates adapter state"
   slopstop.harness -[requests]-> gitRepository "reads and performs approved effects"
   slopstop.harness -[requests]-> modelProviders "runs approved parent and worker turns"
+  slopstop.harness -[launches]-> claudeCli "sends a message with its history and reads the reply"
   slopstop.desktop.main -[protects]-> operatingSystem "encrypts credentials"
   slopstop.desktop.main -[reports]-> sentry "opt-in redacted crashes"
   slopstop.harness -[reports]-> sentry "opt-in redacted crashes"

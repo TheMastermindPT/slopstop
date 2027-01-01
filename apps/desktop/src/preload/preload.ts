@@ -11,6 +11,14 @@ import {
   ProjectConversationSaveResultSchema,
   ProjectListResultSchema,
   ProjectRegistrationResultSchema,
+  ProjectReplyReadRequestSchema,
+  ProjectReplyReadResultSchema,
+  ProjectReplySaveRequestSchema,
+  ProjectReplySaveResultSchema,
+  ProjectReplyStartRequestSchema,
+  ProjectReplyStartResultSchema,
+  ProjectReplyStopRequestSchema,
+  ProjectReplyStopResultSchema,
   ProjectUpgradeRequestSchema,
   ProjectUpgradeResultSchema,
   RegistrationCapabilitySchema,
@@ -70,6 +78,38 @@ const api: SlopStopApi = {
       await ipcRenderer.invoke(
         desktopIpcChannels.saveConversationMessage,
         decodeStrict(ProjectConversationSaveRequestSchema, request),
+      ),
+    ),
+  startReply: async (request) =>
+    decodeStrict(
+      ProjectReplyStartResultSchema,
+      await ipcRenderer.invoke(
+        desktopIpcChannels.startReply,
+        decodeStrict(ProjectReplyStartRequestSchema, request),
+      ),
+    ),
+  readReplies: async (request) =>
+    decodeStrict(
+      ProjectReplyReadResultSchema,
+      await ipcRenderer.invoke(
+        desktopIpcChannels.readReplies,
+        decodeStrict(ProjectReplyReadRequestSchema, request),
+      ),
+    ),
+  stopReply: async (request) =>
+    decodeStrict(
+      ProjectReplyStopResultSchema,
+      await ipcRenderer.invoke(
+        desktopIpcChannels.stopReply,
+        decodeStrict(ProjectReplyStopRequestSchema, request),
+      ),
+    ),
+  saveReply: async (request) =>
+    decodeStrict(
+      ProjectReplySaveResultSchema,
+      await ipcRenderer.invoke(
+        desktopIpcChannels.saveReply,
+        decodeStrict(ProjectReplySaveRequestSchema, request),
       ),
     ),
   getRegistrationCapability: async () =>

@@ -19,7 +19,7 @@ Versioned Effect Schema contracts for every process boundary (desktop to harness
 
 - `src/protocol.ts`: the envelope, `protocolVersion`, the `DesktopMessage`/`HarnessMessage` unions, the bootstrap schema, `parse*Message` and one `create*Command`/`create*Event` builder per message.
 - `src/schema-codec.ts`: `decodeStrict`, `decodeStrictResult`, `acceptsStrict`, shared scalars (`UtcInstantSchema`, `Sha256HexSchema`, text schemas) and the issue walk that maps Effect issues to project codes.
-- `src/*-protocol.ts`: one request/result payload module per feature (canonical project, storage, registration and its flow, list, upgrade, conversation, workspace).
+- `src/*-protocol.ts`: one request/result payload module per feature (canonical project, storage, registration and its flow, list, upgrade, conversation, reply, workspace). A reply's text travels in answers of at most 256 KiB (`maximumReplyAnswerBytes`), each with its attempt and its position; no event pushes it.
 - Failure vocabulary: `harness-failure-protocol.ts`, `harness-fatal-log-protocol.ts`, `availability-messages.ts`.
 - `src/index.ts`: the only export; internal helpers (`wholeUnion`, `schemaIssueLeaves`, `exactRowSchema`) stay unexported.
 

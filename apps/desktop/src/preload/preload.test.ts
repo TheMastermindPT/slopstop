@@ -3,8 +3,13 @@ import {
   HarnessStatusSchema,
   ProjectConversationReadResultSchema,
   ProjectConversationSaveResultSchema,
+  ProjectReplyReadResultSchema,
+  ProjectReplySaveResultSchema,
+  ProjectReplyStartResultSchema,
+  ProjectReplyStopResultSchema,
   ProjectUpgradeResultSchema,
   projectConversationDiagnostics,
+  projectReplyDiagnostics,
   projectUpgradeDiagnostics,
   RetryHarnessResultSchema,
   WorkspaceIntentResultSchema,
@@ -38,6 +43,10 @@ type ExposedApi = Readonly<{
   upgradeProject(request: unknown): Promise<unknown>;
   readConversation(request: unknown): Promise<unknown>;
   saveConversationMessage(request: unknown): Promise<unknown>;
+  startReply(request: unknown): Promise<unknown>;
+  readReplies(request: unknown): Promise<unknown>;
+  stopReply(request: unknown): Promise<unknown>;
+  saveReply(request: unknown): Promise<unknown>;
   getHarnessStatus(): Promise<unknown>;
   queryWorkspace(query: unknown): Promise<unknown>;
   retryHarness(): Promise<unknown>;
@@ -212,6 +221,12 @@ const saveRequest = {
   expectedRevision: 0,
   text: "Hello",
 };
+const attemptRequest = { ...activation, attemptId: "00000000-0000-4000-8000-000000000013" };
+const startRequest = {
+  ...attemptRequest,
+  conversationMessageId: "00000000-0000-4000-8000-000000000014",
+};
+const textRequest = { ...attemptRequest, kind: "text", position: 0 };
 
 /**
  * A strict preload method: a valid request reaches `invoke` once on its channel; an extra key on
@@ -219,7 +234,15 @@ const saveRequest = {
  * not belong to the result's status, rejects.
  */
 type StrictMethod = readonly [
-  "upgradeProject" | "readConversation" | "saveConversationMessage",
+  (
+    | "upgradeProject"
+    | "readConversation"
+    | "saveConversationMessage"
+    | "startReply"
+    | "readReplies"
+    | "stopReply"
+    | "saveReply"
+  ),
   string,
   object,
   object,
@@ -259,6 +282,42 @@ const strictMethods: ReadonlyArray<StrictMethod> = [
       diagnostic: projectConversationDiagnostics.readOnly,
     }),
     { diagnostic: projectConversationDiagnostics.writerUnavailable },
+  ],
+  [
+    "startReply",
+    desktopIpcChannels.startReply,
+    startRequest,
+    decodeStrict(ProjectReplyStartResultSchema, {
+      status: "uncertain",
+      request: startRequest,
+      diagnostic: projectReplyDiagnostics.startUnconfirmed,
+    }),
+    { diagnostic: projectConversationDiagnostics.saveUnconfirmed },
+  ],
+  [
+    "readReplies",
+    desktopIpcChannels.readReplies,
+    textRequest,
+    decodeStrict(ProjectReplyReadResultSchema, {
+      status: "unavailable",
+      request: textRequest,
+      diagnostic: projectConversationDiagnostics.storageUnavailable,
+    }),
+    { diagnostic: projectConversationDiagnostics.storageBroken },
+  ],
+  [
+    "stopReply",
+    desktopIpcChannels.stopReply,
+    attemptRequest,
+    decodeStrict(ProjectReplyStopResultSchema, { status: "accepted", request: attemptRequest }),
+    { status: "stopped" },
+  ],
+  [
+    "saveReply",
+    desktopIpcChannels.saveReply,
+    attemptRequest,
+    decodeStrict(ProjectReplySaveResultSchema, { status: "saved", request: attemptRequest }),
+    { status: "not-saved" },
   ],
 ];
 

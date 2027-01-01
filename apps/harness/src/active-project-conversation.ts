@@ -47,7 +47,7 @@ export type ConversationPorts = Readonly<{
 }>;
 
 /** The conversation row of each admission refusal. */
-const refusalRows = {
+export const refusalRows = {
   "coordinator-unavailable": rows.coordinatorUnavailable,
   inactive: rows.inactive,
   "project-mismatch": rows.projectMismatch,
@@ -56,7 +56,7 @@ const refusalRows = {
 } as const satisfies Record<ActiveWorkRefusal, unknown>;
 
 /** A storage failure as its result status and row. */
-function storageFailure(failure: Readonly<{ _tag: string }>) {
+export function storageFailure(failure: Readonly<{ _tag: string }>) {
   return failure._tag === "ConversationStorageBusy"
     ? { status: "unavailable", diagnostic: rows.storageUnavailable }
     : { status: "broken", diagnostic: rows.storageBroken };

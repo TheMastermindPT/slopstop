@@ -40,6 +40,24 @@ import {
   type ProjectRegistrationResult,
   ProjectRegistrationResultSchema,
 } from "./project-registration-flow-protocol.js";
+import {
+  type ProjectReplyReadRequest,
+  ProjectReplyReadRequestSchema,
+  type ProjectReplyReadResult,
+  ProjectReplyReadResultSchema,
+  type ProjectReplySaveRequest,
+  ProjectReplySaveRequestSchema,
+  type ProjectReplySaveResult,
+  ProjectReplySaveResultSchema,
+  type ProjectReplyStartRequest,
+  ProjectReplyStartRequestSchema,
+  type ProjectReplyStartResult,
+  ProjectReplyStartResultSchema,
+  type ProjectReplyStopRequest,
+  ProjectReplyStopRequestSchema,
+  type ProjectReplyStopResult,
+  ProjectReplyStopResultSchema,
+} from "./project-reply-protocol.js";
 import type {
   ProjectStorageCloseRequest,
   ProjectStorageCloseResult,
@@ -84,7 +102,7 @@ import {
   WorkspaceQuerySchema,
 } from "./workspace-protocol.js";
 
-export const protocolVersion = 11 as const;
+export const protocolVersion = 12 as const;
 
 export const MessageIdSchema = LowercaseDomainIdentityTextSchema.pipe(Schema.brand("MessageId"));
 export type MessageId = typeof MessageIdSchema.Type;
@@ -285,6 +303,26 @@ export const DesktopMessageSchema = Schema.Union([
     command: Schema.Literal("project.conversation.save"),
     payload: ProjectConversationSaveRequestSchema,
   }),
+  Schema.Struct({
+    ...DesktopCommandMetadataSchema,
+    command: Schema.Literal("project.reply.start"),
+    payload: ProjectReplyStartRequestSchema,
+  }),
+  Schema.Struct({
+    ...DesktopCommandMetadataSchema,
+    command: Schema.Literal("project.reply.read"),
+    payload: ProjectReplyReadRequestSchema,
+  }),
+  Schema.Struct({
+    ...DesktopCommandMetadataSchema,
+    command: Schema.Literal("project.reply.stop"),
+    payload: ProjectReplyStopRequestSchema,
+  }),
+  Schema.Struct({
+    ...DesktopCommandMetadataSchema,
+    command: Schema.Literal("project.reply.save"),
+    payload: ProjectReplySaveRequestSchema,
+  }),
   HandshakeCommandSchema,
   ProjectOpenCommandSchema,
   ProjectCreateCommandSchema,
@@ -330,6 +368,26 @@ export const HarnessMessageSchema = Schema.Union([
     ...HarnessEventMetadataSchema,
     event: Schema.Literal("project.conversation.save.result"),
     payload: ProjectConversationSaveResultSchema,
+  }),
+  Schema.Struct({
+    ...HarnessEventMetadataSchema,
+    event: Schema.Literal("project.reply.start.result"),
+    payload: ProjectReplyStartResultSchema,
+  }),
+  Schema.Struct({
+    ...HarnessEventMetadataSchema,
+    event: Schema.Literal("project.reply.read.result"),
+    payload: ProjectReplyReadResultSchema,
+  }),
+  Schema.Struct({
+    ...HarnessEventMetadataSchema,
+    event: Schema.Literal("project.reply.stop.result"),
+    payload: ProjectReplyStopResultSchema,
+  }),
+  Schema.Struct({
+    ...HarnessEventMetadataSchema,
+    event: Schema.Literal("project.reply.save.result"),
+    payload: ProjectReplySaveResultSchema,
   }),
   ReadyEventSchema,
   RequestFailureEventSchema,
@@ -586,6 +644,62 @@ export function createProjectConversationSaveResultEvent(
   result: ProjectConversationSaveResult,
 ): HarnessMessage {
   return createEvent(metadata, "project.conversation.save.result", result);
+}
+
+export function createProjectReplyStartCommand(
+  metadata: CommandMetadata,
+  request: ProjectReplyStartRequest,
+): DesktopMessage {
+  return createCommand(metadata, "project.reply.start", request);
+}
+
+export function createProjectReplyReadCommand(
+  metadata: CommandMetadata,
+  request: ProjectReplyReadRequest,
+): DesktopMessage {
+  return createCommand(metadata, "project.reply.read", request);
+}
+
+export function createProjectReplyStopCommand(
+  metadata: CommandMetadata,
+  request: ProjectReplyStopRequest,
+): DesktopMessage {
+  return createCommand(metadata, "project.reply.stop", request);
+}
+
+export function createProjectReplySaveCommand(
+  metadata: CommandMetadata,
+  request: ProjectReplySaveRequest,
+): DesktopMessage {
+  return createCommand(metadata, "project.reply.save", request);
+}
+
+export function createProjectReplyStartResultEvent(
+  metadata: EventMetadata,
+  result: ProjectReplyStartResult,
+): HarnessMessage {
+  return createEvent(metadata, "project.reply.start.result", result);
+}
+
+export function createProjectReplyReadResultEvent(
+  metadata: EventMetadata,
+  result: ProjectReplyReadResult,
+): HarnessMessage {
+  return createEvent(metadata, "project.reply.read.result", result);
+}
+
+export function createProjectReplyStopResultEvent(
+  metadata: EventMetadata,
+  result: ProjectReplyStopResult,
+): HarnessMessage {
+  return createEvent(metadata, "project.reply.stop.result", result);
+}
+
+export function createProjectReplySaveResultEvent(
+  metadata: EventMetadata,
+  result: ProjectReplySaveResult,
+): HarnessMessage {
+  return createEvent(metadata, "project.reply.save.result", result);
 }
 
 export function createProjectSwitchCommand(

@@ -14,7 +14,14 @@ import {
   type CanonicalProjectApplication,
   createCanonicalProjectApplication,
 } from "./canonical-project-application.js";
+import {
+  ConversationStorageBroken,
+  ConversationStorageBusy,
+} from "./conversation/conversation-errors.js";
 import { untypedRejection, unwrapRejection } from "./effect-rejection.js";
+import { openInstalledClaude } from "./execution/claude-cli-process.js";
+import type { ReplyOwner } from "./execution/reply-contract.js";
+import { createReplyOwner } from "./execution/reply-owner.js";
 import { createHarnessRequestDiagnostics } from "./harness-request-diagnostics.js";
 import {
   type HarnessTransport,
@@ -277,6 +284,10 @@ class ProjectRegistration extends Context.Service<
     options: RegistrationDatabaseOptions;
   }>
 >()("slopstop/harness/ProjectRegistration") {}
+/** The one owner of Claude's running replies, built by its Layer. */
+class ClaudeReplies extends Context.Service<ClaudeReplies, ReplyOwner>()(
+  "slopstop/harness/ClaudeReplies",
+) {}
 class CanonicalProjects extends Context.Service<
   CanonicalProjects,
   CanonicalProjectApplication & Pick<ActiveProjectCoordinatorWithHeld, "withHeldProject">
@@ -390,6 +401,32 @@ const projectRegistrationLayer = Layer.effect(
   }),
 );
 
+/** A name that could not be read, as the storage failure a reply answers with. */
+const nameFailure = (failed: RegistryReadFailed) =>
+  failed.failure.status === "unavailable"
+    ? new ConversationStorageBusy({ cause: failed })
+    : new ConversationStorageBroken({ cause: failed });
+
+const claudeRepliesLayer = Layer.effect(
+  ClaudeReplies,
+  Effect.gen(function* () {
+    const roots = yield* HarnessRoots;
+    const registryOptions = { ...roots, applicationDatabase: yield* ApplicationDatabase };
+    return createReplyOwner({
+      // Disposing the runtime ends a reply that the shutdown did not stop.
+      scope: yield* Effect.scope,
+      openSession: openInstalledClaude({
+        environment: process.env,
+        storageRoot: roots.applicationStorageRoot,
+      }),
+      projectName: (projectId) =>
+        readListedProjectName(registryOptions, projectId).pipe(Effect.mapError(nameFailure)),
+      now: systemUtcClock.now,
+      log: yield* HarnessLog,
+    });
+  }),
+);
+
 const canonicalProjectsLayer = Layer.effect(
   CanonicalProjects,
   Effect.gen(function* () {
@@ -400,6 +437,7 @@ const canonicalProjectsLayer = Layer.effect(
       validateTarget: createRegisteredProjectTargetValidation(registryOptions),
       validateSession: createRegisteredProjectSessionValidation(registryOptions),
       storage: yield* ProjectStorage,
+      replies: yield* ClaudeReplies,
     });
     return {
       ...createCanonicalProjectApplication(coordinator),
@@ -418,7 +456,9 @@ export function harnessServicesLayer(
   clock: UtcClock = systemUtcClock,
 ) {
   return canonicalProjectsLayer.pipe(
-    Layer.provideMerge(Layer.mergeAll(projectStorageLayer, projectRegistrationLayer)),
+    Layer.provideMerge(
+      Layer.mergeAll(projectStorageLayer, projectRegistrationLayer, claudeRepliesLayer),
+    ),
     Layer.provideMerge(applicationDatabaseLayer),
     Layer.provideMerge(Layer.succeed(HarnessRoots, roots)),
     Layer.provideMerge(Layer.succeed(HarnessLog, log)),
@@ -433,6 +473,7 @@ import {
 import { discoverGitExecutable } from "./registration/git-executable-discovery.js";
 import { createGitVersionInspection } from "./registration/git-version-inspection.js";
 import { createListRemoval, withListRemoval } from "./registration/list-visibility.js";
+import { readListedProjectName } from "./registration/project-listing.js";
 import {
   createDirectoryHandoff,
   createProjectRegistrationFlow,
@@ -446,6 +487,7 @@ import {
 import { createRegistrationListing } from "./registration/registration-listing.js";
 import { createRegistrationRegistry } from "./registration/registration-registry.js";
 import type { RegistrationDatabaseOptions } from "./registration/registry-database.js";
+import type { RegistryReadFailed } from "./registration/registry-effect.js";
 import { createVersionObservationExecution } from "./registration/version-observation-execution.js";
 import { createWindowsObserverAbsencePort } from "./registration/windows-observer-absence.js";
 import { createWindowsVersionChild } from "./registration/windows-version-child.js";

@@ -598,6 +598,7 @@ function conversationApplication() {
     switchProject: unexpectedSwitch,
     execute: async () => result,
     upgrade: unusedProjectUpgrade,
+    ...unusedConversation,
     conversationRead: vi.fn<ActiveProjectCoordinator["conversationRead"]>(async () => readValid),
     conversationSave: vi.fn<ActiveProjectCoordinator["conversationSave"]>(async () => saveValid),
     stop: async () => undefined,

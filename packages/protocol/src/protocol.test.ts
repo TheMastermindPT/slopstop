@@ -232,7 +232,7 @@ describe("desktop protocol parsing", () => {
     const activation = { ...validHandshake, command: "project.activate", payload: request };
     expect(parseDesktopMessage(activation)).toEqual({ ok: true, value: activation });
     const result = {
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageType: "event",
       messageId: "00000000-0000-4000-8000-000000000002",
       sentAt: validHandshake.sentAt,
@@ -267,7 +267,7 @@ describe("desktop protocol parsing", () => {
     "rejects a non-UTC or minute-only message timestamp (%s)",
     (sentAt) => {
       const event = {
-        protocolVersion: 11,
+        protocolVersion: 12,
         messageType: "event",
         messageId: "00000000-0000-4000-8000-000000000101",
         sentAt: "2026-09-04T12:00:00.000Z",
@@ -292,7 +292,7 @@ describe("desktop protocol parsing", () => {
   );
   it("parses only correctly scoped failure events at protocol version 11", () => {
     const requestFailure = {
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageType: "event",
       messageId: "00000000-0000-4000-8000-000000000101",
       sentAt: "2026-09-04T12:00:00.000Z",
@@ -339,23 +339,23 @@ describe("desktop protocol parsing", () => {
   it("parses workspace commands and correlated result events under protocol version 11", () => {
     const { command, event, query, result } = workspaceExchange();
 
-    expect(protocolVersion).toBe(11);
+    expect(protocolVersion).toBe(12);
     expect(parseDesktopMessage(command)).toEqual({ ok: true, value: command });
     expect(command).toMatchObject({
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageId: "00000000-0000-4000-8000-000000000001",
       payload: query,
     });
     expect(parseHarnessMessage(event)).toEqual({ ok: true, value: event });
     expect(event).toMatchObject({
-      protocolVersion: 11,
+      protocolVersion: 12,
       causationId: command.messageId,
       payload: result,
     });
   });
 
   it("round-trips Project Storage envelopes under protocol version 11", () => {
-    expect(protocolVersion).toBe(11);
+    expect(protocolVersion).toBe(12);
     for (const { command, commandName, event, eventName } of projectStorageExchanges()) {
       expect(parseDesktopMessage(command)).toEqual({ ok: true, value: command });
       expect(parseHarnessMessage(event)).toEqual({ ok: true, value: event });
@@ -515,12 +515,12 @@ describe("desktop protocol parsing", () => {
       { code: "HARNESS_INTERNAL_FAILURE", message: "Startup failed.", retryable: false },
     );
 
-    expect(protocolVersion).toBe(11);
+    expect(protocolVersion).toBe(12);
     expect(parseHarnessMessage({ ...failure, protocolVersion: 9 })).toEqual(unsupported);
     expect(parseDesktopMessage({ ...validHandshake, protocolVersion: 9 })).toEqual(unsupported);
   });
 
-  it("B24: reads version 11 and refuses version 10 as unsupported, from either side", () => {
+  it("B24: reads version 12 and refuses version 11 as unsupported, from either side", () => {
     const unsupported = {
       ok: false,
       error: {
@@ -529,7 +529,7 @@ describe("desktop protocol parsing", () => {
       },
     };
     const removal = {
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageType: "command",
       messageId: "00000000-0000-4000-8000-000000000001",
       sentAt: "2026-12-31T12:00:00.000Z",
@@ -541,9 +541,9 @@ describe("desktop protocol parsing", () => {
       },
     };
     expect(parseDesktopMessage(removal)).toEqual({ ok: true, value: removal });
-    expect(parseDesktopMessage({ ...removal, protocolVersion: 10 })).toEqual(unsupported);
+    expect(parseDesktopMessage({ ...removal, protocolVersion: 11 })).toEqual(unsupported);
     const answer = {
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageType: "event",
       messageId: "00000000-0000-4000-8000-000000000002",
       sentAt: "2026-12-31T12:00:01.000Z",
@@ -553,7 +553,7 @@ describe("desktop protocol parsing", () => {
       payload: { status: "removed", projectId: removal.payload.projectId, closed: true },
     };
     expect(parseHarnessMessage(answer)).toEqual({ ok: true, value: answer });
-    expect(parseHarnessMessage({ ...answer, protocolVersion: 10 })).toEqual(unsupported);
+    expect(parseHarnessMessage({ ...answer, protocolVersion: 11 })).toEqual(unsupported);
     for (const payload of [
       { ...removal.payload, closeFirst: false },
       { step: "prepare-git", closeFirst: true },
@@ -700,7 +700,7 @@ describe("S5 G2 receipt envelopes", () => {
     receipt,
   };
   const envelope = {
-    protocolVersion: 11,
+    protocolVersion: 12,
     messageType: "event",
     messageId: "99999999-9999-4999-8999-999999999501",
     sentAt: "2026-09-05T12:00:06.000Z",
@@ -754,7 +754,7 @@ const switchRequest = {
   to: { projectId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2" },
 };
 const switchCommandEnvelope = {
-  protocolVersion: 11,
+  protocolVersion: 12,
   messageType: "command",
   messageId: "11111111-1111-4111-8111-111111111402",
   sentAt: "2026-09-05T12:00:00.000Z",
@@ -773,7 +773,7 @@ const switchResult = {
   },
 };
 const switchEventEnvelope = {
-  protocolVersion: 11,
+  protocolVersion: 12,
   messageType: "event",
   messageId: "99999999-9999-4999-8999-999999999402",
   sentAt: "2026-09-05T12:00:04.000Z",
@@ -1049,7 +1049,7 @@ describe("project.upgrade", () => {
       decodeStrict(protocol.ProjectUpgradeRequestSchema, request),
     );
     expect(command).toEqual({
-      protocolVersion: 11,
+      protocolVersion: 12,
       messageType: "command",
       ...commandMetadata,
       command: "project.upgrade",
@@ -1088,7 +1088,7 @@ describe("project.upgrade", () => {
       ok: false,
       error: { code: "PROTOCOL_MESSAGE_INVALID" },
     });
-    expect(protocolVersion).toBe(11);
+    expect(protocolVersion).toBe(12);
     expect(parseDesktopMessage({ ...command, protocolVersion: 5 })).toEqual({
       ok: false,
       error: {

@@ -13,13 +13,17 @@ import {
   MessageIdSchema,
   ProjectConversationReadRequestSchema,
   ProjectConversationSaveRequestSchema,
+  ProjectListResultSchema,
 } from "@slopstop/protocol";
 import { createActiveProjectCoordinator } from "../../src/active-project-coordinator.js";
 import { createCanonicalProjectApplication } from "../../src/canonical-project-application.js";
 import { readProjectConversationReadOnly } from "../../src/conversation/conversation-store.js";
+import type { ReplyOwner } from "../../src/execution/reply-contract.js";
 import { startHarnessRuntime } from "../../src/harness-runtime.js";
 import { startHarnessProcessRuntime } from "../../src/process-bootstrap.js";
 import { createProjectStorageApplication } from "../../src/project-storage-application.js";
+import { listRegisteredProjects } from "../../src/registration/project-listing.js";
+import { stopStandaloneAuthority } from "../../src/registration/registry-database.js";
 import { createUnavailableWorkspaceApplication } from "../../src/workspace-application.js";
 import { openReadOnlyClient } from "./conversation-writer-fixture.js";
 import {
@@ -34,7 +38,7 @@ import {
 import { causationTransport } from "./project-upgrade-runtime-fixture.js";
 import { silentRequestDiagnostics } from "./request-diagnostics-fixture.js";
 
-function metadata() {
+export function metadata() {
   return {
     messageId: decodeStrict(MessageIdSchema, randomUUID()),
     sentAt: new Date().toISOString(),
@@ -159,6 +163,7 @@ export async function startConversationProcessRuntime(root: string) {
   });
   return {
     ...conversationCommands(transport.send),
+    send: transport.send,
     stop: () => cleanUpAll([stop, () => transport.close()]),
   };
 }
@@ -174,19 +179,34 @@ const currentTime = () => new Date().toISOString();
  * Seam (b): the harness runtime over a coordinator composed here. Its writer clients go through
  * the upgrade fixture's `faultingClient` (faults, holds, call and close counts) with the fixture
  * note command, and its read-only reads and save reconciliations open through the hooked opener.
+ * The Project list is the real one over the same root.
  */
-export function startComposedConversationRuntime(root: string) {
+export function startComposedConversationRuntime(root: string, replies?: ReplyOwner) {
+  const listing = {
+    applicationStorageRoot: root,
+    migrationResourcesRoot: checkedInMigrationRoot,
+    applicationVersion: "0.0.0",
+  };
   const storage = createUpgradeStorageOwner(root).owner;
   const coordinator = createActiveProjectCoordinator({
     ...fixtureCoordinatorDependencies(storage),
     readConversationReadOnly: (input) =>
       readProjectConversationReadOnly({ ...input, openReadOnlyClient }),
     openReconciliationClient: openReadOnlyClient,
+    ...(replies === undefined ? {} : { replies }),
   });
   const transport = causationTransport();
   const stopRuntime = startHarnessRuntime({
     requestDiagnostics: silentRequestDiagnostics,
     transport: transport.harnessSide,
+    projectListing: {
+      list: async () =>
+        decodeStrict(
+          ProjectListResultSchema,
+          await listRegisteredProjects(listing, new AbortController().signal),
+        ),
+      stop: stopStandaloneAuthority(listing),
+    },
     canonicalProjectApplication: createCanonicalProjectApplication(coordinator),
     projectStorageApplication: createProjectStorageApplication(storage, silentRequestDiagnostics),
     workspaceApplication: createUnavailableWorkspaceApplication(silentRequestDiagnostics),
@@ -196,6 +216,7 @@ export function startComposedConversationRuntime(root: string) {
   });
   return {
     ...conversationCommands(transport.send),
+    send: transport.send,
     coordinator,
     stop: () => cleanUpAll([stopRuntime, () => storage.stop(), () => transport.close()]),
   };

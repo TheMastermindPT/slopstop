@@ -1,8 +1,12 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import { sealClaudeSearch } from "./tests/integration/sealed-claude-search.js";
 import { nativeLongIntegrationFiles } from "./vitest.native-long-files.js";
 import { registrationIntegrationFiles } from "./vitest.registration-files.js";
 import { errorEqualitySetup } from "./vitest.setup-files.js";
 import { trace94TestOptions } from "./vitest.trace-94.js";
+
+// No test may reach the person's own Claude.
+sealClaudeSearch();
 
 export default defineConfig({
   root: import.meta.dirname,

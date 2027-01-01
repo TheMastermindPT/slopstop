@@ -4,6 +4,13 @@ import {
   ProjectConversationReadRequestSchema,
   ProjectConversationSaveRequestSchema,
   ProjectListRequestSchema,
+  ProjectReplyReadRequestSchema,
+  type ProjectReplyReadResult,
+  ProjectReplySaveRequestSchema,
+  type ProjectReplySaveResult,
+  ProjectReplyStartRequestSchema,
+  ProjectReplyStopRequestSchema,
+  type ProjectReplyStopResult,
   ProjectUpgradeRequestSchema,
 } from "@slopstop/protocol";
 import { desktopIpcChannels } from "../shared/desktop-api.js";
@@ -11,7 +18,9 @@ import { handleGatedIpc, type IpcGate } from "./ipc-gate.js";
 import type { IpcSender } from "./ipc-sender.js";
 import {
   readConversationFailure,
+  repeatableFailure,
   saveConversationFailure,
+  startReplyFailure,
 } from "./project-conversation-failure.js";
 import {
   type ProjectEntryBridge,
@@ -21,6 +30,11 @@ import {
   unsent,
 } from "./project-entry-bridge.js";
 import { projectUpgradeFailure } from "./project-upgrade-failure.js";
+
+type ReplyCalls = Pick<
+  ProjectEntryBridge,
+  "startReply" | "readReplies" | "stopReply" | "saveReply"
+>;
 
 /**
  * The Project handlers: each first admits only a call from SlopStop's own window (the sender
@@ -36,7 +50,8 @@ export function registerProjectEntryIpc(
     | "upgrade"
     | "readConversation"
     | "saveConversationMessage"
-  >,
+  > &
+    ReplyCalls,
   gate: IpcGate,
   sender: IpcSender,
 ): void {
@@ -92,6 +107,47 @@ export function registerProjectEntryIpc(
     {
       closing: (request) => saveConversationFailure(request, unsent),
       forward: (request) => projects.saveConversationMessage(request),
+    },
+  );
+  registerReplyIpc(projects, gate, sender);
+}
+
+/** The handlers of Claude's replies, under the same three rules. */
+function registerReplyIpc(projects: ReplyCalls, gate: IpcGate, sender: IpcSender): void {
+  handleGatedIpc(
+    desktopIpcChannels.startReply,
+    ProjectReplyStartRequestSchema,
+    { gate, sender },
+    {
+      closing: (request) => startReplyFailure(request, unsent),
+      forward: (request) => projects.startReply(request),
+    },
+  );
+  handleGatedIpc<typeof ProjectReplyReadRequestSchema, ProjectReplyReadResult>(
+    desktopIpcChannels.readReplies,
+    ProjectReplyReadRequestSchema,
+    { gate, sender },
+    {
+      closing: (request) => repeatableFailure(request, unsent),
+      forward: (request) => projects.readReplies(request),
+    },
+  );
+  handleGatedIpc<typeof ProjectReplyStopRequestSchema, ProjectReplyStopResult>(
+    desktopIpcChannels.stopReply,
+    ProjectReplyStopRequestSchema,
+    { gate, sender },
+    {
+      closing: (request) => repeatableFailure(request, unsent),
+      forward: (request) => projects.stopReply(request),
+    },
+  );
+  handleGatedIpc<typeof ProjectReplySaveRequestSchema, ProjectReplySaveResult>(
+    desktopIpcChannels.saveReply,
+    ProjectReplySaveRequestSchema,
+    { gate, sender },
+    {
+      closing: (request) => repeatableFailure(request, unsent),
+      forward: (request) => projects.saveReply(request),
     },
   );
 }

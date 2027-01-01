@@ -3,18 +3,15 @@ import {
   ConversationIdSchema,
   ConversationMessageIdSchema,
   decodeStrict,
-  LowercaseDomainIdentityTextSchema,
   NonBlankTextSchema,
+  ReplyAttemptIdSchema,
   Sha256HexSchema,
 } from "@slopstop/protocol";
 import { Result, Schema } from "effect";
 import { canonicalJsonText } from "../canonical-json.js";
 import { canonicalWriterUtcInstantSchema } from "../storage/canonical-command-ledger.js";
 
-/** The caller's identity of one reply attempt; a repeated start is recognised by it. */
-export const ReplyAttemptIdSchema = LowercaseDomainIdentityTextSchema.pipe(
-  Schema.brand("ReplyAttemptId"),
-);
+export { ReplyAttemptIdSchema };
 
 const countSchema = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
 
@@ -92,36 +89,45 @@ const storedFields = {
   attemptNumber: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   startRecord: Schema.fromJsonString(ReplyStartRecordSchema),
 };
-const endedFields = {
-  text: Schema.String,
-  endRecord: Schema.fromJsonString(ReplyEndRecordSchema),
-  endedAt: canonicalWriterUtcInstantSchema,
-};
+
+/** The three shapes of a stored attempt, with `text` as what an ended one holds of its text. */
+function attemptSchema<Text extends Schema.Top>(text: Text) {
+  const endedFields = {
+    text,
+    endRecord: Schema.fromJsonString(ReplyEndRecordSchema),
+    endedAt: canonicalWriterUtcInstantSchema,
+  };
+  return Schema.Union([
+    Schema.Struct({
+      ...storedFields,
+      state: Schema.Literal("started"),
+      failureCode: Schema.Null,
+      text: Schema.Null,
+      endRecord: Schema.Null,
+      endedAt: Schema.Null,
+    }),
+    Schema.Struct({
+      ...storedFields,
+      state: Schema.Literals(["complete", "stopped"]),
+      failureCode: Schema.Null,
+      ...endedFields,
+    }),
+    Schema.Struct({
+      ...storedFields,
+      state: Schema.Literal("failed"),
+      failureCode: NonBlankTextSchema,
+      ...endedFields,
+    }),
+  ]);
+}
 
 /** One stored attempt, decoded strictly from its row: a row that does not decode is broken. */
-export const ReplyAttemptSchema = Schema.Union([
-  Schema.Struct({
-    ...storedFields,
-    state: Schema.Literal("started"),
-    failureCode: Schema.Null,
-    text: Schema.Null,
-    endRecord: Schema.Null,
-    endedAt: Schema.Null,
-  }),
-  Schema.Struct({
-    ...storedFields,
-    state: Schema.Literals(["complete", "stopped"]),
-    failureCode: Schema.Null,
-    ...endedFields,
-  }),
-  Schema.Struct({
-    ...storedFields,
-    state: Schema.Literal("failed"),
-    failureCode: NonBlankTextSchema,
-    ...endedFields,
-  }),
-]);
+export const ReplyAttemptSchema = attemptSchema(Schema.String);
 export type ReplyAttempt = typeof ReplyAttemptSchema.Type;
+
+/** The same row in a page of replies: an ended one whose text did not fit has null in its place. */
+export const PagedReplyAttemptSchema = attemptSchema(Schema.NullOr(Schema.String));
+export type PagedReplyAttempt = typeof PagedReplyAttemptSchema.Type;
 
 /** What a repeated start is compared with, its record as stored text. */
 export const StoredStartRowSchema = Schema.Struct({
@@ -149,7 +155,7 @@ export function storedReplyStart(input: ReplyAttemptStart) {
 export type StoredReplyStart = ReturnType<typeof storedReplyStart>;
 
 /** The largest reply text, in UTF-8 bytes: a safety bound, repeated by the table's own check. */
-const maximumReplyBytes = 4 * 1024 * 1024;
+export const maximumReplyBytes = 4 * 1024 * 1024;
 
 export type ReplyEndRefusal =
   | "empty-text"

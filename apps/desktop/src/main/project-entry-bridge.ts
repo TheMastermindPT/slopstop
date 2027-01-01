@@ -12,6 +12,10 @@ import {
   createProjectConversationSaveCommand,
   createProjectListCommand,
   createProjectRegistrationCommand,
+  createProjectReplyReadCommand,
+  createProjectReplySaveCommand,
+  createProjectReplyStartCommand,
+  createProjectReplyStopCommand,
   createProjectSwitchCommand,
   createProjectUpgradeCommand,
   decodeStrict,
@@ -24,6 +28,20 @@ import {
   ProjectListResultSchema,
   ProjectRegistrationRequestSchema,
   ProjectRegistrationResultSchema,
+  type ProjectReplyReadRequest,
+  ProjectReplyReadRequestSchema,
+  type ProjectReplyReadResult,
+  ProjectReplyReadResultSchema,
+  type ProjectReplySaveRequest,
+  ProjectReplySaveRequestSchema,
+  type ProjectReplySaveResult,
+  ProjectReplySaveResultSchema,
+  ProjectReplyStartRequestSchema,
+  ProjectReplyStartResultSchema,
+  type ProjectReplyStopRequest,
+  ProjectReplyStopRequestSchema,
+  type ProjectReplyStopResult,
+  ProjectReplyStopResultSchema,
   ProjectUpgradeRequestSchema,
   ProjectUpgradeResultSchema,
   projectAvailabilityMessages,
@@ -39,7 +57,9 @@ import {
 } from "./harness-request-core.js";
 import {
   readConversationFailure,
+  repeatableFailure,
   saveConversationFailure,
+  startReplyFailure,
 } from "./project-conversation-failure.js";
 import { projectUpgradeFailure } from "./project-upgrade-failure.js";
 import { faultMeaning } from "./request-fault-meaning.js";
@@ -199,6 +219,50 @@ function entryOperations(core: HarnessRequestCore, bridge: BridgeHandle, clock: 
       resultSchema: ProjectConversationSaveResultSchema,
       echo: { reply: (result) => result.request },
       broken: saveConversationFailure,
+    }),
+    ...replyOperations(core, bridge, metadata),
+  };
+}
+
+/** Claude's replies. A read of a running one waits in the harness until there is more to say. */
+function replyOperations(
+  core: HarnessRequestCore,
+  bridge: BridgeHandle,
+  metadata: CommandMetadata,
+) {
+  const run = runner(core, bridge);
+  return {
+    startReply: run({
+      requestSchema: ProjectReplyStartRequestSchema,
+      command: (request) => createProjectReplyStartCommand(metadata(), request),
+      event: "project.reply.start.result",
+      resultSchema: ProjectReplyStartResultSchema,
+      echo: { reply: (result) => result.request },
+      broken: startReplyFailure,
+    }),
+    readReplies: run<ProjectReplyReadRequest, ProjectReplyReadResult>({
+      requestSchema: ProjectReplyReadRequestSchema,
+      command: (request) => createProjectReplyReadCommand(metadata(), request),
+      event: "project.reply.read.result",
+      resultSchema: ProjectReplyReadResultSchema,
+      echo: { reply: (result) => result.request },
+      broken: repeatableFailure,
+    }),
+    stopReply: run<ProjectReplyStopRequest, ProjectReplyStopResult>({
+      requestSchema: ProjectReplyStopRequestSchema,
+      command: (request) => createProjectReplyStopCommand(metadata(), request),
+      event: "project.reply.stop.result",
+      resultSchema: ProjectReplyStopResultSchema,
+      echo: { reply: (result) => result.request },
+      broken: repeatableFailure,
+    }),
+    saveReply: run<ProjectReplySaveRequest, ProjectReplySaveResult>({
+      requestSchema: ProjectReplySaveRequestSchema,
+      command: (request) => createProjectReplySaveCommand(metadata(), request),
+      event: "project.reply.save.result",
+      resultSchema: ProjectReplySaveResultSchema,
+      echo: { reply: (result) => result.request },
+      broken: repeatableFailure,
     }),
   };
 }

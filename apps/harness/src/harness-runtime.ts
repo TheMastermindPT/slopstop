@@ -8,6 +8,10 @@ import {
   createProjectListResultEvent,
   createProjectOpenResultEvent,
   createProjectRegistrationResultEvent,
+  createProjectReplyReadResultEvent,
+  createProjectReplySaveResultEvent,
+  createProjectReplyStartResultEvent,
+  createProjectReplyStopResultEvent,
   createProjectSwitchResultEvent,
   createProjectUpgradeResultEvent,
   createReadyEvent,
@@ -219,6 +223,19 @@ type ConversationMessage = Extract<
   DesktopMessage,
   { command: "project.conversation.read" | "project.conversation.save" }
 >;
+type ReplyMessage = Extract<
+  DesktopMessage,
+  {
+    command:
+      | "project.reply.start"
+      | "project.reply.read"
+      | "project.reply.stop"
+      | "project.reply.save";
+  }
+>;
+function isReplyMessage(message: DesktopMessage): message is ReplyMessage {
+  return message.command.startsWith("project.reply.");
+}
 function isConversationMessage(message: DesktopMessage): message is ConversationMessage {
   return (
     message.command === "project.conversation.read" ||
@@ -369,6 +386,39 @@ export function startHarnessRuntime(options: HarnessRuntimeOptions): StopHarness
     );
   };
 
+  const handleReplyMessage = async (message: ReplyMessage): Promise<void> => {
+    const application = options.canonicalProjectApplication;
+    switch (message.command) {
+      case "project.reply.start": {
+        const result = await application.replyStart(message.payload);
+        options.transport.send(
+          createProjectReplyStartResultEvent(nextMetadata(message.messageId), result),
+        );
+        return;
+      }
+      case "project.reply.read": {
+        const result = await application.replyRead(message.payload);
+        options.transport.send(
+          createProjectReplyReadResultEvent(nextMetadata(message.messageId), result),
+        );
+        return;
+      }
+      case "project.reply.stop": {
+        const result = await application.replyStop(message.payload);
+        options.transport.send(
+          createProjectReplyStopResultEvent(nextMetadata(message.messageId), result),
+        );
+        return;
+      }
+      case "project.reply.save": {
+        const result = await application.replySave(message.payload);
+        options.transport.send(
+          createProjectReplySaveResultEvent(nextMetadata(message.messageId), result),
+        );
+      }
+    }
+  };
+
   const handleWorkspaceMessage = async (message: WorkspaceMessage): Promise<void> => {
     // Sequence numbers follow emission order, so metadata is taken after the answer settles.
     if (message.command === "workspace.query") {
@@ -401,6 +451,7 @@ export function startHarnessRuntime(options: HarnessRuntimeOptions): StopHarness
     if (isProjectStorageMessage(parsed.value)) return handleProjectStorageMessage(parsed.value);
     if (isWorkspaceMessage(parsed.value)) return handleWorkspaceMessage(parsed.value);
     if (isConversationMessage(parsed.value)) return handleConversationMessage(parsed.value);
+    if (isReplyMessage(parsed.value)) return handleReplyMessage(parsed.value);
     if (parsed.value.command === "system.handshake") {
       options.transport.send(createReadyEvent(nextMetadata(causationId), options.harnessVersion));
       return;

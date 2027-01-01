@@ -40,6 +40,22 @@ export const unusedWorkspaceApi = {
   saveConversationMessage: async () => {
     throw new Error("saveConversationMessage is not used by this test.");
   },
+  // Every opened Project reads its replies too; by default there are none.
+  readReplies: async (request) => ({
+    status: "replies" as const,
+    request,
+    replies: [],
+    more: false,
+  }),
+  startReply: async () => {
+    throw new Error("startReply is not used by this test.");
+  },
+  stopReply: async () => {
+    throw new Error("stopReply is not used by this test.");
+  },
+  saveReply: async () => {
+    throw new Error("saveReply is not used by this test.");
+  },
   queryWorkspace: async () => {
     throw new Error("queryWorkspace is not used by this test.");
   },
@@ -58,6 +74,10 @@ export const unusedWorkspaceApi = {
   | "upgradeProject"
   | "readConversation"
   | "saveConversationMessage"
+  | "startReply"
+  | "readReplies"
+  | "stopReply"
+  | "saveReply"
   | "getRegistrationCapability"
   | "chooseRepository"
   | "registerProject"

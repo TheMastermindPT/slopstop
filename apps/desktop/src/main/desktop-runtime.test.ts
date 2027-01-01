@@ -58,6 +58,10 @@ function fakes(faults: Faults = {}, throws: Throws = {}) {
     upgrade: vi.fn(),
     readConversation: vi.fn(),
     saveConversationMessage: vi.fn(),
+    startReply: vi.fn(),
+    readReplies: vi.fn(),
+    stopReply: vi.fn(),
+    saveReply: vi.fn(),
   };
   const storageOwner = { open: vi.fn(), create: vi.fn(), close: vi.fn() };
   const workspaceOwner = {

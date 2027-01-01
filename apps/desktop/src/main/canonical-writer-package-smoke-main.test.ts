@@ -570,6 +570,7 @@ const activation = {
   projectId: "00000000-0000-4000-8000-000000000020",
   activationId: "00000000-0000-4000-8000-000000000021",
 };
+const replyAttempt = { ...activation, attemptId: "00000000-0000-4000-8000-000000000025" };
 /** Every invoke channel, with a valid value and the port its open path reaches. */
 const invokeRows = [
   { channel: "listProjects", value: {}, port: ports.entryList },
@@ -599,6 +600,18 @@ const invokeRows = [
     },
     port: ports.entrySave,
   },
+  {
+    channel: "startReply",
+    value: { ...replyAttempt, conversationMessageId: "00000000-0000-4000-8000-000000000024" },
+    port: ports.entryStartReply,
+  },
+  {
+    channel: "readReplies",
+    value: { ...activation, kind: "list", after: null },
+    port: ports.entryReadReplies,
+  },
+  { channel: "stopReply", value: replyAttempt, port: ports.entryStopReply },
+  { channel: "saveReply", value: replyAttempt, port: ports.entrySaveReply },
   { channel: "getHarnessStatus", value: undefined, port: ports.getStatus },
   { channel: "retryHarness", value: undefined, port: ports.retry },
   {

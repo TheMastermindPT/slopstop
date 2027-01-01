@@ -11,6 +11,14 @@ import type {
   ProjectConversationReadResult,
   ProjectConversationSaveRequest,
   ProjectConversationSaveResult,
+  ProjectReplyReadRequest,
+  ProjectReplyReadResult,
+  ProjectReplySaveRequest,
+  ProjectReplySaveResult,
+  ProjectReplyStartRequest,
+  ProjectReplyStartResult,
+  ProjectReplyStopRequest,
+  ProjectReplyStopResult,
   ProjectUpgradeRequest,
   ProjectUpgradeResult,
   ReleaseFailureDiagnostic,
@@ -39,6 +47,15 @@ import {
   createCanonicalProjectWriter,
 } from "./canonical-project-writer.js";
 import { readProjectConversationReadOnly } from "./conversation/conversation-store.js";
+import {
+  type ReplyPorts,
+  readHeldReply,
+  readStoredReplies,
+  saveReply,
+  startReply,
+  stopReply,
+} from "./execution/active-project-replies.js";
+import { noReplies, type ReplyOwner } from "./execution/reply-contract.js";
 import type {
   ProjectStorageActivationOutcome,
   ProjectStorageActivationPort,
@@ -68,6 +85,13 @@ export interface ActiveProjectCoordinator {
   conversationRead(request: ProjectConversationReadRequest): Promise<ProjectConversationReadResult>;
   /** Saves one user message in the active Project's conversation. */
   conversationSave(request: ProjectConversationSaveRequest): Promise<ProjectConversationSaveResult>;
+  /** Asks Claude to answer one message of the active Project. */
+  replyStart(request: ProjectReplyStartRequest): Promise<ProjectReplyStartResult>;
+  /** Reads replies; the text of a running one is answered when there is more of it. */
+  replyRead(request: ProjectReplyReadRequest): Promise<ProjectReplyReadResult>;
+  replyStop(request: ProjectReplyStopRequest): Promise<ProjectReplyStopResult>;
+  /** Stores again the end of a reply that could not be stored. */
+  replySave(request: ProjectReplySaveRequest): Promise<ProjectReplySaveResult>;
   upgrade(request: ProjectUpgradeRequest): Promise<ProjectUpgradeResult>;
   /**
    * Whether a Project is held or being activated or released; false while inactive or stopped.
@@ -122,6 +146,8 @@ export type ActiveProjectCoordinatorDependencies = Readonly<{
   readConversationReadOnly?: ConversationPorts["readConversationReadOnly"];
   /** Opens the save reconciliation's read-only client (default: the generation pool). */
   openReconciliationClient?: ConversationPorts["openReconciliationClient"];
+  /** Runs Claude's replies beside this queue; without it no Project gets one. */
+  replies?: ReplyOwner;
   now(): string;
 }>;
 type Ownership = Readonly<{ session: ProjectStorageActivationSession }> &
@@ -559,6 +585,13 @@ export function createActiveProjectCoordinator(
       ? {}
       : { openReconciliationClient: dependencies.openReconciliationClient }),
   };
+  const replies = dependencies.replies ?? noReplies;
+  const replyPorts: ReplyPorts = {
+    replies,
+    ...(dependencies.openReconciliationClient === undefined
+      ? {}
+      : { openReadOnlyClient: dependencies.openReconciliationClient }),
+  };
 
   // Admitted work registers its completion before its first await, so release drains it.
   const drained = async <Result>(run: () => Promise<Result>): Promise<Result> => {
@@ -590,6 +623,8 @@ export function createActiveProjectCoordinator(
       ownership: Ownership;
     }>,
   ): Promise<ReleaseResult> => {
+    // A reply is not admitted work: it is told to stop here, while the writer can store its end.
+    await Effect.runPromise(replies.leave(owned.projectId));
     await Effect.runPromise(
       Effect.forEach([...admitted], (completion) => Deferred.await(completion), {
         concurrency: "unbounded",
@@ -655,6 +690,12 @@ export function createActiveProjectCoordinator(
     return { cleanup, own, afterCleanup };
   };
 
+  /** Before a Project opened for writing is used, replies that nothing runs any more are ended. */
+  const closeLeftReplies = async (): Promise<void> => {
+    if (state.status !== "active" || state.activation.access !== "read-write") return;
+    await Effect.runPromise(replies.opened(state.activation));
+  };
+
   const activateWithinLifecycle = async (
     request: CanonicalProjectActivationRequest,
   ): Promise<CanonicalProjectActivationResult> => {
@@ -665,7 +706,7 @@ export function createActiveProjectCoordinator(
     state = { status: "activating" };
     const { cleanup, own, afterCleanup } = activationOwnership(request);
     try {
-      return await acquireProject({
+      const result = await acquireProject({
         dependencies,
         request,
         cleanup,
@@ -682,6 +723,8 @@ export function createActiveProjectCoordinator(
           return activeResult(request, activation);
         },
       });
+      await closeLeftReplies();
+      return result;
     } catch (error) {
       return afterCleanup(() => {
         throw error;
@@ -772,6 +815,24 @@ export function createActiveProjectCoordinator(
     conversationSave: (request) => {
       const admission = admit(request, "save");
       const run = () => Effect.runPromise(saveConversation(admission, request, conversationPorts));
+      return admission.status === "admitted" ? drained(run) : run();
+    },
+    // The same facades over the reply programs. Asking for a reply, its running text and a stop
+    // are not admitted work: a release would wait for the whole reply, and a switch under way
+    // must not make them fail.
+    replyStart: (request) =>
+      Effect.runPromise(startReply(admit(request, "save"), request, replyPorts)),
+    replyRead: async (request) => {
+      const held = await Effect.runPromise(readHeldReply(request, replies));
+      if (held !== undefined) return held;
+      const admission = admit(request, "read");
+      const run = () => Effect.runPromise(readStoredReplies(admission, request, replyPorts));
+      return admission.status === "admitted" ? drained(run) : run();
+    },
+    replyStop: async (request) => stopReply(request, replies),
+    replySave: (request) => {
+      const admission = admit(request, "save");
+      const run = () => Effect.runPromise(saveReply(admission, request, replyPorts));
       return admission.status === "admitted" ? drained(run) : run();
     },
     // Upgrades run in the lifecycle queue and only while no Project is held.

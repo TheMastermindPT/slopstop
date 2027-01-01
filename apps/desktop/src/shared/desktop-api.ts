@@ -10,6 +10,14 @@ import type {
   ProjectConversationSaveResult,
   ProjectListResult,
   ProjectRegistrationResult,
+  ProjectReplyReadRequest,
+  ProjectReplyReadResult,
+  ProjectReplySaveRequest,
+  ProjectReplySaveResult,
+  ProjectReplyStartRequest,
+  ProjectReplyStartResult,
+  ProjectReplyStopRequest,
+  ProjectReplyStopResult,
   ProjectUpgradeRequest,
   ProjectUpgradeResult,
   RegistrationCapability,
@@ -30,6 +38,10 @@ export const desktopIpcChannels = {
   upgradeProject: "projects:upgrade",
   readConversation: "projects:conversation:read",
   saveConversationMessage: "projects:conversation:save",
+  startReply: "projects:reply:start",
+  readReplies: "projects:reply:read",
+  stopReply: "projects:reply:stop",
+  saveReply: "projects:reply:save",
   getHarnessStatus: "harness:get-status",
   harnessStatusChanged: "harness:status-changed",
   retryHarness: "harness:retry",
@@ -52,6 +64,13 @@ export interface SlopStopApi {
   saveConversationMessage(
     request: ProjectConversationSaveRequest,
   ): Promise<ProjectConversationSaveResult>;
+  /** Asks Claude to answer the last message; the answer says whether the start is stored. */
+  startReply(request: ProjectReplyStartRequest): Promise<ProjectReplyStartResult>;
+  /** Reads replies; the text of a running one is answered when there is more of it. */
+  readReplies(request: ProjectReplyReadRequest): Promise<ProjectReplyReadResult>;
+  stopReply(request: ProjectReplyStopRequest): Promise<ProjectReplyStopResult>;
+  /** Stores again the end of a reply that could not be stored. */
+  saveReply(request: ProjectReplySaveRequest): Promise<ProjectReplySaveResult>;
   getRegistrationCapability(): Promise<RegistrationCapability>;
   /** Opens the main process's native folder dialog; the renderer never supplies a path. */
   chooseRepository(): Promise<RepositoryChoiceResult>;

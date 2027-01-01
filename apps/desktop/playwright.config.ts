@@ -1,4 +1,9 @@
 import { defineConfig } from "@playwright/test";
+import { sealedClaudeSearch } from "./tests/e2e/sealed-environment.js";
+
+// No journey may reach the person's own Claude. This runs before any journey, in every worker,
+// so an app started by a path gets it too.
+Object.assign(process.env, sealedClaudeSearch(process.env));
 
 export default defineConfig({
   testDir: "tests/e2e",

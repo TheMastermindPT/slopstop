@@ -6,8 +6,16 @@ import {
 } from "@slopstop/protocol";
 import { vi } from "vitest";
 
-/** Conversation methods for fakes that never read or save a conversation. */
+const unusedReply = async (): Promise<never> => {
+  throw new Error("Claude's replies are unused by this fixture.");
+};
+
+/** Conversation and reply methods for fakes that never use a conversation. */
 export const unusedConversation = {
+  replyStart: unusedReply,
+  replyRead: unusedReply,
+  replyStop: unusedReply,
+  replySave: unusedReply,
   conversationRead: async (): Promise<never> => {
     throw new Error("Conversation read is unused by this fixture.");
   },

@@ -25,7 +25,12 @@ import {
   type RegistrationDatabaseOptions,
   withRegistrationDatabase,
 } from "./registry-database.js";
-import { registryReadRejection } from "./registry-effect.js";
+import {
+  type RegistryReadFailed,
+  registryRead,
+  registryReadRejection,
+  withRegistryTransaction,
+} from "./registry-effect.js";
 import { registryFailure } from "./registry-failure.js";
 
 const storedProjectRowsSchema = Schema.Array(Schema.Struct({ projectId: ProjectIdSchema }));
@@ -144,6 +149,22 @@ async function readListingState(transaction: LocalLibsqlTransaction) {
     hidden,
     hiddenCount: hiddenProjectCount(records, hidden),
   };
+}
+
+/** The name the list shows for a Project, or null for one that has no repository. */
+export function readListedProjectName(
+  options: RegistrationDatabaseOptions,
+  projectId: Reservation["projectId"],
+): Effect.Effect<string | null, RegistryReadFailed> {
+  return withRegistryTransaction(options, (transaction) =>
+    registryRead(transaction, async (reader) => {
+      const records = await readProjectRegistrationRecords(reader);
+      const record = records.find(({ reservation }) => reservation.projectId === projectId);
+      return record === undefined
+        ? null
+        : registeredName(record.reservation.proposal.observation.paths.worktree);
+    }),
+  );
 }
 
 type ListingState = Awaited<ReturnType<typeof readListingState>>;

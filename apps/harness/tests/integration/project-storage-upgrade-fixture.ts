@@ -125,7 +125,12 @@ function faultingClient(client: LocalLibsqlClient): LocalLibsqlClient {
         },
         execute: execute(tx, { done: false }),
         // A faulted stage never runs: a faulted commit and rollback leave the write lock held.
-        commit: () => unlessFaulted("commit", () => tx.commit()),
+        // "committed" loses only the confirmation: the commit itself happened.
+        commit: () =>
+          unlessFaulted("commit", async () => {
+            await tx.commit();
+            await unlessFaulted("committed", async () => undefined);
+          }),
         rollback: () => unlessFaulted("rollback", () => tx.rollback()),
         close: () => unlessFaulted("close", () => tx.close()),
       };

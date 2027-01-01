@@ -34,7 +34,9 @@ type AlreadyEnded = Readonly<{ status: "already-ended"; state: EndedReplyState }
 type StartOutcome =
   | Readonly<{ status: "started"; attemptNumber: number }>
   | AlreadyEnded
-  | Readonly<{ status: "attempt-id-reused" | "unknown-message" | "unfinished-reply" }>;
+  | Readonly<{
+      status: "attempt-id-reused" | "unknown-message" | "not-last-message" | "unfinished-reply";
+    }>;
 
 type EndOutcome =
   | Readonly<{ status: "ended"; state: EndedReplyState }>
@@ -49,7 +51,7 @@ type UnwrittenOutcome =
   | Readonly<{ status: "stale-writer" | "writer-unavailable" | "not-stored" }>
   | Readonly<{ status: "uncertain"; cause: ConversationStorageFailure }>;
 
-type ReplyStoreAccess = Readonly<{
+export type ReplyStoreAccess = Readonly<{
   writer: Pick<CanonicalProjectWriter, "conversation">;
   canonicalDatabasePath: string;
   /** Opens the check's read-only client (default: the generation pool). */
@@ -131,6 +133,7 @@ const total = Effect.fn("total")(function* (
 const insertStart = Effect.fn("insertStart")(function* (
   tx: ConversationExecutor,
   start: StoredReplyStart,
+  onlyLastMessage: boolean,
 ): Effect.fn.Return<StartOutcome, ConversationStorageFailure> {
   const prior = yield* priorStart(tx, start);
   if (prior !== undefined) return prior;
@@ -142,6 +145,14 @@ const insertStart = Effect.fn("insertStart")(function* (
     [conversationId, branchId, answeredMessageId],
   );
   if (messages === 0) return { status: "unknown-message" };
+  const later = yield* total(
+    tx,
+    `SELECT count(*) AS total FROM conversation_messages AS later
+      JOIN conversation_messages AS answered ON answered.message_id = ?
+      WHERE later.branch_id = ? AND later.cursor > answered.cursor`,
+    [answeredMessageId, branchId],
+  );
+  if (onlyLastMessage && later > 0) return { status: "not-last-message" };
   const unfinished = yield* total(
     tx,
     `SELECT count(*) AS total FROM conversation_reply_attempts
@@ -176,16 +187,17 @@ const insertStart = Effect.fn("insertStart")(function* (
 
 /**
  * Stores the start of a reply before anything else happens for it. Repeating the same start is
- * safe: it never makes a second attempt, and it says when the first one ended.
+ * safe: it never makes a second attempt, and it says when the first one ended. With
+ * `onlyLastMessage` a new start for an older message is refused in the same transaction.
  */
 export function startReplyAttempt(
-  input: ReplyStoreAccess & Readonly<{ attempt: ReplyAttemptStart }>,
+  input: ReplyStoreAccess & Readonly<{ attempt: ReplyAttemptStart; onlyLastMessage?: boolean }>,
 ): Effect.Effect<StartOutcome | UnwrittenOutcome, ConversationStorageFailure> {
   return Effect.suspend(() => {
     const start = storedReplyStart(input.attempt);
     return writeOnce<StartOutcome>(
       input,
-      (tx) => insertStart(tx, start),
+      (tx) => insertStart(tx, start, input.onlyLastMessage ?? false),
       (client) => priorStart(client, start),
     );
   });
@@ -228,19 +240,18 @@ const updateToEnd = (tx: ConversationExecutor, end: StoredReplyEnd) =>
     ),
   );
 
-/** Ends an attempt once, in the caller's write transaction. */
+/** Ends an attempt once, in the caller's write transaction; this very end again is no second one. */
 const writeEnd = Effect.fn("writeEnd")(function* (
   tx: ConversationExecutor,
   end: StoredReplyEnd,
 ): Effect.fn.Return<EndOutcome, ConversationStorageFailure> {
-  const stored = yield* storedEnd(tx, end);
-  if (stored === undefined) return { status: "unknown-attempt" };
-  if (stored.state !== "started") return { status: "already-ended", state: stored.state };
+  const prior = yield* checkEnd(tx, end);
+  if (prior !== undefined) return prior;
   yield* updateToEnd(tx, end);
   return { status: "ended", state: end.state };
 });
 
-/** What an unconfirmed end left: this end, another one, no attempt, or nothing yet. */
+/** What is stored for an end: this end, another one, no attempt, or nothing yet. */
 const checkEnd = Effect.fn("checkEnd")(function* (
   client: ConversationExecutor,
   end: StoredReplyEnd,

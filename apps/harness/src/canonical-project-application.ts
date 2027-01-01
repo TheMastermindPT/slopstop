@@ -9,6 +9,10 @@ import {
   decodeStrictResult,
   ProjectConversationReadResultSchema,
   ProjectConversationSaveResultSchema,
+  ProjectReplyReadResultSchema,
+  ProjectReplySaveResultSchema,
+  ProjectReplyStartResultSchema,
+  ProjectReplyStopResultSchema,
   ProjectUpgradeResultSchema,
 } from "@slopstop/protocol";
 import { Data, Result, type Schema } from "effect";
@@ -98,6 +102,30 @@ export function createCanonicalProjectApplication(
       validatedResult(
         ProjectConversationSaveResultSchema,
         await coordinator.conversationSave(request),
+        (result) => sameRequest(result.request, request),
+      ),
+    replyStart: async (request) =>
+      validatedResult(
+        ProjectReplyStartResultSchema,
+        await coordinator.replyStart(request),
+        (result) => sameRequest(result.request, request),
+      ),
+    replyRead: async (request) =>
+      validatedResult(
+        ProjectReplyReadResultSchema,
+        await coordinator.replyRead(request),
+        (result) => sameRequest(result.request, request),
+      ),
+    replyStop: async (request) =>
+      validatedResult(
+        ProjectReplyStopResultSchema,
+        await coordinator.replyStop(request),
+        (result) => sameRequest(result.request, request),
+      ),
+    replySave: async (request) =>
+      validatedResult(
+        ProjectReplySaveResultSchema,
+        await coordinator.replySave(request),
         (result) => sameRequest(result.request, request),
       ),
     holdsProject: () => coordinator.holdsProject?.() ?? true,

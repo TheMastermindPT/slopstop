@@ -89,7 +89,7 @@ const maximumTextBytes = 32_768;
  * The text's UTF-8 size: the byte count `TextEncoder` produces, a lone surrogate counting as its
  * three-byte replacement. Computed here because this package targets plain ES2022.
  */
-function utf8ByteLength(text: string): number {
+export function utf8ByteLength(text: string): number {
   let bytes = 0;
   for (const character of text) {
     const codePoint = character.codePointAt(0) ?? 0;
@@ -135,23 +135,22 @@ export type ProjectConversationSaveRequest = typeof ProjectConversationSaveReque
 
 const rows = projectConversationDiagnostics;
 
-type ConversationRequestSchema =
-  | typeof ProjectConversationReadRequestSchema
-  | typeof ProjectConversationSaveRequestSchema;
-
-function failure<const Status extends string, Request extends ConversationRequestSchema>(
-  status: Status,
-  request: Request,
-  diagnostics: readonly [ProjectConversationDiagnostic, ...ProjectConversationDiagnostic[]],
-) {
+/** One failure of a conversation or reply request: its status, with one of its exact rows. */
+export function conversationFailure<
+  const Status extends string,
+  Request extends Schema.Top,
+  const Row extends Parameters<typeof exactRowSchema>[0],
+>(status: Status, request: Request, diagnostics: readonly Row[]) {
   return Schema.Struct({
     status: Schema.Literal(status),
     request,
-    diagnostic: Schema.Union(diagnostics.map(exactRowSchema)),
+    diagnostic: Schema.Union(diagnostics.map((row) => exactRowSchema(row))),
   });
 }
+const failure = conversationFailure;
 
-const sharedFailures = <Request extends ConversationRequestSchema>(request: Request) => [
+/** The failures every conversation and reply request shares. */
+export const sharedConversationFailures = <Request extends Schema.Top>(request: Request) => [
   failure("inactive", request, [rows.inactive]),
   failure("project-mismatch", request, [rows.projectMismatch]),
   failure("stale-activation", request, [rows.staleActivation]),
@@ -187,7 +186,7 @@ export const ProjectConversationReadResultSchema = Schema.Union([
       }),
     ),
   }),
-  ...sharedFailures(ProjectConversationReadRequestSchema),
+  ...sharedConversationFailures(ProjectConversationReadRequestSchema),
 ]);
 export type ProjectConversationReadResult = typeof ProjectConversationReadResultSchema.Type;
 
@@ -211,6 +210,6 @@ export const ProjectConversationSaveResultSchema = Schema.Union([
   failure("read-only", ProjectConversationSaveRequestSchema, [rows.readOnly]),
   failure("writer-unavailable", ProjectConversationSaveRequestSchema, [rows.writerUnavailable]),
   failure("stale-writer", ProjectConversationSaveRequestSchema, [rows.staleWriter]),
-  ...sharedFailures(ProjectConversationSaveRequestSchema),
+  ...sharedConversationFailures(ProjectConversationSaveRequestSchema),
 ]);
 export type ProjectConversationSaveResult = typeof ProjectConversationSaveResultSchema.Type;

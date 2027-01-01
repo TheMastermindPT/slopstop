@@ -52,6 +52,17 @@ function registeredWith(
       request,
       currentRevision: 0,
     })),
+    startReply: vi.fn<Projects["startReply"]>(async (request) => ({
+      status: "started",
+      request,
+      olderOmitted: false,
+    })),
+    readReplies: vi.fn<Projects["readReplies"]>(async (request) => ({
+      status: "unknown-reply",
+      request,
+    })),
+    stopReply: vi.fn<Projects["stopReply"]>(async (request) => ({ status: "accepted", request })),
+    saveReply: vi.fn<Projects["saveReply"]>(async (request) => ({ status: "saved", request })),
   } satisfies Projects;
   registerProjectEntryIpc(projects, { accepting: () => accepting }, sender);
   const handlers = new Map(
@@ -170,6 +181,13 @@ const activation = { projectId, activationId: randomUUID() };
 const switchRequest = { from: activation, to: { projectId: randomUUID() } };
 const readRequest = { ...activation, after: null };
 const saveRequest = { ...activation, saveId: randomUUID(), expectedRevision: 0, text: "Hello" };
+const attempt = { ...activation, attemptId: randomUUID() };
+const replyChannels = [
+  { channel: "startReply", value: { ...attempt, conversationMessageId: randomUUID() } },
+  { channel: "readReplies", value: { ...attempt, kind: "text", position: 0 } },
+  { channel: "stopReply", value: attempt },
+  { channel: "saveReply", value: attempt },
+] as const;
 const coordinatorDiagnostic = (retryable: boolean) => ({
   code: "PROJECT_COORDINATOR_UNAVAILABLE",
   message: projectAvailabilityMessages.connectionLost,
@@ -233,7 +251,29 @@ const gatedRows = [
       diagnostic: projectConversationDiagnostics.connectionLost,
     },
   },
+  ...replyChannels.map(({ channel, value }) => ({
+    channel,
+    fake: channel,
+    value,
+    envelope: {
+      status: "unavailable",
+      request: value,
+      diagnostic: projectConversationDiagnostics.connectionLost,
+    },
+  })),
 ] as const;
+
+it.each(replyChannels)(
+  "B2: registers a strict reply handler: $channel",
+  async ({ channel, value }) => {
+    const { projects, handler } = registered();
+    const call = handler(desktopIpcChannels[channel]);
+    await expect(call(value)).resolves.toMatchObject({ request: value });
+    expect(projects[channel]).toHaveBeenCalledExactlyOnceWith(value);
+    expect(() => call({ ...value, extra: true })).toThrow();
+    expect(projects[channel]).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each(gatedRows)(
   "answers unavailable after the IPC gate closes: $channel",
@@ -260,6 +300,7 @@ it.each([
   { channel: "upgradeProject", fake: "upgrade", value: { projectId } },
   { channel: "readConversation", fake: "readConversation", value: readRequest },
   { channel: "saveConversationMessage", fake: "saveConversationMessage", value: saveRequest },
+  ...replyChannels.map(({ channel, value }) => ({ channel, fake: channel, value })),
 ] as const)(
   "refuses every channel from an unadmitted sender: $channel",
   async ({ channel, fake, value }) => {
