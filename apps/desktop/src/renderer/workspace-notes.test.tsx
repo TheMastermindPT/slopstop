@@ -102,6 +102,15 @@ function listOf(names: Iterable<Name>) {
   });
 }
 
+const activated = (request: Readonly<{ projectId: string }>) =>
+  decodeStrict(CanonicalProjectActivationResultSchema, {
+    status: "active",
+    request,
+    access: "read-write",
+    activationId: request.projectId,
+    writerGeneration: 1,
+  });
+
 /** The app with alpha and beta in its list, and one way to do each thing the rows need. */
 async function openWorkspace(
   script: Readonly<{
@@ -118,16 +127,7 @@ async function openWorkspace(
       reads += 1;
       return listOf(inList);
     },
-    activateProject:
-      script.activateProject ??
-      (async (request) =>
-        decodeStrict(CanonicalProjectActivationResultSchema, {
-          status: "active",
-          request,
-          access: "read-write",
-          activationId: request.projectId,
-          writerGeneration: 1,
-        })),
+    activateProject: script.activateProject ?? (async (request) => activated(request)),
     subscribeHarnessStatus: (listener) => {
       tell = listener;
       return () => undefined;
@@ -285,16 +285,31 @@ describe("LN-B2: the note goes as another add or removal starts", () => {
 
 type Page = Awaited<ReturnType<typeof openWorkspace>>;
 
+/** An opening that the test lets finish. */
+function heldOpening() {
+  let finish = (): void => undefined;
+  const promise = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  return { promise, finish: () => finish() };
+}
+
 describe("LN-B3: nothing else takes the note away", () => {
+  const opening = heldOpening();
   it.each([
     {
-      what: "a Project is opened and its blocked Remove is pressed",
+      what: "a Project is opened and its Remove is pressed while it waits",
+      activateProject: async (request: Readonly<{ projectId: string }>) => {
+        await opening.promise;
+        return activated(request);
+      },
       happen: async (page: Page) => {
         await page.press("Open Project alpha");
-        await screen.findByRole("textbox", { name: "Message" });
-        expect(notes()).toEqual([removalNote("beta")]);
         await page.askRemoval("alpha");
         expect(screen.queryByRole("dialog")).toBeNull();
+        expect(notes()).toEqual([removalNote("beta")]);
+        opening.finish();
+        await screen.findByRole("textbox", { name: "Message" });
       },
     },
     {

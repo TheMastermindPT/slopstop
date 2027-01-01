@@ -195,6 +195,116 @@ function stepRequest(step: string): Record<string, unknown> {
   return found[0];
 }
 
+const removal = { step: "remove-from-list", projectId: id(9) };
+const closeFailure = {
+  code: "WRITER_LEASE_UNLOCK_FAILED",
+  message: "Project activation resources could not be released.",
+  retryable: true,
+};
+const notClosed = { status: "not-closed", projectId: id(9), diagnostic: closeFailure };
+const closedNotRemoved = (failure: unknown) => ({
+  status: "closed-not-removed",
+  projectId: id(9),
+  failure,
+});
+const busy = { status: "unavailable", code: "REGISTRY_BUSY" };
+const removed = { status: "removed", projectId: id(9) };
+
+describe("the removal that closes the open Project first", () => {
+  it.each([
+    ["RendererRegistrationRequest", RendererRegistrationRequestSchema],
+    ["ProjectRegistrationRequest", ProjectRegistrationRequestSchema],
+  ] as const)(
+    "B24: reads the consent only as true, and only on a removal (%s)",
+    (_name, schema) => {
+      const accepts = (value: unknown) => decodeWithIssues(schema, value).success;
+      expect(accepts(removal)).toBe(true);
+      expect(accepts({ ...removal, closeFirst: true })).toBe(true);
+      for (const closeFirst of [false, null, "true", 1])
+        expect(accepts({ ...removal, closeFirst })).toBe(false);
+      for (const [request] of rendererSteps) {
+        expect(accepts(request)).toBe(true);
+        expect(accepts({ ...request, closeFirst: true })).toBe(false);
+      }
+      expect(accepts({ step: "prepare-git", closeFirst: true })).toBe(false);
+    },
+  );
+
+  it.each([
+    ["removed, closed", { status: "removed", projectId: id(9), closed: true }, ["projectId"]],
+    ["not-closed", notClosed, ["projectId", "diagnostic"]],
+    [
+      "not-closed, stale",
+      {
+        ...notClosed,
+        diagnostic: { ...closeFailure, code: "WRITER_FENCE_STALE", retryable: false },
+      },
+      ["projectId", "diagnostic"],
+    ],
+    ["closed-not-removed, busy", closedNotRemoved(busy), ["projectId", "failure"]],
+    [
+      "closed-not-removed, damaged",
+      closedNotRemoved({ status: "broken", code: "REGISTRY_CORRUPT" }),
+      ["projectId", "failure"],
+    ],
+    [
+      "closed-not-removed, unknown",
+      closedNotRemoved({ status: "broken", code: "INTERNAL_FAILURE" }),
+      ["projectId", "failure"],
+    ],
+    [
+      "closed-not-removed, file gone",
+      closedNotRemoved({ status: "pending-recovery", code: "REGISTRY_MISSING_WITH_WITNESS" }),
+      ["projectId", "failure"],
+    ],
+    [
+      "closed-not-removed, not found",
+      closedNotRemoved({ status: "rejected", code: "PROJECT_NOT_FOUND" }),
+      ["projectId", "failure"],
+    ],
+  ])("B24: reads the answer with exactly its fields (%s)", (_name, answer, required) => {
+    const accepts = (value: unknown) =>
+      decodeWithIssues(ProjectRegistrationResultSchema, value).success;
+    expect(accepts(answer)).toBe(true);
+    expect(accepts({ ...answer, extra: 1 })).toBe(false);
+    for (const field of required)
+      expect(
+        accepts(Object.fromEntries(Object.entries(answer).filter(([key]) => key !== field))),
+        field,
+      ).toBe(false);
+  });
+
+  it.each([
+    ["removed that says it did not close", { status: "removed", projectId: id(9), closed: false }],
+    [
+      "a stale fence that says to try again",
+      { ...notClosed, diagnostic: { ...closeFailure, code: "WRITER_FENCE_STALE" } },
+    ],
+    [
+      "a code that is no close's",
+      { ...notClosed, diagnostic: { ...closeFailure, code: "REGISTRY_BUSY" } },
+    ],
+    [
+      "a close failure with one field more",
+      { ...notClosed, diagnostic: { ...closeFailure, extra: 1 } },
+    ],
+    ["a list failure with one field more", closedNotRemoved({ ...busy, extra: 1 })],
+    ["a list failure with no code", closedNotRemoved({ status: "unavailable" })],
+    [
+      "another step's failure",
+      closedNotRemoved({ status: "unavailable", code: "GIT_UNAVAILABLE" }),
+    ],
+    ["still held, after a close", closedNotRemoved({ status: "rejected", code: "PROJECT_ACTIVE" })],
+  ])("B24: refuses %s", (_name, answer) => {
+    const accepts = (value: unknown) =>
+      decodeWithIssues(ProjectRegistrationResultSchema, value).success;
+    // The same answer without its one fault is read, so the fault alone is refused.
+    const well = [{ ...removed, closed: true }, notClosed, closedNotRemoved(busy)];
+    expect(accepts(well.find(({ status }) => status === answer.status))).toBe(true);
+    expect(accepts(answer)).toBe(false);
+  });
+});
+
 const consentSteps = [
   ["decide-git-version", "executableConsentId"],
   ["decide-identity-queries", "identityQueryConsentId"],

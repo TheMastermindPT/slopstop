@@ -1,8 +1,63 @@
-import type { ProjectId, ProjectListResult, RegistrationCapability } from "@slopstop/protocol";
+import type {
+  CanonicalProjectActivationResult,
+  ProjectId,
+  ProjectListResult,
+  RegistrationCapability,
+  ReleaseFailureDiagnostic,
+} from "@slopstop/protocol";
 import { useEffect, useState } from "react";
 import type { FlowHost } from "./add-repository/use-add-repository.js";
+import type { RemovalTold } from "./project-row-state.js";
 import { projectName } from "./projects-list.js";
 import type { RemovalHost } from "./remove-from-list/use-remove-from-list.js";
+import type { View } from "./workspace-view.js";
+
+type Active = Extract<CanonicalProjectActivationResult, { status: "active" }>;
+/** The Project the window asks the harness to switch from; `none` opens the next one afresh. */
+export type Session =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{ kind: "active" | "release-failed"; activation: Active }>;
+
+/** The centre of a Project that could not be closed, and why. */
+export const releaseFailedView = (
+  project: Readonly<{ projectId: ProjectId; name: string }>,
+  diagnostic: ReleaseFailureDiagnostic,
+): View => ({
+  projectId: project.projectId,
+  name: project.name,
+  label: "Release failed — writes unavailable",
+  mode: "release-failed",
+  diagnostic,
+});
+
+/**
+ * Whether what a removal proved ends what the window remembered of another Project as held: the
+ * harness holds one at a time.
+ */
+const endsOthers = (told: RemovalTold) => told.kind !== "not-held" && told.kind !== "unconfirmed";
+
+/** The session after a removal of `projectId` ended. */
+export function sessionAfterRemoval(
+  session: Session,
+  projectId: ProjectId,
+  told: RemovalTold,
+): Session {
+  if (session.kind === "none") return session;
+  const { activation } = session;
+  if (activation.request.projectId !== projectId)
+    return endsOthers(told) ? { kind: "none" } : session;
+  if (told.kind === "held") return session;
+  return told.kind === "not-closed" ? { kind: "release-failed", activation } : { kind: "none" };
+}
+
+/** The centre after a removal of `projectId` ended. A Project in safe mode is not held. */
+export function viewAfterRemoval(view: View, projectId: ProjectId, told: RemovalTold): View {
+  if (view === null) return null;
+  if (view.projectId !== projectId)
+    return endsOthers(told) && view.mode !== "safe-mode" ? null : view;
+  if (told.kind === "held") return view;
+  return told.kind === "not-closed" ? releaseFailedView(view, told.diagnostic) : null;
+}
 
 /** Keeps each listed Project's name so the opened view can show it. */
 export function rememberNames(names: Map<ProjectId, string>, result: ProjectListResult) {

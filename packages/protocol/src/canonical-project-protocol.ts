@@ -430,10 +430,12 @@ function switchOutcomeSchema<
   });
 }
 
-const switchReleaseDiagnosticSchema = wholeUnion([
+/** Why the open Project could not be closed, on a switch or a removal. */
+export const ReleaseFailureDiagnosticSchema = wholeUnion([
   diagnosticSchema(Schema.Literal("WRITER_FENCE_STALE"), Schema.Literal(false)),
   diagnosticSchema(WriterReleaseFailureCodeSchema, Schema.Literal(true)),
 ]);
+export type ReleaseFailureDiagnostic = typeof ReleaseFailureDiagnosticSchema.Type;
 
 export const CanonicalProjectSwitchResultSchema = Schema.Union([
   Schema.Struct({
@@ -449,7 +451,7 @@ export const CanonicalProjectSwitchResultSchema = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("release-failed"),
     request: CanonicalProjectSwitchRequestSchema,
-    diagnostic: switchReleaseDiagnosticSchema,
+    diagnostic: ReleaseFailureDiagnosticSchema,
   }),
   Schema.Struct({
     status: Schema.Literal("broken"),

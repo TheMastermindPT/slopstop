@@ -23,7 +23,13 @@ import {
   ConversationMemoryProvider,
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
-import { type Finding, found, noFindings } from "./project-row-state.js";
+import {
+  closesFirst,
+  type Finding,
+  found,
+  noFindings,
+  type RemovalTold,
+} from "./project-row-state.js";
 import { ProjectsSidebar } from "./projects/projects-sidebar.js";
 import { type ListState, notReadyWords, safeModeLabel, sharedNames } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
@@ -42,22 +48,22 @@ import { isNarrowNow, useNarrowWindow } from "./shell/use-narrow-window.js";
 import { useZoneKeys } from "./shell/use-zone-keys.js";
 import { type Busy, needsUpgrade, useProjectUpgrade } from "./use-project-upgrade.js";
 import {
+  releaseFailedView,
   rememberNames,
+  type Session,
+  sessionAfterRemoval,
   useRegistrationCapability,
+  viewAfterRemoval,
   workspaceFlowHost,
   workspaceRemovalHost,
 } from "./workspace-hooks.js";
 import { type View, WorkspaceSection } from "./workspace-view.js";
 
-type Active = Extract<CanonicalProjectActivationResult, { status: "active" }>;
 const progressText = { opening: "Opening Project…", updating: updatingText, idle: "" };
 /** What the centre says when it cannot tell which Project the harness holds open. */
 const selectionNotConfirmed =
   "Project selection could not be confirmed. Refresh the connection before trying again.";
-type Session =
-  | { kind: "none" }
-  | { kind: "active"; activation: Active }
-  | { kind: "release-failed"; activation: Active };
+type Active = Extract<Session, { activation: unknown }>["activation"];
 
 /** Why an outcome's Show found no row, when the list was read: it failed, or it is an old one. */
 const rowNotShown = "This Project isn't in the list on screen. Use Refresh to read the list again.";
@@ -548,13 +554,8 @@ export function ProjectsWorkspace({
     }
     if (result.status === "release-failed") {
       setSession({ kind: "release-failed", activation });
-      setView({
-        projectId: activation.request.projectId,
-        name: nameOf(activation.request.projectId),
-        label: "Release failed — writes unavailable",
-        mode: "release-failed",
-        diagnostic: result.diagnostic,
-      });
+      const source = activation.request.projectId;
+      setView(releaseFailedView({ projectId: source, name: nameOf(source) }, result.diagnostic));
     } else {
       setSession({ kind: "none" });
       setView(null);
@@ -646,8 +647,19 @@ export function ProjectsWorkspace({
     ready,
   );
 
+  /** What a removal proved: the rows, the session and the centre follow it. */
+  function settleRemoval(projectId: ProjectId, told: RemovalTold) {
+    learn({ kind: "removal", projectId, told });
+    setSession((current) => sessionAfterRemoval(current, projectId, told));
+    setView((current) => viewAfterRemoval(current, projectId, told));
+    // What an opening said before is over: the harness holds no Project now.
+    if (told.kind === "closed") setError(null);
+  }
+
   const removal = useRemoveFromList(
     workspaceRemovalHost({
+      connection: () => epoch.current,
+      settle: settleRemoval,
       visibleOrder: () =>
         list.status === "listed" ? list.projects.map((project) => project.projectId) : [],
       refresh,
@@ -708,7 +720,7 @@ export function ProjectsWorkspace({
           if (project.registration === "unbound") return;
           clearForFlow();
           setRemovalSince(lastSequence.current);
-          removal.ask({
+          const target = {
             projectId: project.projectId,
             name: project.name,
             // The row's own rule: a name another listed Project has shows the short id.
@@ -716,7 +728,8 @@ export function ProjectsWorkspace({
               list.status === "listed" && sharedNames(list.projects).has(project.name)
                 ? project.projectId.slice(0, 8)
                 : undefined,
-          });
+          };
+          removal.ask(target, closesFirst(project.projectId, { view, findings }));
         },
         announce,
       }}
@@ -759,9 +772,9 @@ export function ProjectsWorkspace({
             problem={upgrade.problem}
             onRetry={retryUpgrade}
           />
+          <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
+          <RemovalSheet removal={removal} message={announcement} since={removalSince} />
         </ConversationMemoryProvider>
-        <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
-        <RemovalSheet removal={removal} message={announcement} since={removalSince} />
       </ShellFrame>
     </>
   );

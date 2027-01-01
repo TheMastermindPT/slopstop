@@ -1,5 +1,6 @@
 import { readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { type ElectronApplication, expect, type Locator, type Page, test } from "@playwright/test";
 import { projectUpgradeDiagnostics } from "@slopstop/protocol";
 import {
@@ -586,11 +587,28 @@ async function narrowingKeepsTheList(application: ElectronApplication, page: Pag
   });
 }
 
+/** Takes away the record that a seeded Project's add finished, as an add that was interrupted. */
+function interruptAdd(userData: string, projectId: string) {
+  const database = new DatabaseSync(path.join(userData, "storage", "application.db"));
+  try {
+    const { changes } = database
+      .prepare(
+        "DELETE FROM registration_publications WHERE json_extract(result_json, '$.projectId') = ?",
+      )
+      .run(projectId);
+    expect(Number(changes)).toBe(1);
+  } finally {
+    database.close();
+  }
+}
+
 test("gives the whole window the theme tokens", async () => {
   test.setTimeout(240_000);
   const proof = await temporaryRoot("sp-s2-scroll-");
   const seeded = path.join(proof, "user-data");
-  await seedProjectsNamed(seeded, manyProjects);
+  const [interrupted] = await seedProjectsNamed(seeded, manyProjects);
+  if (interrupted === undefined) throw new Error("Seeded Projects missing");
+  interruptAdd(seeded, interrupted.projectId);
   const { application, page, errors, userData } = await launch(seeded);
   try {
     await expect(page.locator('aside[aria-label="Projects"]')).toBeVisible();
@@ -632,12 +650,7 @@ test("gives the whole window the theme tokens", async () => {
     // SL-B4 in the real window: a blocked Remove's reason is hidden until the pointer asks (S3).
     const projects = page.locator('aside[aria-label="Projects"]');
     await projects.evaluate((sidebar) => sidebar.scrollTo({ top: 0 }));
-    await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
-    const message = page.getByRole("textbox", { name: "Message" });
-    await expect(message).toBeVisible();
-    await message.hover();
-    // Opening a Project closed the narrow window's sidebar.
-    await rail.getByRole("button", { name: "Projects", exact: true }).click();
+    await rail.getByRole("button", { name: "Attention", exact: true }).hover();
     const reason = projects.locator('[id^="reason-"]');
     await expect(reason).toHaveCount(1);
     await expect(reason).toBeHidden();

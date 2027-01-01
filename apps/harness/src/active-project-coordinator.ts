@@ -13,6 +13,7 @@ import type {
   ProjectConversationSaveResult,
   ProjectUpgradeRequest,
   ProjectUpgradeResult,
+  ReleaseFailureDiagnostic,
 } from "@slopstop/protocol";
 import {
   CANONICAL_PROJECT_RELEASE_FAILURE_TAG,
@@ -23,6 +24,7 @@ import {
   decodeStrict,
   type ProjectId,
   projectAvailabilityMessages,
+  ReleaseFailureDiagnosticSchema,
 } from "@slopstop/protocol";
 import { Data, Deferred, Effect } from "effect";
 import {
@@ -74,6 +76,22 @@ export interface ActiveProjectCoordinator {
   holdsProject?(): boolean;
   stop(): Promise<void>;
 }
+/** The Project this session holds, as an owner outside the queue sees it during its turn. */
+export type HeldProject = Readonly<{
+  projectId: ProjectId;
+  /**
+   * Closes it as a switch does: admitted work ends first, and a close that failed is kept, so the
+   * next one goes on from there. It rejects once the turn has ended.
+   */
+  release(): Promise<HeldProjectRelease>;
+}>;
+type HeldProjectRelease =
+  | Readonly<{ status: "released" }>
+  | Readonly<{ status: "failed"; diagnostic: ReleaseFailureDiagnostic }>;
+/** Runs one operation in the lifecycle queue with the Project this session holds, if any. */
+export type WithHeldProject = <Result>(
+  operation: (held: HeldProject | undefined) => Promise<Result>,
+) => Promise<Result>;
 /** The coordinator plus a queued view of the Project it holds, for owners outside its queue. */
 export type ActiveProjectCoordinatorWithHeld = ActiveProjectCoordinator &
   Readonly<{
@@ -81,9 +99,7 @@ export type ActiveProjectCoordinatorWithHeld = ActiveProjectCoordinator &
      * Runs `operation` in the lifecycle queue with the Project this session holds, including
      * one it is still releasing, so no activation, switch or stop lands while it runs.
      */
-    withHeldProject<Result>(
-      operation: (held: ProjectId | undefined) => Promise<Result>,
-    ): Promise<Result>;
+    withHeldProject: WithHeldProject;
   }>;
 export type ActiveProjectCoordinatorDependencies = Readonly<{
   validateTarget?(
@@ -316,6 +332,16 @@ async function releaseOwnership(ownership: Ownership, time: string): Promise<Rel
   }
   return { status: "released" };
 }
+
+/** Why the open Project could not be closed, in the words a switch and a removal share. */
+const releaseDiagnostic = (
+  code: CanonicalProjectActivationDiagnosticCode,
+): ReleaseFailureDiagnostic =>
+  decodeStrict(ReleaseFailureDiagnosticSchema, {
+    code,
+    message: "Project activation resources could not be released.",
+    retryable: code !== "WRITER_FENCE_STALE",
+  });
 
 function nonReadyResult(
   request: CanonicalProjectActivationRequest,
@@ -682,7 +708,24 @@ export function createActiveProjectCoordinator(
   const stopOnce = retryableAttempt(() => enqueue(stop));
 
   return {
-    withHeldProject: (operation) => enqueue(() => operation(heldProjectId(state))),
+    withHeldProject: (operation) =>
+      enqueue(async () => {
+        const projectId = heldProjectId(state);
+        if (projectId === undefined) return operation(undefined);
+        let inTurn = true;
+        const releaseInTurn = async () => {
+          // A caller that kept it past its turn is a bug: it could close what opened since.
+          if (!inTurn) throw new Error("The turn of this held Project has ended.");
+          const result = await release(ownedActivation(state));
+          if (result.status === "released") return result;
+          return { status: "failed", diagnostic: releaseDiagnostic(result.code) } as const;
+        };
+        try {
+          return await operation({ projectId, release: releaseInTurn });
+        } finally {
+          inTurn = false;
+        }
+      }),
     activate: (request) => enqueue(() => activateWithinLifecycle(request)),
     switchProject: (request) =>
       enqueue(async () => {
@@ -701,11 +744,7 @@ export function createActiveProjectCoordinator(
           return decodeStrict(CanonicalProjectSwitchResultSchema, {
             status: "release-failed",
             request,
-            diagnostic: {
-              code: released.code,
-              message: "Project activation resources could not be released.",
-              retryable: released.code !== "WRITER_FENCE_STALE",
-            },
+            diagnostic: releaseDiagnostic(released.code),
           });
         return {
           status: "target-result",

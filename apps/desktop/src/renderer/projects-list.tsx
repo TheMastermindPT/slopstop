@@ -106,7 +106,7 @@ function ProjectRow({
         </span>
         <span className={styles["state"]}>{line}</span>
       </button>
-      <RemoveButton project={project} name={name} selected={selected} hot={hot} {...props} />
+      <RemoveButton project={project} name={name} hot={hot} {...props} />
     </li>
   );
 }

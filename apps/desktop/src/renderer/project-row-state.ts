@@ -3,6 +3,7 @@ import type {
   CanonicalProjectSwitchResult,
   ProjectDatabaseHealth,
   ProjectId,
+  ReleaseFailureDiagnostic,
 } from "@slopstop/protocol";
 import type { Entry } from "./projects-list.js";
 import { onlyUpdateMissing } from "./use-project-upgrade.js";
@@ -168,6 +169,18 @@ type SwitchFinding = Readonly<{
   result: CanonicalProjectSwitchResult | undefined;
 }>;
 
+/**
+ * What a removal proves of the Project it was about.
+ * `closed`: this request closed it, so the harness holds no Project now.
+ * `not-held`: the harness does not hold it.
+ * `not-closed`: the harness holds it, and its close failed.
+ * `held`: the harness holds it.
+ * `unconfirmed`: a removal that closes it ended, and nobody knows how.
+ */
+export type RemovalTold =
+  | Readonly<{ kind: "closed" | "not-held" | "held" | "unconfirmed" }>
+  | Readonly<{ kind: "not-closed"; diagnostic: ReleaseFailureDiagnostic }>;
+
 /** One answer that the window got. */
 export type Finding =
   /** A read of the list answered. */
@@ -177,6 +190,8 @@ export type Finding =
   | SwitchFinding
   /** A call of the try failed (`not-opened`), or its update did not work. */
   | Readonly<{ kind: FailedTry; projectId: ProjectId }>
+  /** A removal ended. */
+  | Readonly<{ kind: "removal"; projectId: ProjectId; told: RemovalTold }>
   | Readonly<{ kind: "new-connection" }>;
 
 function withFailed(findings: Findings, projectId: ProjectId, failure?: FailedTry): Findings {
@@ -236,6 +251,26 @@ function afterSwitch(
 }
 
 /**
+ * The harness holds one Project at a time, so a removal that proves which one, or that it holds
+ * none, also ends what the window remembered of another as held.
+ */
+function afterRemoval(findings: Findings, projectId: ProjectId, told: RemovalTold): Findings {
+  switch (told.kind) {
+    case "closed":
+      return { ...withFailed(findings, projectId), held: undefined };
+    case "not-held": {
+      const held = findings.held?.projectId === projectId ? undefined : findings.held;
+      return { ...withFailed(findings, projectId), held };
+    }
+    case "not-closed":
+      return { ...findings, held: { projectId, close: "not-closed" } };
+    case "held":
+    case "unconfirmed":
+      return { ...findings, held: unconfirmed(findings, projectId) };
+  }
+}
+
+/**
  * The findings after one more answer. `read` is the number of the latest list read that had
  * started when it came; for the answer of a list read, its own.
  */
@@ -253,6 +288,8 @@ export function found(
     case "not-opened":
     case "not-updated":
       return withFailed(findings, finding.projectId, finding.kind);
+    case "removal":
+      return afterRemoval(findings, finding.projectId, finding.told);
     case "new-connection":
       return noFindings;
   }
@@ -284,6 +321,17 @@ function dataState(project: Known, view: InView | undefined): RowState | undefin
 /** How the last close of this Project ended, while the harness may still hold it. */
 const heldClose = ({ projectId }: Known, { held }: Findings) =>
   held?.projectId === projectId ? held.close : undefined;
+
+/**
+ * Whether removing this Project closes it first, as far as the window knows: it is open, or its
+ * close failed. One that may still be open is not known to be: the harness tells.
+ */
+export const closesFirst = (
+  projectId: ProjectId,
+  { view, findings }: Readonly<{ view: InView | null; findings: Findings }>,
+): boolean =>
+  (view?.projectId === projectId && view.mode === "active") ||
+  (findings.held?.projectId === projectId && findings.held.close === "not-closed");
 
 /** The row of the open Project, with no known fault. */
 const openState = ({ readOnly }: InView): RowState => ({

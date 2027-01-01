@@ -163,7 +163,7 @@ describe("FX-B1: an outcome's Open that is refused", () => {
 });
 
 describe("FX-B2: an outcome's Show", () => {
-  it("FX-B2: focuses the open Project's Remove, which says that it is open", async () => {
+  it("FX-B2: focuses the open Project's Remove, which is free and gives no reason", async () => {
     const page = await openApp({
       answers: { prepare: partOfChess },
       overrides: { listProjects: async () => listOf(chess), activateProject: activated },
@@ -174,8 +174,9 @@ describe("FX-B2: an outcome's Show", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     const remove = button("Remove chess from list");
     expect(document.activeElement).toBe(remove);
-    const reason = document.getElementById(remove.getAttribute("aria-describedby") ?? "");
-    expect(reason?.textContent).toBe("Open now. Switch to another Project first to remove it.");
+    expect(remove.getAttribute("aria-disabled")).toBeNull();
+    expect(remove.getAttribute("aria-describedby")).toBeNull();
+    expect(button("Open Project chess").textContent).toBe("chessOpen");
   });
 
   it("FX-B2: focuses the row's Remove while another Project is opening", async () => {

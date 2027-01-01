@@ -454,7 +454,7 @@ test("FY-B5: shows that an add step runs at 640x480 and 200%", async () => {
   await expectNoHarnessRequestFailure(userData);
 });
 
-test("removes a Project from the list in the real window and brings it back by re-adding", async () => {
+test("removes the open Project in the real window, brings it back by re-adding and opens it", async () => {
   test.setTimeout(120_000);
   const { application, repository, userData } = await launchWithFreshUserData();
   try {
@@ -469,7 +469,20 @@ test("removes a Project from the list in the real window and brings it back by r
 
     const remove = page.getByRole("button", { name: "Remove repository from list" });
     const removal = page.locator("dialog[open]");
+    const message = page.getByRole("textbox", { name: "Message" });
+    await page.getByRole("button", { name: /^Open Project repository/ }).click();
+    await message.fill("Draft");
     await remove.click();
+
+    await test.step("B12 and B23: the question says that it is closed, and what happens to the message", async () => {
+      await expect(removal.getByRole("listitem")).toHaveCount(6);
+      await expect(removal.getByRole("listitem").first()).toHaveText(
+        "It's open now, so Ragnarok closes it first.",
+      );
+      await expect(removal.getByRole("listitem").last()).toHaveText(
+        "Your unsaved message is kept only until Ragnarok closes.",
+      );
+    });
 
     await test.step("RS-B1: the removal is one modal dialog with focus on its question", async () => {
       await expect(removal).toHaveCount(1);
@@ -488,7 +501,7 @@ test("removes a Project from the list in the real window and brings it back by r
       await sizeContent(application, page, 640, 480);
       await setZoom(application, page, { factor: 2, width: 640, height: 480 });
       expect(await sheetFit(page)).toEqual({ inside: true, belowBar: true });
-      await wheelToFootButton(page, "Remove from list");
+      await wheelToFootButton(page, "Close and remove");
       await page.mouse.click(...(await wheelToFootButton(page, "Cancel")));
       await expect(page.locator("dialog")).toHaveCount(0);
       await expect(remove).toBeFocused();
@@ -498,15 +511,16 @@ test("removes a Project from the list in the real window and brings it back by r
 
     await remove.click();
     await expect(heading("Remove repository from the list?")).toBeFocused();
-    await removal.getByRole("button", { name: "Remove from list", exact: true }).click();
+    await removal.getByRole("button", { name: "Close and remove", exact: true }).click();
     // RS-B2: a removal that empties the list leaves no dialog; Add takes focus (asserted below).
     await expect(page.locator("dialog")).toHaveCount(0);
     await expect(
       page.locator("p[role=status]", {
         hasText:
-          "repository was removed from the list. Its data is still saved; adding its folder again brings it back.",
+          "repository was closed and removed from the list. Its data is still saved; adding its folder again brings it back.",
       }),
     ).toBeVisible();
+    await expect(heading("Choose a Project")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Open Project repository/ })).toHaveCount(0);
     await expect(
       page.getByText(
@@ -523,6 +537,10 @@ test("removes a Project from the list in the real window and brings it back by r
     await page.getByRole("button", { name: "Allow 6 queries" }).click();
     await expect(heading("repository is back in your list")).toBeFocused();
     await expect(page.getByRole("button", { name: /^Open Project repository/ })).toBeVisible();
+    await page.getByRole("button", { name: "Open repository", exact: true }).click();
+    await expect(heading("Project repository")).toBeVisible();
+    await expect(page.getByText("Read-write", { exact: true })).toBeVisible();
+    await expect(message).toHaveValue("Draft");
   } finally {
     await application.close();
   }

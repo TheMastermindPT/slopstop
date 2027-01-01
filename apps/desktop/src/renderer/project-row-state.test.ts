@@ -8,7 +8,14 @@ import {
   ProjectListSchema,
 } from "@slopstop/protocol";
 import { describe, expect, it } from "vitest";
-import { type Finding, found, newest, noFindings, rowState } from "./project-row-state.js";
+import {
+  type Finding,
+  found,
+  newest,
+  noFindings,
+  type RemovalTold,
+  rowState,
+} from "./project-row-state.js";
 
 const chessId = decodeStrict(ProjectIdSchema, "4a352605-5f71-4ce1-8718-a0588ddf2d56");
 const betaId = decodeStrict(ProjectIdSchema, "78277597-5f71-4ce1-8718-a0588ddf2d56");
@@ -130,6 +137,49 @@ describe("what the window remembers of an open Project", () => {
     const answer = switchOf(betaId, chessId, { status: "target-result", target });
     expect(rowAfter(chess(), answer)).toEqual({ tone: "broken", line: damaged });
   });
+});
+
+const removalOf = (projectId: ProjectId, told: RemovalTold): Finding => ({
+  kind: "removal",
+  projectId,
+  told,
+});
+
+describe("what a removal proves of the Project that may still be open", () => {
+  const betaMaybeOpen: Finding = { kind: "switch", from: betaId, to: chessId, result: undefined };
+  const ready = { tone: "accepted", line: "Ready to open" };
+  const doubt = { tone: "blood", line: maybeOpen };
+  const diagnostic = {
+    code: "PROJECT_STORAGE_RELEASE_FAILED",
+    message: "No.",
+    retryable: true,
+  } as const;
+
+  it.each([
+    { told: { kind: "closed" }, row: ready },
+    { told: { kind: "held" }, row: ready },
+    { told: { kind: "not-closed", diagnostic }, row: ready },
+    { told: { kind: "not-held" }, row: doubt },
+  ] as const)("B21: $told.kind about another Project leaves $row.line", ({ told, row }) => {
+    expect(rowAfter(chess(), lost, removalOf(betaId, told))).toEqual(row);
+  });
+
+  it.each([{ kind: "closed" }, { kind: "not-held" }] as const)(
+    "B18: $kind forgets its failed close and its failed try",
+    (told) => {
+      expect(rowAfter(chess(), releaseFailed, notOpened, removalOf(chessId, told))).toEqual(ready);
+    },
+  );
+
+  it.each([{ kind: "held" }, { kind: "unconfirmed" }] as const)(
+    "B22: $kind leaves a failed close as it was known, else a doubt",
+    (told) => {
+      const after = removalOf(chessId, told);
+      expect(rowAfter(chess(), releaseFailed, after)).toEqual({ tone: "blood", line: notClosed });
+      expect(rowAfter(chess(), after)).toEqual(doubt);
+      expect(rowAfter(chess(), betaMaybeOpen, after)).toEqual(doubt);
+    },
+  );
 });
 
 describe("what an opening in safe mode proves", () => {

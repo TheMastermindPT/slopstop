@@ -1,3 +1,5 @@
+import type { ProjectId } from "@slopstop/protocol";
+import { useSyncExternalStore } from "react";
 import {
   buttonLook,
   SheetFoot,
@@ -5,14 +7,21 @@ import {
   SheetHeading,
   useEscape,
 } from "../add-repository/sheet-parts.js";
+import { useConversationMemoryStore } from "../conversation/conversation-memory.js";
 import { RunaIcon, type RunaIconName } from "../icons/runa-icon.js";
 import { Sheet, type SheetMessage } from "../sheet/sheet.js";
 import styles from "../sheet/sheet.module.css";
 import { sheetHeadingId } from "../shell/focus-headings.js";
-import type { RemovalFailure, RemovalScreen, useRemoveFromList } from "./use-remove-from-list.js";
+import {
+  closingLine,
+  type RemovalFailure,
+  type RemovalScreen,
+  type useRemoveFromList,
+} from "./use-remove-from-list.js";
 
 type Removal = ReturnType<typeof useRemoveFromList>;
 
+const closingEffect = ["info", "info", closingLine] as const;
 const effects = [
   ["minus", "out", "It disappears from your Projects list."],
   ["circle-check", "kept", "Its Ragnarok data stays saved on this computer."],
@@ -23,6 +32,19 @@ const effects = [
     "Adding the same folder again brings this Project back: the same Project, not a copy.",
   ],
 ] as const;
+
+const draftEffect = [
+  "info",
+  "info",
+  "Your unsaved message is kept only until Ragnarok closes.",
+] as const;
+
+/** Whether the window holds message text of this Project that is not saved, now. */
+function useUnsavedText(projectId: ProjectId): boolean {
+  const memory = useConversationMemoryStore();
+  const { text } = useSyncExternalStore(memory.subscribe, () => memory.get(projectId));
+  return text.trim() !== "";
+}
 
 /** The stave of a failure's seal: every failure of one tone has the same. */
 const seals: Readonly<Record<RemovalFailure["tone"], RunaIconName>> = {
@@ -40,8 +62,11 @@ function Confirmation({
   screen,
   removal,
 }: Readonly<{ screen: Extract<RemovalScreen, { kind: "confirm" }>; removal: Removal }>) {
-  const cancel = () => removal.back(screen.target);
+  const { target, closing } = screen;
+  const cancel = () => removal.back(target);
   useEscape(!screen.busy, cancel);
+  const draft = useUnsavedText(target.projectId);
+  const lines = [...(closing ? [closingEffect] : []), ...effects, ...(draft ? [draftEffect] : [])];
   return (
     <>
       <SheetHead project={screen.target} close={{ busy: screen.busy, onCancel: cancel }} />
@@ -51,7 +76,7 @@ function Confirmation({
           Remove {screen.target.name} from the list?
         </SheetHeading>
         <ul className={styles["effects"]}>
-          {effects.map(([icon, tone, line]) => (
+          {lines.map(([icon, tone, line]) => (
             <li key={line} data-tone={tone}>
               <RunaIcon name={icon} /> <span>{line}</span>
             </li>
@@ -59,14 +84,14 @@ function Confirmation({
         </ul>
         {screen.busy ? (
           <p className={styles["busy"]} role="status">
-            Removing from the list…
+            {closing ? "Closing and removing from the list…" : "Removing from the list…"}
           </p>
         ) : null}
       </div>
       <SheetFoot
-        primary="Remove from list"
+        primary={closing ? "Close and remove" : "Remove from list"}
         busy={screen.busy}
-        onPrimary={() => removal.remove(screen.target)}
+        onPrimary={() => removal.remove({ target, closing })}
         onCancel={cancel}
       />
     </>
@@ -114,7 +139,7 @@ function Failure({
                 <button
                   type="button"
                   className={buttonLook("primary")}
-                  onClick={() => removal.remove(target)}
+                  onClick={() => removal.remove({ target, closing: screen.closing })}
                 >
                   Try again
                 </button>

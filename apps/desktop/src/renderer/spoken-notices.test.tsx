@@ -24,14 +24,19 @@ import { exposeApi } from "./test-api.js";
 const ids = {
   alpha: "11111111-1111-4111-8111-111111111111",
   beta: "22222222-2222-4222-8222-222222222222",
+  /** Its add was interrupted, so its Remove waits and says why when pressed. */
+  stuck: "33333333-3333-4333-8333-333333333333",
 } as const;
 type Name = keyof typeof ids;
+const withStuck: Name[] = ["alpha", "beta", "stuck"];
 
 const listOf = (...names: Name[]): ProjectListResult =>
   decodeStrict(ProjectListResultSchema, {
     status: "listed",
     projects: names.map((name) => ({
-      registration: "registered",
+      ...(name === "stuck"
+        ? { registration: "incomplete", code: "REGISTRATION_INCOMPLETE" }
+        : { registration: "registered" }),
       projectId: ids[name],
       name,
       repositoryBindingId: ids[name],
@@ -57,7 +62,8 @@ const createdNote = "Cancelled. Nothing was created.";
 const removalNote = (name: Name) =>
   `${name} was removed from the list. Its data is still saved; adding its folder again brings it back.`;
 const loadingWords = "Loading saved Projects…";
-const openWords = "This Project is open. Switch to another Project first to remove it.";
+const blockedWords =
+  "This Project can't be removed: adding it was interrupted, and this version can't repair it.";
 
 /** An answer the test gives when it chooses. */
 function held<Answer>() {
@@ -178,13 +184,6 @@ async function confirmRemoval(name: Name) {
   press(inSheet("Remove from list")[0]);
   await settle();
   expect(screen.queryByRole("dialog")).toBeNull();
-}
-
-/** Opens alpha, so its Remove is blocked and says why when pressed. */
-async function openAlpha() {
-  press(button("Open Project alpha"));
-  await settle();
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
 }
 
 beforeEach(() => {
@@ -324,15 +323,14 @@ describe("SN-B2: the note of a confirmed removal", () => {
 
 describe("SN-B4: only the latest announcement is written", () => {
   it("SN-B4: drops the waiting words for a newer announcement", async () => {
-    await openPage();
-    await openAlpha();
+    await openPage({ names: withStuck });
     await openAddSheet();
     cancel();
     await pass(100);
-    press(removeOf("alpha"));
-    expect(pageWords()).toBe(openWords);
+    press(removeOf("stuck"));
+    expect(pageWords()).toBe(blockedWords);
     await pass(1000);
-    expect(pageWords()).toBe(openWords);
+    expect(pageWords()).toBe(blockedWords);
     expect(seen).not.toContain(cancelNote);
   });
 
@@ -480,54 +478,50 @@ describe("SN-B5: words that repeat the last ones", () => {
   });
 
   it("SN-B5: does the same for a blocked press repeated with no Sheet", async () => {
-    await openPage();
-    await openAlpha();
-    press(removeOf("alpha"));
-    expect(pageWords()).toBe(openWords);
+    await openPage({ names: withStuck });
+    press(removeOf("stuck"));
+    expect(pageWords()).toBe(blockedWords);
     await pass(1000);
-    press(removeOf("alpha"));
+    press(removeOf("stuck"));
     expect(pageWords()).toBe("");
     await pass(199);
     expect(pageWords()).toBe("");
     await pass(1);
-    expect(pageWords()).toBe(openWords);
+    expect(pageWords()).toBe(blockedWords);
   });
 
   it("SN-B5: starts the wait again for a third press inside it", async () => {
-    await openPage();
-    await openAlpha();
-    press(removeOf("alpha"));
+    await openPage({ names: withStuck });
+    press(removeOf("stuck"));
     await pass(1000);
-    press(removeOf("alpha"));
+    press(removeOf("stuck"));
     await pass(100);
-    press(removeOf("alpha"));
+    press(removeOf("stuck"));
     await pass(199);
     expect(pageWords()).toBe("");
     await pass(1);
-    expect(pageWords()).toBe(openWords);
+    expect(pageWords()).toBe(blockedWords);
   });
 
   it("SN-B5: waits for a press that repeats the words from before a Sheet", async () => {
-    await openPage();
-    await openAlpha();
-    press(removeOf("alpha"));
+    await openPage({ names: withStuck });
+    press(removeOf("stuck"));
     await openAddSheet();
     cancel();
     await pass(100);
     // The paragraph was emptied 100 ms ago: the same words now would not count as a change.
-    press(removeOf("alpha"));
+    press(removeOf("stuck"));
     await pass(199);
     expect(pageWords()).toBe("");
     await pass(1);
-    expect(pageWords()).toBe(openWords);
+    expect(pageWords()).toBe(blockedWords);
     expect(seen).not.toContain(cancelNote);
   });
 
   it("SN-B5: writes a different blocked press at once", async () => {
-    const { reads } = await openPage();
-    await openAlpha();
-    press(removeOf("alpha"));
-    press(removeOf("alpha"));
+    const { reads } = await openPage({ names: withStuck });
+    press(removeOf("stuck"));
+    press(removeOf("stuck"));
     expect(pageWords()).toBe("");
     reads.push(held<ProjectListResult>().promise);
     press(button("Refresh"));
