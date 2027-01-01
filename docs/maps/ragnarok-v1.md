@@ -39,7 +39,9 @@ Rules that hold in every phase:
   - Each message goes with the most recent earlier messages and replies, whole, up to 128 KiB of text (2026-12-31).
   - The question on closing during a reply, and Windows shutdown, are a small slice of their own, p2-s2b, right after the first real reply (2026-12-31). Until then, closing stops the reply without asking and keeps its text.
 - **Moved to p4:** Per-message model choice, branching, Context proposals, the full usage meter and API mode.
-- **Building:** p2-s1 was accepted on 2026-12-31 at `0eb567d` (local); each later slice is designed after the one before it is accepted. The clearer Projects list is a small separate part, from Pedro's own use of the app: short plain words for each state, and Remove also for the open Project, so the last one can leave the list. Its words were accepted on 2026-12-31 at `67e3d52` (branch `feat/projects-list-clarity`); Remove for the open Project is being built. The contract of p2-s2 was approved on 2027-01-01, and its build waits for that branch.
+- **Building:** p2-s1 was accepted on 2026-12-31 at `0eb567d` (local); each later slice is designed after the one before it is accepted. The clearer Projects list is a small separate part, from Pedro's own use of the app: short plain words for each state, and Remove also for the open Project, so the last one can leave the list. Its words were accepted on 2026-12-31 at `67e3d52`, and Remove for the open Project on 2027-01-01 at `dd7aeb7`; both are merged at `75da544`.
+- **Plain notices (2027-01-01):** a second small part from Pedro's own use of the app. Part 1: few words in each row, with the solution on demand, and one clear sign, one title and one sentence for a Project that does not open normally. It is built on `feat/plain-notices`; its contract is being revised because the solution under a row moved the rows below, and a press could open the wrong Project, so the solution now opens beside the row. Part 2: the notices of the app itself, the notes, the error line and the references; not designed yet.
+- **First real reply (2027-01-01):** the contract of p2-s2 was approved, and the part behind the window is built. The window part waits for part 1 of the plain notices, because both change the same views and a failed reply uses the same sign. The first reply from the real Claude is a test made together with Pedro.
 - **Effort:** unknown
 
 ## p3: First complete loop
@@ -137,6 +139,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
 
 ## Decision History
 
+- **2027-01-01, the moving rows are fixed in part 1 of the plain notices (Pedro):** the window tests showed that a press could open the Project after the one aimed at. Rejected: changing only the test and fixing the rows in part 2, which would also hold back the first real reply.
 - **2026-12-31, the second database leaves in p3, not in p2-s1 (Pedro):** nothing uses it, but removing it now widens a slice that is almost built and delays the first real reply. p3 needs a storage upgrade anyway, so waiting costs no extra upgrade. This changes the choice of 2026-11-18 to keep it under a neutral name.
 - **2026-12-23, p2 in four slices, storage first (Pedro):** the neutral database name (#93) must travel in the first p2 storage upgrade, and together with the first reply that made one slice too large. Rejected: the reply first and #93 later (a second migration only for the name).
 - **2026-12-23, same phase order, real dependencies (Pedro):** the phases keep their order. Each dependency now says what it needs, and a phase no longer waits for the one before it only because it comes next. The p2 decisions start beside the end of p1. Rejected: waiting for p1 to close before any p2 decision (the p2 decisions need no code from p1's last fixes); bringing p1 to `main` before its last three items (known gaps would reach `main`).
@@ -161,7 +164,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2027-01-01T01:13:05Z",
+  "updated": "2027-01-01T13:09:00Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
@@ -177,12 +180,14 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
     { "id": "p1", "title": "Startup and Projects", "kind": "epic", "status": "done", "depends_on": ["p1-projects-flows", "p1-narrow-window", "p1-narrow-look", "p1-legacy-out", "p1-safe-mode-fit", "p1-test-gaps", "p1-spoken-notices", "p1-stale-note", "p1-validate", "p1-integrate"] },
     { "id": "p2-decide", "title": "Decide how a Project session is launched and what the reply knows (#136), then design p2", "kind": "task", "status": "done", "depends_on": [] },
     { "id": "p2-s1", "title": "Store replies and give the runtime database a neutral name (#93)", "kind": "slice", "status": "done", "depends_on": ["p2-decide", "p1-integrate"], "needs": {"p2-decide": "the approved contract and the owner of a reply", "p1-integrate": "the storage upgrade is built on the code that reaches main in p1"} },
-    { "id": "p2-list-clarity", "title": "Clear words in the Projects list, and remove the open Project", "kind": "slice", "status": "doing", "depends_on": ["p1"], "needs": {"p1": "the Projects list and the removal it changes"} },
-    { "id": "p2-s2", "title": "First real reply: stream and stop", "kind": "slice", "status": "todo", "depends_on": ["p2-s1", "p2-list-clarity"], "needs": {"p2-s1": "the table that stores the start and the end of a reply", "p2-list-clarity": "both change the Projects view; its design can start before, its build cannot"} },
+    { "id": "p2-list-clarity", "title": "Clear words in the Projects list, and remove the open Project", "kind": "slice", "status": "done", "depends_on": ["p1"], "needs": {"p1": "the Projects list and the removal it changes"} },
+    { "id": "p2-notices-s1", "title": "Plain notices, part 1: short words in the list and one clear sign in the centre", "kind": "slice", "status": "doing", "depends_on": ["p2-list-clarity"], "needs": {"p2-list-clarity": "the row states and the removal whose words it shortens"} },
+    { "id": "p2-notices-s2", "title": "Plain notices, part 2: the app's own notices, the notes, the error line and the references", "kind": "slice", "status": "todo", "depends_on": ["p2-notices-s1"], "needs": {"p2-notices-s1": "the sign and the words the other notices follow"} },
+    { "id": "p2-s2", "title": "First real reply: stream and stop", "kind": "slice", "status": "doing", "depends_on": ["p2-s1", "p2-list-clarity", "p2-notices-s1"], "needs": {"p2-s1": "the table that stores the start and the end of a reply", "p2-list-clarity": "both change the Projects view; its design can start before, its build cannot", "p2-notices-s1": "the sign for a failed reply, and the same views; only its window part waits"} },
     { "id": "p2-s2b", "title": "Ask on closing during a reply, and keep its text when Windows shuts down", "kind": "slice", "status": "todo", "depends_on": ["p2-s2"], "needs": {"p2-s2": "a running reply to ask about"} },
     { "id": "p2-s3", "title": "Say why a reply failed, help with sign-in, show the last plan usage", "kind": "slice", "status": "todo", "depends_on": ["p2-s2", "p2-s2b"], "needs": {"p2-s2": "a real session whose failures and usage can be read", "p2-s2b": "the approved order: closing comes right after the first reply"} },
     { "id": "p2-s4", "title": "Finish a reply in the background after a Project switch", "kind": "slice", "status": "todo", "depends_on": ["p2-s2"], "needs": {"p2-s2": "a running reply to keep alive"} },
-    { "id": "p2", "title": "Talk to a Project", "kind": "epic", "status": "doing", "depends_on": ["p2-decide", "p2-s1", "p2-list-clarity", "p2-s2", "p2-s2b", "p2-s3", "p2-s4"] },
+    { "id": "p2", "title": "Talk to a Project", "kind": "epic", "status": "doing", "depends_on": ["p2-decide", "p2-s1", "p2-list-clarity", "p2-notices-s1", "p2-notices-s2", "p2-s2", "p2-s2b", "p2-s3", "p2-s4"] },
     { "id": "p3", "title": "First complete loop", "kind": "epic", "status": "todo", "depends_on": ["p2"], "needs": {"p2": "a Claude session that streams, stops and fails visibly, tried before an agent changes files"} },
     { "id": "p4", "title": "Full Conversation", "kind": "epic", "status": "todo", "depends_on": ["p3"], "needs": {"p3": "the review after p3 in real use decides what this phase contains"} },
     { "id": "p5", "title": "Frame and the real map", "kind": "epic", "status": "todo", "depends_on": ["p3", "p4"], "needs": {"p3": "the first accepted Strand and Waypoint records and a real Run to show", "p4": "unsure: Waypoint conversations may need p4's several conversations per Project"} },
