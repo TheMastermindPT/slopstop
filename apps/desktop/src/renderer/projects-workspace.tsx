@@ -24,18 +24,20 @@ import {
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
 import {
+  type CentreAction,
   closesFirst,
   type Finding,
   found,
   noFindings,
   type RemovalTold,
+  updatingText,
 } from "./project-row-state.js";
 import { ProjectsSidebar } from "./projects/projects-sidebar.js";
-import { type ListState, notReadyWords, safeModeLabel, sharedNames } from "./projects-list.js";
+import { type ListState, notReadyWords, sharedNames } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
 import { RemovalSheet } from "./remove-from-list/removal-view.js";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
-import { updatingText } from "./safe-mode-view.js";
+import { focusEclipse } from "./safe-mode-view.js";
 import type { SheetMessage } from "./sheet/sheet.js";
 import { useAfterSheet } from "./sheet/use-after-sheet.js";
 import { AttentionSidebar } from "./shell/attention-sidebar.js";
@@ -46,7 +48,7 @@ import { SkipLink } from "./shell/skip-link.js";
 import { TitleBar } from "./shell/title-bar.js";
 import { isNarrowNow, useNarrowWindow } from "./shell/use-narrow-window.js";
 import { useZoneKeys } from "./shell/use-zone-keys.js";
-import { type Busy, needsUpgrade, useProjectUpgrade } from "./use-project-upgrade.js";
+import { type Busy, needsUpgrade, projectUpgrade, type UpdateEnd } from "./use-project-upgrade.js";
 import {
   releaseFailedView,
   rememberNames,
@@ -247,6 +249,21 @@ function useFocusThroughOpening(view: View, busy: Busy) {
 }
 
 /**
+ * Moves the focus to the centre's eclipse once a try has ended in a failure. Answers a ref that
+ * the caller sets to true when the centre asked for that try, or when an update failed by itself;
+ * another opening that fails leaves the focus where it is.
+ */
+function useFocusOnFailure(view: View, busy: Busy) {
+  const wanted = useRef(false);
+  useLayoutEffect(() => {
+    if (busy !== undefined || !wanted.current) return;
+    wanted.current = false;
+    if (view !== null && view.mode !== "active") focusEclipse();
+  }, [view, busy]);
+  return wanted;
+}
+
+/**
  * Calls `reopen` when the harness connection changes: it clears the view. Once the page is drawn
  * with the sidebar over the centre (`over`), the sidebar's heading takes the focus a leaving strip
  * handed to the centre (D59).
@@ -386,8 +403,11 @@ export function ProjectsWorkspace({
   /** The centre's one note: how the latest add or removal ended. The next one's press clears it. */
   const [note, setNote] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<Busy>(undefined);
-  /** What each opening and update found, for the rows. */
+  /** What each opening and update found, for the rows and the centre. */
   const [findings, dispatchFinding] = useReducer(found, noFindings);
+  /** Counts the answers that leave a Project in view not open normally: each is read out. */
+  const [answer, countAnswer] = useReducer((count: number) => count + 1, 0);
+  const failureTakesFocus = useFocusOnFailure(view, busy);
   const capability = useRegistrationCapability(ready, attempt);
   /** The latest announcement, numbered: the Sheet copies only the ones later than `sheetSince`. */
   const [announcement, setAnnouncement] = useState<SheetMessage>({ sequence: 0, text: "" });
@@ -430,18 +450,25 @@ export function ProjectsWorkspace({
     [],
   );
   const selecting = useRef(false);
-  const upgrade = useProjectUpgrade({
+  const upgrade = projectUpgrade({
     isCurrent: (generation) => generation === epoch.current,
     setBusy,
     present: opened,
     refresh: () => void refresh(),
-    notRegistered: () => setError("This Project is not registered."),
-    notUpdated: (projectId) => learn({ kind: "not-updated", projectId }),
+    started: (projectId) => learn({ kind: "update-started", projectId }),
+    notRegistered: (projectId) => {
+      learn({ kind: "not-registered", projectId });
+      setView(null);
+      setError("This Project is not registered.");
+    },
+    notUpdated: (projectId, diagnostic) => {
+      learn({ kind: "not-updated", projectId, diagnostic });
+      countAnswer();
+      failureTakesFocus.current = true;
+    },
   });
-  const clearProblem = upgrade.clear;
   const refresh = useCallback(async () => {
     if (!ready) return;
-    clearProblem();
     const current = ++request.current;
     const generation = epoch.current;
     setList({ status: "loading" });
@@ -450,12 +477,12 @@ export function ProjectsWorkspace({
       rememberNames(names.current, result);
       if (generation !== epoch.current || current !== request.current) return;
       setList(result);
-      if (result.status === "listed") learn({ kind: "list" });
+      if (result.status === "listed") learn({ kind: "list", projects: result.projects });
     } catch {
       if (generation === epoch.current && current === request.current)
         setList({ status: "broken", code: "PROJECT_LIST_TRANSPORT_FAILED" });
     }
-  }, [ready, clearProblem, learn]);
+  }, [ready, learn]);
   useEffect(() => {
     epoch.current += 1;
     conversationMemory.newEpoch();
@@ -464,7 +491,6 @@ export function ProjectsWorkspace({
     setSession({ kind: "none" });
     setView(null);
     setError(null);
-    clearProblem();
     learn({ kind: "new-connection" });
     if (ready) void refresh();
     else setList({ status: "idle" });
@@ -472,11 +498,12 @@ export function ProjectsWorkspace({
       epoch.current += 1;
       request.current += 1;
     };
-  }, [ready, attempt, refresh, clearProblem, conversationMemory, learn]);
+  }, [ready, attempt, refresh, conversationMemory, learn]);
 
   const nameOf = (projectId: ProjectId) => names.current.get(projectId) ?? projectId.slice(0, 8);
 
-  function present(result: CanonicalProjectActivationResult) {
+  /** Shows what an opening answered; `after` is given when it follows an update. */
+  function present(result: CanonicalProjectActivationResult, after?: UpdateEnd) {
     if (result.status === "active") {
       setSession({ kind: "active", activation: result });
       setView({
@@ -489,15 +516,18 @@ export function ProjectsWorkspace({
       });
     } else if (result.status === "safe-mode") {
       setSession({ kind: "none" });
+      countAnswer();
       setView({
         projectId: result.request.projectId,
         name: nameOf(result.request.projectId),
-        label: safeModeLabel(result.canonicalHealth.status, result.runtimeHealth.status),
         mode: "safe-mode",
         canonical: result.canonicalHealth,
         runtime: result.runtimeHealth,
+        updated: after === "upgraded",
       });
     } else {
+      // After an update, what the centre knew of the Project is old, and it is not open.
+      if (after !== undefined) setView(null);
       setError(
         "diagnostic" in result
           ? `${result.diagnostic.code}: ${result.diagnostic.message}`
@@ -507,9 +537,13 @@ export function ProjectsWorkspace({
   }
 
   /** An opening that is no switch answered: the rows learn from it, and the centre shows it. */
-  function opened(result: CanonicalProjectActivationResult) {
+  function opened(result: CanonicalProjectActivationResult, after?: UpdateEnd) {
     learn({ kind: "opening", result });
-    present(result);
+    const { projectId } = result.request;
+    // With no saved data of it, what the centre knew of this Project is old.
+    if (result.status === "not-registered")
+      setView((current) => (current?.projectId === projectId ? null : current));
+    present(result, after);
   }
 
   /** Asks for the switch; the rows learn from its answer, and from a call that failed. */
@@ -555,6 +589,7 @@ export function ProjectsWorkspace({
     if (result.status === "release-failed") {
       setSession({ kind: "release-failed", activation });
       const source = activation.request.projectId;
+      countAnswer();
       setView(releaseFailedView({ projectId: source, name: nameOf(source) }, result.diagnostic));
     } else {
       setSession({ kind: "none" });
@@ -584,7 +619,6 @@ export function ProjectsWorkspace({
     setBusy(kind);
     setError(null);
     setView(withoutReleaseReason);
-    upgrade.clear();
     const generation = epoch.current;
     try {
       await step(generation);
@@ -603,9 +637,9 @@ export function ProjectsWorkspace({
     }
   }
 
-  const open = (projectId: ProjectId, from: "list" | "sheet") =>
+  const open = (projectId: ProjectId, from: "list" | "sheet" | "centre") =>
     select("opening", projectId, async (generation) => {
-      sidebar.leaveForWork(from === "sheet");
+      sidebar.leaveForWork(from !== "list");
       const result =
         session.kind === "none"
           ? await window.slopstop.activateProject({ projectId })
@@ -615,10 +649,23 @@ export function ProjectsWorkspace({
       if (needsUpgrade(result)) await upgrade.update(projectId, generation);
     });
 
-  /** "Try again": the whole upgrade again, without a new first activation. */
-  function retryUpgrade(projectId: ProjectId) {
-    focusWorkHeading();
-    void select("updating", projectId, (generation) => upgrade.update(projectId, generation));
+  /**
+   * "Try again" in the centre: the Project opened again, or the whole update again without a new
+   * first opening. The focus waits on the heading, and a new failure takes it.
+   */
+  function tryAgain(projectId: ProjectId, action: CentreAction) {
+    const block = selectBlock();
+    if (block !== undefined) {
+      announce(block);
+      return;
+    }
+    failureTakesFocus.current = true;
+    if (action === "open") void open(projectId, "centre");
+    else
+      void select("updating", projectId, (generation) => {
+        sidebar.leaveForWork(true);
+        return upgrade.update(projectId, generation);
+      });
   }
 
   const flow = useAddRepository(
@@ -652,6 +699,7 @@ export function ProjectsWorkspace({
     learn({ kind: "removal", projectId, told });
     setSession((current) => sessionAfterRemoval(current, projectId, told));
     setView((current) => viewAfterRemoval(current, projectId, told));
+    if (told.kind === "not-closed" && view?.projectId === projectId) countAnswer();
     // What an opening said before is over: the harness holds no Project now.
     if (told.kind === "closed") setError(null);
   }
@@ -687,9 +735,16 @@ export function ProjectsWorkspace({
   function clearForFlow() {
     dropWaitingWords();
     setNote(undefined);
-    upgrade.clear();
   }
 
+  /** What the row and the centre read of the Project in view: one memory for both. */
+  const known = {
+    // An update runs only for the Project in view.
+    updating: busy === "updating",
+    /** The Project that the window can still ask the harness to switch from. */
+    switchable: session.kind === "none" ? undefined : session.activation.request.projectId,
+    findings,
+  };
   const blocked = refreshBlock(ready, busy, list);
   const projectsSidebar = (
     <ProjectsSidebar
@@ -708,13 +763,13 @@ export function ProjectsWorkspace({
       }}
       rows={{
         inView: view ?? undefined,
-        // An update runs only for the Project in view.
-        updating: busy === "updating",
-        findings,
+        ...known,
         newProjectId,
         disabled: !ready || busy !== undefined,
         busy: busy !== undefined,
         adding: flow.choosing,
+        covered: sheetShown,
+        stacked,
         onOpen: (project) => void open(project.projectId, "list"),
         onRemove: (project) => {
           if (project.registration === "unbound") return;
@@ -768,9 +823,9 @@ export function ProjectsWorkspace({
             error={error}
             note={note}
             busy={busy !== undefined}
-            updating={busy === "updating"}
-            problem={upgrade.problem}
-            onRetry={retryUpgrade}
+            known={known}
+            answer={answer}
+            onTry={tryAgain}
           />
           <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
           <RemovalSheet removal={removal} message={announcement} since={removalSince} />

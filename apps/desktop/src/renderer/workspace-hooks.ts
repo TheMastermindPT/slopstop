@@ -25,7 +25,6 @@ export const releaseFailedView = (
 ): View => ({
   projectId: project.projectId,
   name: project.name,
-  label: "Release failed — writes unavailable",
   mode: "release-failed",
   diagnostic,
 });
@@ -85,6 +84,10 @@ export function useRegistrationCapability(ready: boolean, attempt: number) {
 /** Makes the Projects sidebar current, so the controls a flow hands focus back to are there. */
 type ShowProjects = Readonly<{ showProjects: () => void }>;
 
+/** A row's Open, unless it opens nothing now: a hand-back never leaves the focus on one. */
+const openOf = (projectId: ProjectId) =>
+  `[data-project="${projectId}"]:not([aria-disabled="true"])`;
+
 /**
  * Focuses the first element matching `selector`, after making the Projects sidebar current, and
  * answers whether it took focus: `false` when it is not in the page or cannot be focused (a
@@ -106,8 +109,7 @@ export function workspaceRemovalHost(
   return {
     ...rest,
     focusAdd: () => void focusInProjects(actions, "#add-repository"),
-    focusProject: (projectId: ProjectId) =>
-      focusInProjects(actions, `[data-project="${projectId}"]`),
+    focusProject: (projectId: ProjectId) => focusInProjects(actions, openOf(projectId)),
     focusRemove: (projectId: ProjectId) => focusInProjects(actions, `[data-remove="${projectId}"]`),
   };
 }
@@ -123,9 +125,9 @@ export function workspaceFlowHost(
   return {
     ...rest,
     focusAdd: () => void focusInProjects(actions, "#add-repository"),
-    // The row's Open is natively disabled for the open Project, among others; its Remove never is.
+    // The row's Open opens nothing for the open Project, among others; its Remove takes the focus.
     show: (projectId: ProjectId) =>
-      focusInProjects(actions, `[data-project="${projectId}"]`) ||
+      focusInProjects(actions, openOf(projectId)) ||
       focusInProjects(actions, `[data-remove="${projectId}"]`)
         ? undefined
         : whyNoRow(),

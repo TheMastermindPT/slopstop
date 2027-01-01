@@ -6,23 +6,28 @@ import {
   projectUpgradeDiagnostics,
 } from "@slopstop/protocol";
 import { Match } from "effect";
-import { useCallback, useState } from "react";
 
 /** What the progress line says while a Project is opened or updated. */
 export type Busy = "opening" | "updating" | undefined;
 
-type FailedUpgrade = Extract<ProjectUpgradeResult, { diagnostic: unknown }>;
-/** A failed update: the result the panel explains, kept until something clears it. */
-export type UpgradeProblem = Readonly<{ projectId: ProjectId; result: FailedUpgrade }>;
+/** Why an update failed, and whether the same one can work. */
+export type UpdateProblem = Extract<ProjectUpgradeResult, { diagnostic: unknown }>["diagnostic"];
+
+/** How the update ended before the opening that follows it. */
+export type UpdateEnd = "upgraded" | "not-required";
 
 export type UpgradeFlowHost = Readonly<{
   isCurrent(generation: number): boolean;
   setBusy(busy: Busy): void;
-  present(result: CanonicalProjectActivationResult): void;
+  /** The opening after an update answered. */
+  present(result: CanonicalProjectActivationResult, after: UpdateEnd): void;
   refresh(): void;
-  notRegistered(): void;
+  /** An update of the Project starts: what was known of an earlier one is over. */
+  started(projectId: ProjectId): void;
+  /** The harness has no saved data of the Project. */
+  notRegistered(projectId: ProjectId): void;
   /** The update did not work, or the Project still needs it. */
-  notUpdated(projectId: ProjectId): void;
+  notUpdated(projectId: ProjectId, diagnostic: UpdateProblem): void;
 }>;
 
 type Health = ProjectDatabaseHealth["status"];
@@ -53,25 +58,17 @@ function canonicalNeedsMigration(
 
 /**
  * The update flow after an open answered `migration-required`: one upgrade request, then one
- * follow-up activation. A failure becomes the panel's problem; a rejected call propagates to the
- * caller's open guard, and a result whose epoch is stale is dropped.
+ * follow-up activation. The host learns how it ended; a rejected call propagates to the caller's
+ * open guard, and a result whose epoch is stale is dropped.
  */
-export function useProjectUpgrade(host: UpgradeFlowHost) {
-  const [problem, setProblem] = useState<UpgradeProblem | null>(null);
-
-  function fail(projectId: ProjectId, result: FailedUpgrade) {
-    setProblem({ projectId, result });
-    host.notUpdated(projectId);
-  }
-
-  async function activateAfterUpgrade(projectId: ProjectId, generation: number) {
+export function projectUpgrade(host: UpgradeFlowHost) {
+  async function activateAfterUpgrade(projectId: ProjectId, generation: number, after: UpdateEnd) {
     const activation = await window.slopstop.activateProject({ projectId });
     if (!host.isCurrent(generation)) return;
-    host.present(activation);
+    host.present(activation, after);
     if (canonicalNeedsMigration(activation)) {
       // The harness said the upgrade succeeded, but the Project still needs it (G5, U7).
-      const diagnostic = projectUpgradeDiagnostics.storageBroken;
-      fail(projectId, { status: "broken", request: { projectId }, diagnostic });
+      host.notUpdated(projectId, projectUpgradeDiagnostics.storageBroken);
     } else if (activation.status === "active") {
       host.refresh();
     }
@@ -79,21 +76,18 @@ export function useProjectUpgrade(host: UpgradeFlowHost) {
 
   async function update(projectId: ProjectId, generation: number) {
     host.setBusy("updating");
+    host.started(projectId);
     const result = await window.slopstop.upgradeProject({ projectId });
     if (!host.isCurrent(generation)) return;
     await Match.value(result).pipe(
       Match.discriminators("status")({
-        upgraded: () => activateAfterUpgrade(projectId, generation),
-        "not-required": () => activateAfterUpgrade(projectId, generation),
-        "not-registered": async () => {
-          host.notRegistered();
-          host.notUpdated(projectId);
-        },
+        upgraded: ({ status }) => activateAfterUpgrade(projectId, generation, status),
+        "not-required": ({ status }) => activateAfterUpgrade(projectId, generation, status),
+        "not-registered": async () => host.notRegistered(projectId),
       }),
-      Match.orElse(async (failed) => fail(projectId, failed)),
+      Match.orElse(async ({ diagnostic }) => host.notUpdated(projectId, diagnostic)),
     );
   }
 
-  const clear = useCallback(() => setProblem(null), []);
-  return { problem, update, clear };
+  return { update };
 }

@@ -8,11 +8,14 @@ import {
   ProjectListResultSchema,
   type ProjectRegistrationResult,
   ProjectRegistrationResultSchema,
+  ProjectUpgradeResultSchema,
+  projectUpgradeDiagnostics,
   type RendererRegistrationRequest,
 } from "@slopstop/protocol";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { SlopStopApi } from "../../shared/desktop-api.js";
 import { listedRepository } from "../add-repository/registration-fake.js";
 import { App } from "../app.js";
 import { exposeApi, readyApi, readyStatus } from "../test-api.js";
@@ -85,7 +88,7 @@ type Script = Readonly<{
   activate?: (request: Readonly<{ projectId: string }>, call: number) => Given;
   switchTo?: (request: object, call: number) => Given;
   save?: (request: object) => Given;
-  upgrade?: () => Promise<never>;
+  upgrade?: SlopStopApi["upgradeProject"];
 }>;
 
 /** The app over a harness whose every answer the test writes. */
@@ -224,8 +227,9 @@ const today = [
   "Adding the same folder again brings this Project back: the same Project, not a copy.",
 ];
 const draftLine = "Your unsaved message is kept only until Ragnarok closes.";
-const notClosedLine = "Couldn't be closed. Nothing can be saved in it.";
-const maybeOpenLine = "It may still be open. Open it again to check.";
+const notClosedTitle = "This Project couldn't be closed";
+const notClosedLine = "Couldn't be closed";
+const maybeOpenLine = "May still be open";
 const closedNote = (name: Name) =>
   `${name} was closed and removed from the list. Its data is still saved; adding its folder again brings it back.`;
 const plainNote = (name: Name) =>
@@ -329,7 +333,7 @@ describe("the question of a removal", () => {
     });
     await page.openProject("chess");
     await page.press("Open Project beta");
-    await screen.findByText("Writes unavailable");
+    await centre().findByText(notClosedTitle);
     expect(rowLine("chess")).toBe(notClosedLine);
     await expectClosingQuestion(page);
     await page.user.keyboard("{Escape}");
@@ -362,7 +366,7 @@ describe("the question of a removal", () => {
     await page.user.keyboard("{Escape}");
     await page.become({ ...readyStatus, attempt: 2 });
     await page.openProject("chess");
-    await screen.findByText("Writes unavailable");
+    await centre().findByText("Saved data is damaged");
     await page.askRemoval("chess");
     expect(questionLines()).toEqual(today);
     expect(footButtons()).toEqual(["Cancel", "Remove from list"]);
@@ -406,7 +410,7 @@ describe("the question of a removal", () => {
     await page.user.keyboard("{Escape}");
     await page.become({ ...readyStatus, attempt: 2 });
     await page.press("Open Project chess");
-    await waitFor(() => expect(rowLine("chess")).toBe("Updating now…"));
+    await waitFor(() => expect(rowLine("chess")).toBe("Updating…"));
     const remove = button("Remove chess from list");
     expect(remove.getAttribute("aria-disabled")).toBe("true");
     await page.user.click(remove);
@@ -556,6 +560,16 @@ describe("after the Project was closed and removed", () => {
     expect(await opensNext(page, "gamma")).toBe("switch from chess");
   });
 
+  it("B2: gives the focus to the next row that can be opened, past the open Project", async () => {
+    const page = await mount({ listed: ["chess", "beta", "gamma"], removals: [removed("chess")] });
+    await page.openProject("beta");
+    await page.askRemoval("chess");
+    await page.user.click(inDialog("Remove from list"));
+    await centre().findByText(plainNote("chess"));
+    expect(button("Open Project beta").getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(button("Open Project gamma"));
+  });
+
   it("B18: still says that another one couldn't be closed", async () => {
     const page = await mount({
       listed: ["chess", "beta"],
@@ -564,7 +578,7 @@ describe("after the Project was closed and removed", () => {
     });
     await page.openProject("chess");
     await page.press("Open Project beta");
-    await screen.findByText("Writes unavailable");
+    await centre().findByText(notClosedTitle);
     await page.askRemoval("beta");
     await page.user.click(inDialog("Remove from list"));
     await centre().findByText(plainNote("beta"));
@@ -581,7 +595,7 @@ describe("after the Project was closed and removed", () => {
     });
     await page.openProject("chess");
     await page.press("Open Project beta");
-    await screen.findByText("Writes unavailable");
+    await centre().findByText(notClosedTitle);
     await page.askRemoval("chess");
     await page.user.click(inDialog("Close and remove"));
     await centre().findByText(closedNote("chess"));
@@ -629,10 +643,9 @@ describe("when the Project could not be closed", () => {
     await expectOutcome(outcome);
     const view = centre();
     expect(view.getByRole("heading", { level: 2, name: "Project chess" })).toBeTruthy();
-    expect(view.getByText("Writes unavailable")).toBeTruthy();
-    expect(view.getByRole("alert").textContent).toBe(
-      "Project activation resources could not be released.Reference: WRITER_LEASE_UNLOCK_FAILED",
-    );
+    expect(within(view.getByRole("alert")).getByText(notClosedTitle)).toBeTruthy();
+    expect(view.getByText("Project activation resources could not be released.")).toBeTruthy();
+    expect(view.getByText("Reference: WRITER_LEASE_UNLOCK_FAILED")).toBeTruthy();
     expect(rowLine("chess")).toBe(notClosedLine);
     await page.user.click(inDialog("Try again"));
     await centre().findByText(closedNote("chess"));
@@ -642,6 +655,21 @@ describe("when the Project could not be closed", () => {
     ]);
     expectNoProjectInView();
     expect(await opensNext(page, "beta")).toBe("opening");
+  });
+
+  it("B7: says it again, in a new alert, when a removal cannot close it either", async () => {
+    const page = await mount({ switchTo: releaseFails, removals: [notClosed("chess")] });
+    await page.openProject("chess");
+    await page.press("Open Project beta");
+    await centre().findByText(notClosedTitle);
+    const alert = centre().getByRole("alert");
+    await page.askRemoval("chess");
+    expect(centre().getByRole("alert")).toBe(alert);
+    await page.user.click(inDialog("Close and remove"));
+    await expectOutcome(outcome);
+    const again = centre().getByRole("alert");
+    expect(again).not.toBe(alert);
+    expect(again.textContent).toBe(alert.textContent);
   });
 
   it("B19: offers no new try when it cannot work", async () => {
@@ -654,7 +682,61 @@ describe("when the Project could not be closed", () => {
       reference: "WRITER_FENCE_STALE",
       buttons: ["Back to Projects"],
     });
-    expect(centre().getByText("Writes unavailable")).toBeTruthy();
+    expect(centre().getByText(notClosedTitle)).toBeTruthy();
+    expect(centre().queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("B7: offers no new try in the centre with no activation of the Project left", async () => {
+    // The window opened chess without saving, so it holds no activation; the harness still does.
+    const page = await mount({ activate: damagedData, removals: [stillHeld, notClosed("chess")] });
+    await page.openProject("chess");
+    await page.askRemoval("chess");
+    await page.user.click(inDialog("Remove from list"));
+    await page.user.click(
+      await within(dialog()).findByRole("button", { name: "Close and remove" }),
+    );
+    await expectOutcome(outcome);
+    await page.user.click(inDialog("Cancel"));
+    expect(
+      centre().getByText("Nothing can be saved in it now. Restart Ragnarok, then open it again."),
+    ).toBeTruthy();
+    expect(centre().queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(button("Open Project chess").parentElement?.textContent).toContain(
+      "Couldn't be closed. Restart Ragnarok, then open it again.",
+    );
+  });
+
+  it("B6: keeps a failed update through a removal that finds the Project held", async () => {
+    const failure = projectUpgradeDiagnostics.alreadyActive;
+    const page = await mount({
+      activate: (request) => ({
+        ...damagedData(request),
+        canonicalHealth: {
+          status: "migration-required",
+          diagnostic: { code: "DATABASE_MIGRATION_REQUIRED", message: "Older." },
+        },
+      }),
+      upgrade: async (request) =>
+        decodeStrict(ProjectUpgradeResultSchema, {
+          status: "rejected",
+          request,
+          diagnostic: failure,
+        }),
+      removals: [stillHeld],
+    });
+    await page.press("Open Project chess");
+    await centre().findByText("The update didn't work");
+    const alert = centre().getByRole("alert");
+    await page.askRemoval("chess");
+    await page.user.click(inDialog("Remove from list"));
+    await within(dialog()).findByRole("button", { name: "Close and remove" });
+    await page.user.keyboard("{Escape}");
+    // The same element: nothing reads it out again.
+    expect(centre().getByRole("alert")).toBe(alert);
+    expect(rowLine("chess")).toBe("Update didn't finish");
+    expect(button("Open Project chess").closest("li")?.getAttribute("data-tone")).toBe("broken");
+    expect(centre().getByText("The update didn't work")).toBeTruthy();
+    expect(centre().getByText("Restart Ragnarok, then open this Project again.")).toBeTruthy();
   });
 
   it("B19: leaves the centre as it is when the Project was not in view", async () => {
@@ -789,7 +871,7 @@ describe("a Project that the harness holds without the window knowing", () => {
     const page = await mount({ activate: () => "fails", ...script });
     await page.press("Open Project chess");
     await screen.findByText(selectionUnknown);
-    expect(rowLine("chess")).toBe("Opening it didn't finish. Open it again to try.");
+    expect(rowLine("chess")).toBe("Didn't finish opening");
     await page.askRemoval("chess");
     expect(questionLines()).toEqual(today);
     await page.user.click(inDialog("Remove from list"));
@@ -882,7 +964,7 @@ describe("a Project that the harness holds without the window knowing", () => {
 
   it("B21: the answer about the held one leaves another in view that is not open", async () => {
     const page = await mount({
-      removals: [stillHeld],
+      removals: [stillHeld, notClosed("chess")],
       activate: (request, call) =>
         call === 1
           ? damagedData(request)
@@ -899,10 +981,16 @@ describe("a Project that the harness holds without the window knowing", () => {
     await page.openProject("beta");
     await page.press("Open Project chess");
     await screen.findByText(/^PROJECT_ALREADY_ACTIVE: /);
+    const block = centre().getByRole("heading", { level: 3 }).parentElement;
     await page.askRemoval("chess");
     await page.user.click(inDialog("Remove from list"));
-    await within(dialog()).findByRole("button", { name: "Close and remove" });
+    await page.user.click(
+      await within(dialog()).findByRole("button", { name: "Close and remove" }),
+    );
+    await heading("chess couldn't be closed");
     expect(centre().getByRole("heading", { level: 2, name: "Project beta" })).toBeTruthy();
+    // The same element: a close that failed elsewhere reads nothing of beta out again.
+    expect(centre().getByRole("heading", { level: 3 }).parentElement).toBe(block);
   });
 
   it("B21: keeps it listed after Cancel, and its row says that it may be open", async () => {

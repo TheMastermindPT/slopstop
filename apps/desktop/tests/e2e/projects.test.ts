@@ -42,16 +42,21 @@ test("lists and switches real saved Projects through the sandboxed Electron prel
       name: "Open Project repository-a",
       exact: true,
     });
-    await expect(safeProject).toContainText("Some saved data is missing. Open it to see why.");
-    // A broken row: its sentence in blood and its diamond hollow, so a lost style never looks calm.
+    await expect(safeProject).toContainText("Some saved data is missing");
+    await expect(safeProject).toHaveAccessibleDescription(
+      "Some saved data is missing. This version can't restore it. Open it to see the details.",
+    );
+    // A broken row: its words in blood and its diamond hollow, so a lost style never looks calm.
     const parts = safeProject.locator(":scope > span");
     const blood = await computedValue(page, "backgroundColor", "var(--blood)");
     await expect(parts.last()).toHaveCSS("color", blood);
     await expect(parts.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await safeProject.click();
     const workspace = page.getByRole("region", { name: "Project workspace" });
-    await expect(workspace.getByText("Safe mode · Runtime missing", { exact: true })).toBeVisible();
-    await expect(workspace).toContainText("Writes unavailable");
+    await expect(
+      workspace.getByRole("heading", { level: 3, name: "Some saved data is missing" }),
+    ).toBeVisible();
+    await expect(workspace.getByText("Reference: DATABASE_MISSING", { exact: true })).toBeVisible();
     await expect(workspace).not.toContainText("Read-write");
     await expect(workspace).not.toContainText("are connected");
     expect(

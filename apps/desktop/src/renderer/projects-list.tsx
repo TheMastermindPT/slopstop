@@ -1,15 +1,18 @@
-import type {
-  ProjectDatabaseHealth,
-  ProjectId,
-  ProjectList,
-  ProjectListResult,
-} from "@slopstop/protocol";
-import { useState } from "react";
+import type { ProjectId, ProjectList, ProjectListResult } from "@slopstop/protocol";
 import { RunaIcon } from "./icons/runa-icon.js";
 import { ListProblem } from "./project-list-problem.js";
-import { canOpen, type Findings, type InView, newest, rowState } from "./project-row-state.js";
+import {
+  canOpen,
+  type Findings,
+  type InView,
+  newest,
+  type RowState,
+  rowDescription,
+  rowState,
+} from "./project-row-state.js";
 import styles from "./projects/projects-sidebar.module.css";
-import { RemoveButton } from "./remove-from-list/remove-button.js";
+import { RemoveButton, removeBlock } from "./remove-from-list/remove-button.js";
+import { RowPlate, type RowPlates, useRowPlate } from "./row-plate.js";
 
 export type Entry = ProjectList["projects"][number];
 export type ListState = ProjectListResult | { status: "loading" | "idle" };
@@ -24,24 +27,6 @@ export function projectName(project: Entry): string {
     : project.name;
 }
 
-/** The words for a database's state: "migration required". */
-export function databaseWords(status: ProjectDatabaseHealth["status"]): string {
-  return status.replaceAll("-", " ");
-}
-
-export function safeModeLabel(
-  canonical: ProjectDatabaseHealth["status"],
-  runtime: ProjectDatabaseHealth["status"],
-) {
-  const failures = [
-    { name: "Canonical", status: canonical },
-    { name: "Runtime", status: runtime },
-  ]
-    .filter(({ status }) => status !== "healthy")
-    .map(({ name, status }) => `${name} ${databaseWords(status)}`);
-  return ["Safe mode", ...failures].join(" · ");
-}
-
 /** A user's list read: whether it may start now, and the press, which reads or announces why not. */
 export type UserRefresh = Readonly<{ blocked: boolean; run(): void }>;
 
@@ -49,6 +34,8 @@ export type RowProps = Readonly<{
   inView: InView | undefined;
   /** The Project in view is being updated: the workspace's `busy` alone does not say whose. */
   updating: boolean;
+  /** The Project whose activation the window still has, so that it can switch from it. */
+  switchable: ProjectId | undefined;
   findings: Findings;
   newProjectId?: ProjectId | undefined;
   disabled: boolean;
@@ -56,25 +43,56 @@ export type RowProps = Readonly<{
   busy: boolean;
   /** An add's folder choice is pending: Remove stays focusable but does not start. */
   adding: boolean;
+  /** A Sheet is open over the page: no row shows its text. */
+  covered: boolean;
+  /** Whether the page is stacked now, with no room beside the list. */
+  stacked(): boolean;
   onOpen(project: Entry): void;
   onRemove(project: Entry): void;
   announce(message: string): void;
 }>;
 
-function ProjectRow({
-  project,
-  sharesName,
-  ...props
-}: RowProps & Readonly<{ project: Entry; sharesName: boolean }>) {
+/** What to do about a row: its plate, and the whole description that its button names. */
+function Solution(props: Readonly<{ state: RowState; descriptionId: string; shown: boolean }>) {
+  const { solution } = props.state;
+  if (solution === undefined) return null;
+  return (
+    <>
+      <RowPlate className={styles["solution"]} shown={props.shown}>
+        {solution}
+      </RowPlate>
+      <p className={styles["description"]} id={props.descriptionId} hidden>
+        {rowDescription(props.state)}
+      </p>
+    </>
+  );
+}
+
+/** What the window knows of a listed Project, and so what its row says. */
+function readRow(project: Entry, props: RowProps) {
   const view = props.inView?.projectId === project.projectId ? props.inView : undefined;
-  const selected = view?.mode === "active";
   const known = newest(project, props.findings);
-  const { tone, line } = rowState(known, {
+  const { updating, switchable, findings } = props;
+  return {
+    project,
     view,
-    updating: props.updating,
-    findings: props.findings,
-  });
-  const [hot, setHot] = useState(false);
+    state: rowState(known, { view, updating, switchable, findings }),
+    opens: canOpen(known) && view?.mode !== "active",
+  };
+}
+
+function ProjectRow({
+  row: { project, view, state, opens },
+  sharesName,
+  plates,
+  ...props
+}: RowProps &
+  Readonly<{ row: ReturnType<typeof readRow>; sharesName: boolean; plates: RowPlates }>) {
+  const { tone, words, solution } = state;
+  const { projectId } = project;
+  const text = plates.shownOf(projectId);
+  const wordsId = `words-${project.projectId}`;
+  const descriptionId = `description-${project.projectId}`;
   const isNew = props.newProjectId === project.projectId;
   const shortId = project.projectId.slice(0, 8);
   const unbound = project.registration === "unbound";
@@ -84,8 +102,8 @@ function ProjectRow({
     <li
       className={styles["row"]}
       data-tone={tone}
-      onPointerEnter={() => setHot(true)}
-      onPointerLeave={() => setHot(false)}
+      onPointerOver={(event) => plates.pointerOver(projectId, event.target)}
+      onPointerLeave={plates.pointerLeft}
     >
       <button
         type="button"
@@ -93,8 +111,12 @@ function ProjectRow({
         data-project={project.projectId}
         aria-label={`Open Project ${name}${isNew ? ", new" : ""}`}
         aria-current={view === undefined ? undefined : "true"}
-        disabled={props.disabled || !canOpen(known) || selected}
-        onClick={() => props.onOpen(project)}
+        aria-describedby={solution === undefined ? wordsId : descriptionId}
+        aria-disabled={opens ? undefined : "true"}
+        disabled={props.disabled}
+        onFocus={() => plates.moveFocus({ projectId, part: "open" })}
+        onBlur={() => plates.moveFocus(null)}
+        onClick={() => (opens ? props.onOpen(project) : props.announce(rowDescription(state)))}
       >
         <span className={styles["diamond"]} aria-hidden="true" />
         <span className={styles["line"]}>
@@ -104,9 +126,18 @@ function ProjectRow({
           {unbound || sharesName ? <code>{shortId}</code> : null}
           {isNew ? <span className={styles["new"]}>New</span> : null}
         </span>
-        <span className={styles["state"]}>{line}</span>
+        <span className={styles["state"]} id={wordsId}>
+          {words}
+        </span>
       </button>
-      <RemoveButton project={project} name={name} hot={hot} {...props} />
+      <Solution state={state} descriptionId={descriptionId} shown={text === "solution"} />
+      <RemoveButton
+        project={project}
+        name={name}
+        reasonShown={text === "reason"}
+        onFocused={(on) => plates.moveFocus(on ? { projectId, part: "remove" } : null)}
+        {...props}
+      />
     </li>
   );
 }
@@ -129,6 +160,36 @@ function Empty(props: Readonly<{ children: string }>) {
       <span className={styles["emptyDiamond"]} aria-hidden="true" />
       <p>{props.children}</p>
     </div>
+  );
+}
+
+/** The rows, with at most one text beside them. */
+function Rows({ projects, ...props }: RowProps & Readonly<{ projects: readonly Entry[] }>) {
+  const shared = sharedNames(projects);
+  const rows = projects.map((project) => readRow(project, props));
+  const plates = useRowPlate({
+    texts: new Map(
+      rows.map(({ project, state }) => [
+        project.projectId,
+        { solution: state.solution !== undefined, reason: removeBlock(project) !== undefined },
+      ]),
+    ),
+    covered: props.covered,
+    switchedOff: props.disabled,
+    stacked: props.stacked,
+  });
+  return (
+    <ul className={styles["rows"]}>
+      {rows.map((row) => (
+        <ProjectRow
+          key={row.project.projectId}
+          row={row}
+          sharesName={row.project.registration !== "unbound" && shared.has(row.project.name)}
+          plates={plates}
+          {...props}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -161,17 +222,5 @@ export function ProjectRows({
     );
   if (list.projects.length === 0)
     return <Empty>No saved Projects yet. Add an existing repository to start.</Empty>;
-  const shared = sharedNames(list.projects);
-  return (
-    <ul className={styles["rows"]}>
-      {list.projects.map((project) => (
-        <ProjectRow
-          key={project.projectId}
-          project={project}
-          sharesName={project.registration !== "unbound" && shared.has(project.name)}
-          {...props}
-        />
-      ))}
-    </ul>
-  );
+  return <Rows projects={list.projects} {...props} />;
 }

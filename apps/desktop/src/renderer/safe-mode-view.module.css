@@ -1,258 +1,205 @@
 /*
- * A Project in view that cannot be written: the head and one card that says why (ui-ux drawing
- * `projsel.html`, states `safe-*`). Unlayered, Seixo tokens only; the root carries the Seixo reset.
+ * A Project in view that does not open normally: its heading over the eclipse (ui-ux drawing
+ * `notices.html`, form V1). Unlayered, Seixo tokens only; the root carries the Seixo reset.
  */
 .view {
   display: grid;
-  gap: var(--space-5);
+  justify-items: center;
+  gap: var(--space-3);
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-8) 0 var(--space-4);
   background: none;
+  text-align: center;
 }
 
 .name,
+.word,
 .title,
-.text,
-.label,
 .sentence,
-.lead,
-.running,
-.code,
-.lines {
+.reference,
+.reason,
+.facts,
+.databases,
+.facts dd,
+.database dd {
   margin: 0;
 }
 
 /*
  * While the workspace's progress paragraph has words and this view is shown, the workspace section
- * ends above them, so they never lie on the card. The paragraph must stay the element directly
+ * ends above them, so they never lie on the view. The paragraph must stay the element directly
  * before the section: with anything between them this rule stops, and no test fails.
  */
 :global(#ws-progress:not(:empty)) + section:has(> .view) {
   margin-bottom: calc(var(--space-10) + var(--space-2));
 }
 
-/* ---------- Head: the name, the state and the id on one line while they fit ---------- */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--line-subtle);
-}
-
 .name {
   min-width: 0;
-  font: 600 20px / 28px var(--font-text);
-  overflow-wrap: anywhere;
-}
-
-.label {
-  color: var(--ember);
-}
-
-.code {
-  min-width: 0;
-  font: 400 12px / 18px var(--font-code);
+  max-width: 100%;
+  font: 500 13px / 20px var(--font-text);
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 
-/* ---------- Card: forged, with an ember edge ---------- */
-.card {
+/* ---------- The eclipse: its colour is its tone, for its sign, its word and the knot ---------- */
+.eclipse {
   display: grid;
-  gap: var(--space-4);
+  justify-items: center;
+  gap: var(--space-3);
   width: 100%;
-  max-width: 640px;
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--forged);
-  box-shadow:
-    inset 0 0 0 1px rgb(from var(--ember) r g b / 0.35),
-    var(--shadow-composer-lift);
-}
-
-.top {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  column-gap: var(--space-3);
-}
-
-.top svg {
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
-  color: var(--ember);
-}
-
-.title {
-  font: 600 16px / 24px var(--font-text);
-}
-
-.top .sentence {
-  grid-column: 2;
-}
-
-.sentence {
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- The databases: one iron panel, a hairline between its rows ---------- */
-.lines {
-  container-type: inline-size;
-  display: grid;
-  gap: 1px;
-  padding: 0;
-  overflow: hidden;
-  border-radius: var(--radius-row);
-  background: var(--line-subtle);
-  list-style: none;
-}
-
-/* The database, a diamond in its tone's colour and the state; the reason and the code under it. */
-.line {
-  display: grid;
-  grid-template-columns: 80px 16px minmax(0, 1fr);
-  gap: 2px var(--space-3);
-  padding: 10px 14px;
-  background: var(--iron);
-}
-
-.line::before {
-  grid-column: 2;
-  grid-row: 1;
-  width: 7px;
-  height: 7px;
-  margin-top: 7px;
-  border-radius: 1px;
-  background: var(--moss);
-  content: "";
-  transform: rotate(45deg);
-}
-
-.line[data-tone="amber"]::before {
-  background: var(--ember);
-}
-
-.line[data-tone="fault"]::before {
-  background: var(--blood);
-}
-
-.database {
-  grid-column: 1;
-  grid-row: 1;
-  color: var(--ink-muted);
-}
-
-.state {
-  grid-column: 3;
-  grid-row: 1;
-  font-weight: 500;
-}
-
-.reason,
-.line .code {
-  grid-column: 3;
-}
-
-.reason {
-  color: var(--ink-muted);
-  font-size: 12px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-/*
- * A panel too narrow for the three columns: the database goes above its state. The width is the
- * columns, gaps and padding (148px), the longest code, DATABASE_MIGRATION_REQUIRED (190px), and a
- * 2px margin.
- */
-@container (max-width: 340px) {
-  .line {
-    grid-template-columns: 7px minmax(0, 1fr);
-  }
-
-  .line::before {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .database {
-    grid-column: 2;
-  }
-
-  .state {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .reason,
-  .line .code {
-    grid-column: 2;
-  }
-}
-
-/* ---------- A running update ---------- */
-.running {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--frost);
-}
-
-.running svg {
-  flex: none;
-  animation: running 1.2s linear infinite;
-}
-
-@keyframes running {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* ---------- Why the last try failed: a blood tint, its icon beside the alert ---------- */
-.problem {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.failure {
-  display: grid;
-  grid-template-columns: 17px minmax(0, 1fr);
-  gap: var(--space-3);
-  padding: 14px var(--space-4);
-  border-radius: var(--radius-row);
-  background: var(--blood-tint);
-}
-
-.failure svg {
-  width: 17px;
-  height: 17px;
-  margin-top: 2px;
+  min-width: 0;
   color: var(--blood);
 }
 
-.alert {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
+.eclipse[data-tone="amber"] {
+  color: var(--ember);
 }
 
-.text,
-.lead {
+.eclipse[data-tone="frost"] {
+  color: var(--frost);
+}
+
+/* The sign over its halo, which reaches 44px beyond it and fades before its edge. */
+.sign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 18px 0 10px;
+}
+
+.sign::before {
+  position: absolute;
+  inset: -44px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0%, transparent 62%);
+  opacity: 0.24;
+  content: "";
+}
+
+/* The halo never appears for work in progress (the Brand Moment Rule). */
+.eclipse[data-tone="frost"] .sign::before {
+  content: none;
+}
+
+.sign svg {
+  position: relative;
+  grid-area: 1 / 1;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sign .flame {
+  width: 35px;
+  height: 35px;
+  stroke-width: 2.4;
+}
+
+.eclipse[data-tone="blood"] .diamond {
+  fill: currentColor;
+  fill-opacity: 0.2;
+}
+
+.eclipse[data-tone="frost"] .diamond {
+  stroke-dasharray: 2.4 2.4;
+}
+
+.sign .pulse {
+  fill: currentColor;
+  stroke: none;
+  transform-origin: 12px 12px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+.says {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.word {
+  font: 600 11px / 16px var(--font-text);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.title {
+  max-width: 100%;
+  border-radius: var(--radius-row);
+  color: var(--ink);
+  font: 400 22px / 30px var(--font-mark);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
-.lead {
-  font-weight: 600;
+/* The rune rule: a hairline, the knot, a hairline. The knot is hollow for broken. */
+.rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 240px;
 }
 
-.retry {
+.rule::before,
+.rule::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+  content: "";
+}
+
+.knot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.eclipse[data-tone="broken"] .knot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.sentence {
+  max-width: 52ch;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.reference {
+  color: var(--ink-muted);
+  font: 400 11px / 16px var(--font-code);
+  overflow-wrap: anywhere;
+}
+
+.action {
   display: inline-flex;
   align-items: center;
-  justify-self: end;
   gap: var(--space-2);
   min-height: 34px;
+  margin-top: 6px;
   padding: 7px 16px;
   border: 0;
   border-radius: var(--radius-band);
@@ -264,31 +211,177 @@
   transition: background-color var(--transition-control);
 }
 
-.retry:hover {
+.action:hover {
   background: var(--button-primary-hover);
 }
 
+.action[aria-disabled="true"]:hover {
+  background: var(--frost);
+}
+
+/* ---------- Details: closed, centred; its facts are read from the left ---------- */
+.details {
+  width: 100%;
+  margin-top: 6px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.details summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  height: 30px;
+  margin: 0 auto;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 20px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.details summary::-webkit-details-marker {
+  display: none;
+}
+
+.details summary:hover {
+  background: var(--forged);
+  color: var(--ink);
+}
+
+/* The chevron points down, and up while the facts show. */
+.details summary svg {
+  transform: rotate(90deg);
+  transition: transform var(--transition-control);
+}
+
+.details[open] summary svg {
+  transform: rotate(-90deg);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) 14px;
+  margin-top: var(--space-2);
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  background: var(--iron);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.facts dt {
+  color: var(--ink-dim);
+}
+
+.facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts code {
+  color: var(--ink-muted);
+  font: 400 12px / 18px var(--font-code);
+}
+
+/* One iron panel, a hairline between its rows. */
+.databases {
+  container-type: inline-size;
+  display: grid;
+  gap: 1px;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-row);
+  background: var(--line-subtle);
+}
+
+.database {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  padding: 10px 14px;
+  background: var(--iron);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.database dt {
+  color: var(--ink-muted);
+}
+
+.database small {
+  display: block;
+  color: var(--ink-dim);
+  font: 400 11px / 16px var(--font-code);
+}
+
+.database dd {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.database b {
+  font-weight: 500;
+}
+
+.database span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* A panel too narrow for both columns: the database goes above its state. */
+@container (max-width: 340px) {
+  .database {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.reason {
+  margin-top: var(--space-3);
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.details > .reference {
+  margin-top: var(--space-1);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .running svg {
+  .sign .pulse {
     animation: none;
   }
 
-  .retry {
+  .action,
+  .details summary svg {
     transition-duration: 0s;
   }
 }
 
-/* Tints and shadows go under forced colours; each surface that relied on one gets a border. */
+/* The halo and the tints go under forced colours: the shape, the glyph and the word stay. */
 @media (forced-colors: active) {
-  .card,
-  .lines,
-  .failure {
+  .view,
+  .facts,
+  .databases {
     border: 1px solid CanvasText;
   }
 
-  /* The diamond keeps its place and shape; its tone is also in the words. */
-  .line[data-tone]::before {
-    background: CanvasText;
-    forced-color-adjust: none;
+  .sign svg {
+    stroke: CanvasText;
+  }
+
+  .sign .pulse {
+    fill: CanvasText;
+  }
+
+  .knot {
+    border: 1px solid CanvasText;
   }
 }

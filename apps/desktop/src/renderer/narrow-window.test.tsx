@@ -9,7 +9,7 @@ import {
   ProjectListResultSchema,
   type RepositoryChoiceResult,
 } from "@slopstop/protocol";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SlopStopApi } from "../shared/desktop-api.js";
@@ -707,6 +707,122 @@ describe("opening a Project from a sidebar stacked above the centre", () => {
     await activation.release(active(alphaId));
     expect(await heading("Project alpha")).toBeTruthy();
     expect(place()).toEqual(closed);
+  });
+});
+
+/** "alpha" has no folder and "beta" a damaged one: each row has a text. */
+const troubled = () => {
+  const list = listOf("alpha", "beta");
+  if (list.status !== "listed") throw new Error("No list.");
+  return decodeStrict(ProjectListResultSchema, {
+    ...list,
+    projects: list.projects.map((project, index) => ({
+      ...project,
+      repositoryLocation: {
+        status: "missing",
+        code: "REPOSITORY_NOT_FOUND",
+        ...(index === 0 ? {} : { status: "changed", code: "REPOSITORY_IDENTITY_CHANGED" }),
+      },
+    })),
+  });
+};
+const putBack = "Put the folder back, then use Refresh.";
+const putOriginalBack = "Put the original folder back, then use Refresh.";
+const platesShown = () =>
+  [...sidebar().querySelectorAll("[popover]:not([hidden])")].map((plate) => plate.textContent);
+
+describe("a row's text in a narrow window", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The two troubled rows in a narrow window, with time standing still. */
+  async function troubledRows(stackedPage: boolean) {
+    await renderAt(narrow, { listProjects: async () => troubled() });
+    stack(stackedPage);
+    vi.useFakeTimers();
+    let at: Element = document.body;
+    return {
+      alpha: control("Open Project alpha"),
+      beta: control("Open Project beta"),
+      moveTo: (to: Element) => {
+        fireEvent.pointerOut(at, { relatedTarget: to });
+        fireEvent.pointerOver(to, { relatedTarget: at });
+        at = to;
+      },
+      wait: (time: number) => act(() => vi.advanceTimersByTime(time)),
+    };
+  }
+
+  it("B11: shows at once while the sidebar lies over the centre", async () => {
+    const { alpha, moveTo } = await troubledRows(false);
+    moveTo(alpha);
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: one Esc closes the text and the sidebar over the centre", async () => {
+    const { alpha, moveTo } = await troubledRows(false);
+    moveTo(alpha);
+    expect(platesShown()).toEqual([putBack]);
+    // The start rule keeps it open only as the window becomes narrow.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(place()).toEqual(closed);
+  });
+
+  it("B11: waits 350 ms for the pointer in a stacked window, and goes at once", async () => {
+    const { alpha, moveTo, wait } = await troubledRows(true);
+    moveTo(alpha);
+    wait(349);
+    expect(platesShown()).toEqual([]);
+    wait(1);
+    expect(platesShown()).toEqual([putBack]);
+    moveTo(document.body);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: counts the 350 ms from the row, not from Remove inside it", async () => {
+    const { alpha, moveTo, wait } = await troubledRows(true);
+    moveTo(alpha);
+    wait(200);
+    moveTo(control("Remove alpha from list"));
+    wait(149);
+    expect(platesShown()).toEqual([]);
+    wait(1);
+    expect(platesShown()).toEqual([putBack]);
+    // Inside the row the text that shows does not wait again.
+    moveTo(alpha);
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: waits again for the next row, and shows nothing for a row that was left", async () => {
+    const { alpha, beta: next, moveTo, wait } = await troubledRows(true);
+    moveTo(alpha);
+    wait(350);
+    moveTo(next);
+    expect(platesShown()).toEqual([]);
+    wait(349);
+    expect(platesShown()).toEqual([]);
+    wait(1);
+    expect(platesShown()).toEqual([putOriginalBack]);
+    moveTo(alpha);
+    wait(200);
+    // A row left while it waited gives none of its time to the next one.
+    moveTo(next);
+    wait(349);
+    expect(platesShown()).toEqual([]);
+    wait(1);
+    expect(platesShown()).toEqual([putOriginalBack]);
+    moveTo(alpha);
+    wait(200);
+    moveTo(document.body);
+    wait(5000);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: shows at once for the keyboard in a stacked window", async () => {
+    const { alpha } = await troubledRows(true);
+    act(() => alpha.focus());
+    expect(platesShown()).toEqual([putBack]);
   });
 });
 

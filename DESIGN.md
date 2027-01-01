@@ -258,7 +258,7 @@ All three faces are under the SIL Open Font License 1.1. The desktop app must bu
 - **Code** (Cascadia 12.5/20): code blocks, revision ids and Waypoint ids.
 
 ### Named Rules
-**The Cinzel Rule.** Cinzel appears only in the wordmark and in short, fixed section names. Never use it for user content, sentences or buttons.
+**The Cinzel Rule.** Cinzel appears only in the wordmark and in short, fixed section names. Never use it for user content, sentences or buttons. The title of an eclipse that marks a problem is the one sentence set in Cinzel.
 
 **The Measurement Rule.** Monospace means machine identity or code, never a "technical" costume for prose.
 
@@ -295,7 +295,7 @@ Depth comes from tonal steps (canvas, then iron, then forged, then plate) and fr
 - **Focus ring** (`box-shadow: 0 0 0 1.5px frost, 0 0 0 5px rgb(156 201 224 / 0.22)`, with `outline: 2px solid transparent; outline-offset: 2px`): every focusable control and every field. On frost-filled buttons a 2px canvas gap separates the ring from the fill (`0 0 0 2px canvas, 0 0 0 3.5px frost, 0 0 0 7px rgb(156 201 224 / 0.22)`). Under forced colours the shadow disappears and the transparent outline is painted in the system colour.
 
 ### Named Rules
-**The Brand Moment Rule.** The fire-and-ice glow (ember top-left, frost bottom-right) and the ash belong to the startup screen only. The eclipse is reserved for big moments: startup, empty states, loading and recovery. Daily working screens carry no background glow. The eclipse is an ornament, never a domain object.
+**The Brand Moment Rule.** The fire-and-ice glow (ember top-left, frost bottom-right) and the ash belong to the startup screen only. The eclipse is reserved for big moments: startup, empty states, loading and recovery. Daily working screens carry no background glow. The eclipse is an ornament, never a domain object. The eclipse with a halo in its tone also marks a failure that stops the person's work: a Project that cannot open normally, and in a conversation only the last reply when it failed or is broken. It is never a background glow, never repeats down a thread (older failures, stopped replies and normal states get the small mark without a halo), and never appears for good news or for work in progress.
 
 **The Soft Stone Rule.** Separate regions with tone and soft lift, not with boxes inside boxes. An outline appears only to carry meaning: an ember frame for "needs you", a blood outline for broken, a frost border for selection, a dashed line for another Strand or something not yet specified, a line-strong edge for the active rail item while its sidebar is closed.
 

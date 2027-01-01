@@ -14,7 +14,7 @@ import { seedConversationJourney } from "./harness-seed.js";
 
 /** The RFC 3339 UTC instant a saved message carries in `time@datetime`. */
 const rfc3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
-const upgraded = ["Opening Project…", "Updating Project…", ""];
+const upgraded = ["Opening Project…", "Updating saved data…", ""];
 
 type Opening = Readonly<{ name: string; upgrade: boolean }>;
 
@@ -60,7 +60,7 @@ async function withLaunch<T>(run: (page: Page) => Promise<T>): Promise<T> {
 
 /**
  * Opens a Project from the list, recording the progress line: an upgrade open records exactly the
- * three steps (R5); any other open records no "Updating Project…".
+ * three steps (R5); any other open records no "Updating saved data…".
  */
 async function openProject(page: Page, { name, upgrade }: Opening) {
   const open = page.getByRole("button", { name: `Open Project ${name}`, exact: true });
@@ -77,7 +77,7 @@ async function openProject(page: Page, { name, upgrade }: Opening) {
     await expect.poll(progress).toEqual(upgraded);
   } else {
     await expect.poll(async () => (await progress()).at(-1)).toBe("");
-    expect(await progress()).not.toContain("Updating Project…");
+    expect(await progress()).not.toContain("Updating saved data…");
   }
   await expect(page.getByRole("alert")).toHaveCount(0);
 }

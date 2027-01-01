@@ -647,16 +647,28 @@ test("gives the whole window the theme tokens", async () => {
       overflowsByMoreThan120: true,
       focused: "projects-heading",
     });
-    // SL-B4 in the real window: a blocked Remove's reason is hidden until the pointer asks (S3).
+    // SL-B4 and plain-notices B2 in the real window, since only the style sheet hides them here: the
+    // solution shows for the pointer on the row, a blocked Remove's reason on Remove, never both.
     const projects = page.locator('aside[aria-label="Projects"]');
     await projects.evaluate((sidebar) => sidebar.scrollTo({ top: 0 }));
     await rail.getByRole("button", { name: "Attention", exact: true }).hover();
     const reason = projects.locator('[id^="reason-"]');
     await expect(reason).toHaveCount(1);
-    await expect(reason).toBeHidden();
     // `has` reads its locator from the row, so it may not start at the sidebar.
-    await projects.locator("li", { has: page.locator('[id^="reason-"]') }).hover();
+    const row = projects.locator("li", { has: page.locator('[id^="reason-"]') });
+    const solution = row.getByText("This version can't finish adding it, so it can't be opened.", {
+      exact: true,
+    });
+    const description = row.locator('[id^="description-"]');
+    await expect(solution).toHaveCount(1);
+    await expect(description).toHaveCount(1);
+    for (const hidden of [reason, solution, description]) await expect(hidden).toBeHidden();
+    await row.locator("[data-project]").hover();
+    await expect(solution).toBeVisible();
+    for (const hidden of [reason, description]) await expect(hidden).toBeHidden();
+    await row.locator("[data-remove]").hover();
     await expect(reason).toBeVisible();
+    for (const hidden of [solution, description]) await expect(hidden).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
     await application.close();
@@ -720,9 +732,11 @@ test("LO-B1: gives the window Ragnarok's own look and keeps the centre's layout"
       name: "Open Project repository-a",
       exact: true,
     });
-    await expect(safeProject).toContainText("Some saved data is missing. Open it to see why.");
+    await expect(safeProject).toContainText("Some saved data is missing");
     await safeProject.click();
-    await expect(page.getByText("Writes unavailable", { exact: false })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Some saved data is missing" }),
+    ).toBeVisible();
     expect.soft(await workspacePadding(page)).toBe("32px");
 
     await replaceHandlers(application, [
@@ -954,11 +968,23 @@ const noStorageIdentity = {
   runtimeDatabaseLineageId: null,
 };
 
-/** A state as the card writes it: words, first letter capital. */
-const stateWord = (status: string) => {
-  const words = status.replaceAll("-", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** A database's state as the centre's Details write it. */
+const stateWords: Readonly<Record<string, string>> = {
+  healthy: "Healthy",
+  "migration-required": "Needs its update",
+  corrupt: "Damaged",
+  "unsupported-newer": "Saved by a newer version",
+  missing: "Missing",
+  "identity-conflict": "Doesn't match",
+  "recovery-required": "Needs repair",
+  unavailable: "Can't be read now",
+  broken: "Unknown problem",
 };
+function stateWord(status: string) {
+  const words = stateWords[status];
+  if (words === undefined) throw new Error(`No words for ${status}.`);
+  return words;
+}
 
 type WindowSize = Readonly<{ width: number; height: number }>;
 
@@ -976,7 +1002,7 @@ async function showAt(
 
 /** Each text of each database line that is cut, or that lies outside its line's padding box. */
 function cutTexts(card: Locator) {
-  return card.locator("ul > li").evaluateAll((lines) =>
+  return card.locator("dl > div").evaluateAll((lines) =>
     lines.flatMap((line) => {
       const box = line.getBoundingClientRect();
       const style = getComputedStyle(line);
@@ -1030,14 +1056,17 @@ test("SF-B1: fits every text of each database line of the safe-mode card at 100%
       await projectsListed(application, page);
       current = { width: 1280, height: 800 };
       await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
-      const card = page.getByRole("region", { name: "Writes unavailable" });
-      const lines = card.locator("ul > li");
+      const card = page.getByRole("region", { name: "Project workspace" }).getByRole("region");
+      const lines = card.locator("dl > div");
       const words = [stateWord(canonical.status), stateWord(runtime.status)];
       await expect(lines).toContainText(words);
-      if (canonical.status === "migration-required") {
-        await expect(card.getByRole("alert")).toContainText("could not be updated");
-        await expect(card).not.toContainText("Updating Project…");
+      if (canonical.status === "migration-required" && runtime.status === "healthy") {
+        await expect(card.getByRole("alert")).toContainText("The update didn't work");
+        await expect(card).not.toContainText("Updating saved data…");
       }
+      // The databases wait in the closed Details.
+      await card.getByText("Details", { exact: true }).click();
+      await expect(lines.first()).toBeVisible();
       for (const size of [
         { width: 1280, height: 800 },
         { width: 640, height: 480 },
@@ -1054,6 +1083,228 @@ test("SF-B1: fits every text of each database line of the safe-mode card at 100%
         }
     }
     expect(cut).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await application.close();
+  }
+  await expectNoHarnessRequestFailure(userData);
+});
+
+/**
+ * Lists these Projects: chess and old-notes are damaged, the add of gym-planner was interrupted, and
+ * the others are ready. An opening of any is refused, so its row says which one a press asked for.
+ */
+function troubledList(application: ElectronApplication, names: readonly string[]) {
+  return application.evaluate(({ ipcMain }, listed) => {
+    const projects = listed.map((name, index) => {
+      const id = `${String(index + 1).padStart(8, "0")}-5f71-4ce1-8718-a0588ddf2d56`;
+      const stored = { status: "healthy", storageId: id, generationId: id };
+      const damaged = { status: "safe-mode", canonical: "corrupt", runtime: "healthy" };
+      return {
+        registration: "registered",
+        projectId: id,
+        name,
+        repositoryBindingId: id,
+        workspaceId: id,
+        access: "not-assessed",
+        repositoryLocation: { status: "present" },
+        storage: ["chess", "old-notes"].includes(name) ? { ...stored, ...damaged } : stored,
+        ...(name === "gym-planner"
+          ? { registration: "incomplete", code: "REGISTRATION_INCOMPLETE" }
+          : {}),
+      };
+    });
+    const answers = {
+      "projects:list": () => ({ status: "listed", hiddenCount: 0, projects }),
+      "projects:activate": (_event: unknown, request: unknown) => ({
+        status: "unavailable",
+        request,
+        diagnostic: { code: "REGISTRY_BUSY", message: "Not now.", retryable: true },
+      }),
+    };
+    for (const [channel, answer] of Object.entries(answers)) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, answer);
+    }
+  }, names);
+}
+
+const damagedText = "This version can't repair it. Open it to see the details.";
+const rowNamed = (page: Page, name: string) =>
+  page.locator("aside li", {
+    has: page.getByRole("button", { name: `Open Project ${name}`, exact: true }),
+  });
+/** The row's text that shows; the other texts of the rows are in the page, hidden. */
+const shownText = (page: Page) => page.locator("aside li > p").filter({ visible: true });
+async function middleOf(target: Locator) {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("Nothing to point at.");
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+}
+
+/** Waits until the page has drawn itself again, with what a scroll changed. */
+const drawnAgain = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((drawn) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(drawn)));
+      }),
+  );
+
+/** The places of the rows, and of the one text that shows beside or over them. */
+function rowPlaces(page: Page) {
+  return page.locator('aside[aria-label="Projects"]').evaluate((sidebar) => {
+    const box = (element: Element) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { left, top, right, bottom };
+    };
+    const plates = [...sidebar.querySelectorAll("li > p")].filter((text) => text.checkVisibility());
+    return {
+      rows: [...sidebar.querySelectorAll("li")].map(box),
+      plates: plates.map((plate) => ({ text: plate.textContent, ...box(plate) })),
+      panelRight: sidebar.getBoundingClientRect().right,
+      window: { width: innerWidth, height: innerHeight },
+    };
+  });
+}
+
+const rowWindows = [
+  { place: "beside the list", width: 1280, height: 800, zoom: 1 },
+  { place: "beside a list over the centre", width: 700, height: 800, zoom: 1 },
+  // 460 by 800 CSS px: the window itself cannot be that narrow.
+  { place: "over the rows of a stacked window", width: 690, height: 1200, zoom: 1.5 },
+] as const;
+
+for (const { place, width, height, zoom } of rowWindows)
+  test(`B11: moves no row for a text ${place}, and a press opens the row aimed at`, async () => {
+    test.setTimeout(150_000);
+    const { application, page, errors, userData } = await launch();
+    try {
+      await expect(page.getByRole("heading", { name: "Choose a Project" })).toBeVisible();
+      const ready = ["alpha", "beta", "gamma", "maxreps"];
+      await troubledList(application, [
+        "chess",
+        ...ready.slice(0, 1),
+        "gym-planner",
+        ...ready.slice(1),
+      ]);
+      await sizeContent(application, page, width, height);
+      if (zoom !== 1) await setZoom(application, page, { factor: zoom, width, height });
+      const row = (name: string) => rowNamed(page, name);
+      const plate = shownText(page);
+      for (const target of ready) {
+        await page.reload();
+        await expect(row("maxreps")).toBeAttached();
+        await row(target).scrollIntoViewIfNeeded();
+        await page.mouse.move(5, 5);
+        const before = await rowPlaces(page);
+        expect(before.plates).toEqual([]);
+        await page.mouse.move(...(await middleOf(row("chess"))));
+        await expect(plate).toHaveText(damagedText);
+        const during = await rowPlaces(page);
+        expect(during.rows).toEqual(before.rows);
+        const [shown] = during.plates;
+        const [, alpha] = during.rows;
+        if (shown === undefined || alpha === undefined) throw new Error("No text shows.");
+        expect({
+          besideTheList: shown.left >= during.panelRight,
+          // Stacked, the text lies over alpha, and the press on alpha must go through it.
+          overTheNextRow: shown.left < alpha.right && shown.bottom > alpha.top + 20,
+          whole:
+            shown.left >= 0 &&
+            shown.top >= 0 &&
+            shown.right <= during.window.width &&
+            shown.bottom <= during.window.height,
+        }).toEqual({ besideTheList: zoom === 1, overTheNextRow: zoom !== 1, whole: true });
+        // Straight to the row, and a press before anything can settle.
+        await page.mouse.move(...(await middleOf(row(target))));
+        await page.mouse.down();
+        expect((await rowPlaces(page)).rows).toEqual(before.rows);
+        await page.mouse.up();
+        // The answer came, so a list over the centre had its time to close.
+        await expect(page.getByText("Not now.", { exact: false }).first()).toBeAttached();
+        if ((await page.locator("aside").count()) === 0)
+          await page
+            .getByRole("navigation", { name: "Activity" })
+            .getByRole("button", { name: "Projects", exact: true })
+            .click();
+        await expect(row(target)).toContainText("Didn't finish opening");
+        await expect(page.locator("aside li", { hasText: "Didn't finish opening" })).toHaveCount(1);
+      }
+      // The reason why a Remove waits moves no row either.
+      await page.reload();
+      await expect(row("maxreps")).toBeAttached();
+      await page.mouse.move(5, 5);
+      const before = await rowPlaces(page);
+      await page.mouse.move(...(await middleOf(row("gym-planner").locator("[data-remove]"))));
+      await expect(plate).toContainText("Can't be removed");
+      expect((await rowPlaces(page)).rows).toEqual(before.rows);
+      expect(errors).toEqual([]);
+    } finally {
+      await application.close();
+    }
+    await expectNoHarnessRequestFailure(userData);
+  });
+
+test("B11: takes a press on a text, keeps it whole at the window's edge, and hides it with its row", async () => {
+  test.setTimeout(150_000);
+  const { application, page, errors, userData } = await launch();
+  try {
+    await expect(page.getByRole("heading", { name: "Choose a Project" })).toBeVisible();
+    const ready = Array.from({ length: 20 }, (_, index) => `ready-${index + 1}`);
+    await troubledList(application, ["chess", ...ready, "old-notes", "maxreps"]);
+    await sizeContent(application, page, 700, 800);
+    await page.reload();
+    const open = rowNamed(page, "chess").locator("[data-project]");
+    await expect(open).toBeVisible();
+    const plate = shownText(page);
+    // A press on a text opens nothing, and leaves the panel open and the focus in the row.
+    await open.focus();
+    await expect(plate).toHaveText(damagedText);
+    await page.mouse.click(...(await middleOf(plate)));
+    await expect(open).toBeFocused();
+    await expect(plate).toHaveText(damagedText);
+    await expect(page.locator("aside li", { hasText: "Didn't finish opening" })).toHaveCount(0);
+    await page.mouse.move(5, 5);
+    // A Tab stop out of sight scrolls into it, with its text.
+    const low = rowNamed(page, "old-notes");
+    await low.locator("[data-project]").focus();
+    await expect(plate).toHaveText(damagedText);
+    /** Scrolls the list until the row starts this far from the window's bottom; below it if over 0. */
+    const startAt = (distance: number) =>
+      low.evaluate((row, from) => {
+        const sidebar = row.closest("aside");
+        if (sidebar === null) throw new Error("No sidebar.");
+        sidebar.scrollTop += row.getBoundingClientRect().top - innerHeight - from;
+        return Math.round(row.getBoundingClientRect().top - innerHeight);
+      }, distance);
+    for (const distance of [-12, -30]) {
+      expect(await startAt(distance)).toBe(distance);
+      // Right after a scroll the text still has its old place, and it must keep the new one.
+      for (let look = 0; look < 5; look += 1) {
+        await drawnAgain(page);
+        const { plates, window } = await rowPlaces(page);
+        expect(plates.map(({ bottom }) => window.height - bottom)).toEqual([8]);
+      }
+      await expect(plate).toHaveText(damagedText);
+      await expect(low.locator("[data-project]")).toBeFocused();
+    }
+    // No property tells that the style hides a text with its row: the picture does.
+    const pictureAt = async (distance: number) => {
+      expect(await startAt(distance)).toBe(distance);
+      await drawnAgain(page);
+      return page.screenshot();
+    };
+    // The second scroll starts with the row out of sight already.
+    const withFocus = [await pictureAt(5), await pictureAt(40)];
+    await expect(low.locator("[data-project]")).toBeFocused();
+    await low.locator("[data-project]").evaluate((button: HTMLElement) => button.blur());
+    await expect(plate).toHaveCount(0);
+    const without = [await pictureAt(5), await pictureAt(40)];
+    expect(withFocus.map((picture, index) => without[index]?.equals(picture))).toEqual([
+      true,
+      true,
+    ]);
     expect(errors).toEqual([]);
   } finally {
     await application.close();
