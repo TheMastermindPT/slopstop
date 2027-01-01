@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { ReleaseFailureDiagnosticSchema } from "./canonical-project-protocol.js";
 import { LowercaseDomainIdentityTextSchema, ProjectIdSchema } from "./domain-identity-schema.js";
 import {
   RegistrationIdempotencyConflictSchema,
@@ -82,7 +83,12 @@ const RendererRegistrationSteps = [
     proposalId: LowercaseDomainIdentityTextSchema,
     proposalFingerprint: Sha256HexSchema,
   }),
-  Schema.Struct({ step: Schema.Literal("remove-from-list"), projectId: ProjectIdSchema }),
+  Schema.Struct({
+    step: Schema.Literal("remove-from-list"),
+    projectId: ProjectIdSchema,
+    /** Present only when the person was asked a question that says the open Project is closed. */
+    closeFirst: Schema.optional(Schema.Literal(true)),
+  }),
 ] as const;
 
 /**
@@ -147,6 +153,25 @@ const ProjectRegistrationFailureSchemas = [
   }),
 ] as const;
 
+/** Why the list could not be changed: the answers of the removal's own list step. */
+const ListRemovalFailureSchema = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("broken"),
+    code: Schema.Literals([...registryBrokenCodes, "INTERNAL_FAILURE"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("unavailable"),
+    code: Schema.Literal("REGISTRY_BUSY"),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("rejected"),
+    code: Schema.Literals(["PROJECT_NOT_FOUND", "REGISTRATION_INCOMPLETE"]),
+  }),
+  RegistrationIdempotencyConflictSchema,
+  RegistryPendingRecoverySchema,
+]);
+export type ListRemovalFailure = typeof ListRemovalFailureSchema.Type;
+
 export const ProjectRegistrationResultSchema = wholeUnion([
   Schema.Struct({
     status: Schema.Literal("repository-selected"),
@@ -183,7 +208,24 @@ export const ProjectRegistrationResultSchema = wholeUnion([
     hiddenFromList: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({ status: Schema.Literal("restored-to-list"), ...NamedProjectFields }),
-  Schema.Struct({ status: Schema.Literal("removed"), projectId: ProjectIdSchema }),
+  Schema.Struct({
+    status: Schema.Literal("removed"),
+    projectId: ProjectIdSchema,
+    /** Present when this request closed the Project before it took it out of the list. */
+    closed: Schema.optional(Schema.Literal(true)),
+  }),
+  /** The Project could not be closed: it is still held, and nothing can be saved in it. */
+  Schema.Struct({
+    status: Schema.Literal("not-closed"),
+    projectId: ProjectIdSchema,
+    diagnostic: ReleaseFailureDiagnosticSchema,
+  }),
+  /** This request closed the Project, and then the list could not be changed. */
+  Schema.Struct({
+    status: Schema.Literal("closed-not-removed"),
+    projectId: ProjectIdSchema,
+    failure: ListRemovalFailureSchema,
+  }),
   ...ProjectRegistrationFailureSchemas,
 ]);
 export type ProjectRegistrationResult = typeof ProjectRegistrationResultSchema.Type;

@@ -1,5 +1,6 @@
 import type {
   CanonicalProjectActivationResult,
+  CanonicalProjectSwitchResult,
   HarnessStatus,
   ProjectId,
 } from "@slopstop/protocol";
@@ -10,6 +11,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -21,8 +23,15 @@ import {
   ConversationMemoryProvider,
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
+import {
+  closesFirst,
+  type Finding,
+  found,
+  noFindings,
+  type RemovalTold,
+} from "./project-row-state.js";
 import { ProjectsSidebar } from "./projects/projects-sidebar.js";
-import { type ListState, safeModeLabel, sharedNames } from "./projects-list.js";
+import { type ListState, notReadyWords, safeModeLabel, sharedNames } from "./projects-list.js";
 import styles from "./projects-workspace.module.css";
 import { RemovalSheet } from "./remove-from-list/removal-view.js";
 import { useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
@@ -39,25 +48,22 @@ import { isNarrowNow, useNarrowWindow } from "./shell/use-narrow-window.js";
 import { useZoneKeys } from "./shell/use-zone-keys.js";
 import { type Busy, needsUpgrade, useProjectUpgrade } from "./use-project-upgrade.js";
 import {
+  releaseFailedView,
   rememberNames,
+  type Session,
+  sessionAfterRemoval,
   useRegistrationCapability,
+  viewAfterRemoval,
   workspaceFlowHost,
   workspaceRemovalHost,
 } from "./workspace-hooks.js";
 import { type View, WorkspaceSection } from "./workspace-view.js";
 
-type Active = Extract<CanonicalProjectActivationResult, { status: "active" }>;
 const progressText = { opening: "Opening Project…", updating: updatingText, idle: "" };
 /** What the centre says when it cannot tell which Project the harness holds open. */
 const selectionNotConfirmed =
   "Project selection could not be confirmed. Refresh the connection before trying again.";
-type Session =
-  | { kind: "none" }
-  | { kind: "active"; activation: Active }
-  | { kind: "release-failed"; activation: Active };
-
-/** Why nothing can be read or opened while the harness is not ready. */
-const notConnected = "Connect to the harness to read saved Projects.";
+type Active = Extract<Session, { activation: unknown }>["activation"];
 
 /** Why an outcome's Show found no row, when the list was read: it failed, or it is an old one. */
 const rowNotShown = "This Project isn't in the list on screen. Use Refresh to read the list again.";
@@ -69,7 +75,7 @@ const rowNotShown = "This Project isn't in the list on screen. Use Refresh to re
  */
 function refreshBlock(ready: boolean, busy: Busy, list: ListState): string | undefined {
   if (busy !== undefined) return busyAnnouncement;
-  if (!ready) return notConnected;
+  if (!ready) return notReadyWords;
   if (list.status === "loading") return "Loading saved Projects…";
   return undefined;
 }
@@ -380,6 +386,8 @@ export function ProjectsWorkspace({
   /** The centre's one note: how the latest add or removal ended. The next one's press clears it. */
   const [note, setNote] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<Busy>(undefined);
+  /** What each opening and update found, for the rows. */
+  const [findings, dispatchFinding] = useReducer(found, noFindings);
   const capability = useRegistrationCapability(ready, attempt);
   /** The latest announcement, numbered: the Sheet copies only the ones later than `sheetSince`. */
   const [announcement, setAnnouncement] = useState<SheetMessage>({ sequence: 0, text: "" });
@@ -415,14 +423,20 @@ export function ProjectsWorkspace({
     if (!list.projects.some((project) => project.projectId === view.projectId)) setView(null);
   }, [list, view]);
   const epoch = useRef(0);
+  /** The number of the latest list read that started. */
   const request = useRef(0);
+  const learn = useCallback(
+    (finding: Finding) => dispatchFinding({ finding, read: request.current }),
+    [],
+  );
   const selecting = useRef(false);
   const upgrade = useProjectUpgrade({
     isCurrent: (generation) => generation === epoch.current,
     setBusy,
-    present,
+    present: opened,
     refresh: () => void refresh(),
     notRegistered: () => setError("This Project is not registered."),
+    notUpdated: (projectId) => learn({ kind: "not-updated", projectId }),
   });
   const clearProblem = upgrade.clear;
   const refresh = useCallback(async () => {
@@ -434,12 +448,14 @@ export function ProjectsWorkspace({
     try {
       const result = await window.slopstop.listProjects();
       rememberNames(names.current, result);
-      if (generation === epoch.current && current === request.current) setList(result);
+      if (generation !== epoch.current || current !== request.current) return;
+      setList(result);
+      if (result.status === "listed") learn({ kind: "list" });
     } catch {
       if (generation === epoch.current && current === request.current)
         setList({ status: "broken", code: "PROJECT_LIST_TRANSPORT_FAILED" });
     }
-  }, [ready, clearProblem]);
+  }, [ready, clearProblem, learn]);
   useEffect(() => {
     epoch.current += 1;
     conversationMemory.newEpoch();
@@ -449,13 +465,14 @@ export function ProjectsWorkspace({
     setView(null);
     setError(null);
     clearProblem();
+    learn({ kind: "new-connection" });
     if (ready) void refresh();
     else setList({ status: "idle" });
     return () => {
       epoch.current += 1;
       request.current += 1;
     };
-  }, [ready, attempt, refresh, clearProblem, conversationMemory]);
+  }, [ready, attempt, refresh, clearProblem, conversationMemory, learn]);
 
   const nameOf = (projectId: ProjectId) => names.current.get(projectId) ?? projectId.slice(0, 8);
 
@@ -489,19 +506,38 @@ export function ProjectsWorkspace({
     }
   }
 
+  /** An opening that is no switch answered: the rows learn from it, and the centre shows it. */
+  function opened(result: CanonicalProjectActivationResult) {
+    learn({ kind: "opening", result });
+    present(result);
+  }
+
+  /** Asks for the switch; the rows learn from its answer, and from a call that failed. */
+  async function askSwitch(to: ProjectId, activation: Active, generation: number) {
+    const from = activation.request.projectId;
+    const learnSwitch = (result: CanonicalProjectSwitchResult | undefined) => {
+      if (generation === epoch.current) learn({ kind: "switch", from, to, result });
+    };
+    try {
+      const result = await window.slopstop.switchProject({
+        from: { projectId: from, activationId: activation.activationId },
+        to: { projectId: to },
+      });
+      learnSwitch(result);
+      return result;
+    } catch (cause) {
+      learnSwitch(undefined);
+      throw cause;
+    }
+  }
+
   /** Switches to a Project and answers the target's activation result when one was presented. */
   async function switchTo(
     projectId: ProjectId,
     activation: Active,
     generation: number,
   ): Promise<CanonicalProjectActivationResult | undefined> {
-    const result = await window.slopstop.switchProject({
-      from: {
-        projectId: activation.request.projectId,
-        activationId: activation.activationId,
-      },
-      to: { projectId },
-    });
+    const result = await askSwitch(projectId, activation, generation);
     if (generation !== epoch.current) return undefined;
     if (result.status === "target-result") {
       const { target } = result;
@@ -518,13 +554,8 @@ export function ProjectsWorkspace({
     }
     if (result.status === "release-failed") {
       setSession({ kind: "release-failed", activation });
-      setView({
-        projectId: activation.request.projectId,
-        name: nameOf(activation.request.projectId),
-        label: "Release failed — writes unavailable",
-        mode: "release-failed",
-        diagnostic: result.diagnostic,
-      });
+      const source = activation.request.projectId;
+      setView(releaseFailedView({ projectId: source, name: nameOf(source) }, result.diagnostic));
     } else {
       setSession({ kind: "none" });
       setView(null);
@@ -535,15 +566,19 @@ export function ProjectsWorkspace({
 
   /** Why a selection step may not start now; `undefined` when it may. */
   function selectBlock(): string | undefined {
-    if (!ready) return notConnected;
+    if (!ready) return notReadyWords;
     return selecting.current ? busyAnnouncement : undefined;
   }
 
   /**
-   * Holds the open guard around one selection step: one at a time, and only the current epoch
-   * may present its result, report a rejected call, or release the guard.
+   * Holds the open guard around one selection step for `projectId`: one at a time, and only the
+   * current epoch may present its result, report a rejected call, or release the guard.
    */
-  async function select(kind: Busy, step: (generation: number) => Promise<void>) {
+  async function select(
+    kind: Busy,
+    projectId: ProjectId,
+    step: (generation: number) => Promise<void>,
+  ) {
     if (selectBlock() !== undefined) return;
     selecting.current = true;
     setBusy(kind);
@@ -555,6 +590,7 @@ export function ProjectsWorkspace({
       await step(generation);
     } catch {
       if (generation === epoch.current) {
+        learn({ kind: "not-opened", projectId });
         setSession({ kind: "none" });
         setView(null);
         setError(selectionNotConfirmed);
@@ -568,21 +604,21 @@ export function ProjectsWorkspace({
   }
 
   const open = (projectId: ProjectId, from: "list" | "sheet") =>
-    select("opening", async (generation) => {
+    select("opening", projectId, async (generation) => {
       sidebar.leaveForWork(from === "sheet");
-      const opened =
+      const result =
         session.kind === "none"
           ? await window.slopstop.activateProject({ projectId })
           : await switchTo(projectId, session.activation, generation);
-      if (generation !== epoch.current || opened === undefined) return;
-      if (session.kind === "none") present(opened);
-      if (needsUpgrade(opened)) await upgrade.update(projectId, generation);
+      if (generation !== epoch.current || result === undefined) return;
+      if (session.kind === "none") opened(result);
+      if (needsUpgrade(result)) await upgrade.update(projectId, generation);
     });
 
   /** "Try again": the whole upgrade again, without a new first activation. */
   function retryUpgrade(projectId: ProjectId) {
     focusWorkHeading();
-    void select("updating", (generation) => upgrade.update(projectId, generation));
+    void select("updating", projectId, (generation) => upgrade.update(projectId, generation));
   }
 
   const flow = useAddRepository(
@@ -611,8 +647,19 @@ export function ProjectsWorkspace({
     ready,
   );
 
+  /** What a removal proved: the rows, the session and the centre follow it. */
+  function settleRemoval(projectId: ProjectId, told: RemovalTold) {
+    learn({ kind: "removal", projectId, told });
+    setSession((current) => sessionAfterRemoval(current, projectId, told));
+    setView((current) => viewAfterRemoval(current, projectId, told));
+    // What an opening said before is over: the harness holds no Project now.
+    if (told.kind === "closed") setError(null);
+  }
+
   const removal = useRemoveFromList(
     workspaceRemovalHost({
+      connection: () => epoch.current,
+      settle: settleRemoval,
       visibleOrder: () =>
         list.status === "listed" ? list.projects.map((project) => project.projectId) : [],
       refresh,
@@ -661,6 +708,9 @@ export function ProjectsWorkspace({
       }}
       rows={{
         inView: view ?? undefined,
+        // An update runs only for the Project in view.
+        updating: busy === "updating",
+        findings,
         newProjectId,
         disabled: !ready || busy !== undefined,
         busy: busy !== undefined,
@@ -670,7 +720,7 @@ export function ProjectsWorkspace({
           if (project.registration === "unbound") return;
           clearForFlow();
           setRemovalSince(lastSequence.current);
-          removal.ask({
+          const target = {
             projectId: project.projectId,
             name: project.name,
             // The row's own rule: a name another listed Project has shows the short id.
@@ -678,7 +728,8 @@ export function ProjectsWorkspace({
               list.status === "listed" && sharedNames(list.projects).has(project.name)
                 ? project.projectId.slice(0, 8)
                 : undefined,
-          });
+          };
+          removal.ask(target, closesFirst(project.projectId, { view, findings }));
         },
         announce,
       }}
@@ -721,9 +772,9 @@ export function ProjectsWorkspace({
             problem={upgrade.problem}
             onRetry={retryUpgrade}
           />
+          <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
+          <RemovalSheet removal={removal} message={announcement} since={removalSince} />
         </ConversationMemoryProvider>
-        <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
-        <RemovalSheet removal={removal} message={announcement} since={removalSince} />
       </ShellFrame>
     </>
   );

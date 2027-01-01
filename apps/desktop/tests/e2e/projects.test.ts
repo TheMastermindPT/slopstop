@@ -1,6 +1,7 @@
 import { rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { computedValue } from "./computed-style.js";
 import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
 import { seedTwoProjects } from "./harness-seed.js";
 import { temporaryRoot } from "./temporary-root.js";
@@ -41,7 +42,12 @@ test("lists and switches real saved Projects through the sandboxed Electron prel
       name: "Open Project repository-a",
       exact: true,
     });
-    await expect(safeProject).toContainText("Runtime missing");
+    await expect(safeProject).toContainText("Some saved data is missing. Open it to see why.");
+    // A broken row: its sentence in blood and its diamond hollow, so a lost style never looks calm.
+    const parts = safeProject.locator(":scope > span");
+    const blood = await computedValue(page, "backgroundColor", "var(--blood)");
+    await expect(parts.last()).toHaveCSS("color", blood);
+    await expect(parts.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await safeProject.click();
     const workspace = page.getByRole("region", { name: "Project workspace" });
     await expect(workspace.getByText("Safe mode · Runtime missing", { exact: true })).toBeVisible();

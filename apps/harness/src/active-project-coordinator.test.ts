@@ -35,6 +35,7 @@ import {
   switchTarget,
   switchTimes,
 } from "../tests/integration/project-storage-create-fixture.js";
+import type { HeldProject } from "./active-project-coordinator.js";
 import { CanonicalCommandRepositoryError } from "./storage/canonical-command-repository.js";
 import { CanonicalWriterLeaseError } from "./storage/canonical-writer-lease.js";
 
@@ -205,6 +206,22 @@ it("retains failed release ownership and resumes cleanup on stop retry", async (
   await expect(stale.owner.stop()).rejects.toThrow();
   expect(stale.repository.close).not.toHaveBeenCalled();
   await unacquiredCleanup();
+});
+
+it("B14: refuses the way to close once its turn has ended, and the Project stays open", async () => {
+  const f = fixture();
+  await f.owner.activate(request);
+  let kept: HeldProject | undefined;
+  await f.owner.withHeldProject(async (held) => {
+    kept = held;
+    expect(await held?.release()).toMatchObject({ status: "released" });
+  });
+  expect(await f.owner.activate(request)).toMatchObject({ status: "active" });
+  f.calls.length = 0;
+  await expect(kept?.release()).rejects.toThrow("The turn of this held Project has ended.");
+  expect(f.calls).toEqual([]);
+  expect(await f.owner.activate(request)).toEqual(alreadyActive);
+  await f.owner.stop();
 });
 
 async function unacquiredCleanup(): Promise<void> {

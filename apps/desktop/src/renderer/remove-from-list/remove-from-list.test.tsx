@@ -29,6 +29,7 @@ const damagedRegistryCodes = [
 const chess = decodeStrict(ProjectIdSchema, "11111111-1111-4111-8111-111111111111");
 const maxreps = decodeStrict(ProjectIdSchema, "22222222-2222-4222-8222-222222222222");
 const stuck = decodeStrict(ProjectIdSchema, "33333333-3333-4333-8333-333333333333");
+const halted = decodeStrict(ProjectIdSchema, "44444444-4444-4444-8444-444444444444");
 
 function entry(projectId: string, name: string, registration: "registered" | "incomplete") {
   return {
@@ -49,6 +50,7 @@ function listOf(...ids: string[]): ProjectListResult {
     entry(chess, "chess", "registered"),
     entry(maxreps, "maxreps", "registered"),
     entry(stuck, "stuck", "incomplete"),
+    entry(halted, "halted", "incomplete"),
   ];
   return decodeStrict(ProjectListResultSchema, {
     status: "listed",
@@ -72,7 +74,7 @@ function renderList(removals: ProjectRegistrationResult[], visible = [chess, max
   return { registerProject, user: userEvent.setup() };
 }
 
-/** Renders the list with "chess" opened read-write, so its Remove is blocked. */
+/** Renders the list with "chess" opened read-write. */
 async function renderWithChessOpen(visible = [chess, maxreps, stuck]) {
   exposeApi(
     readyApi({
@@ -113,7 +115,10 @@ function reasonOf(remove: HTMLElement): HTMLElement {
   return reason;
 }
 const rowOf = (remove: HTMLElement) => remove.closest("li") ?? remove;
-const openReason = "Open now. Switch to another Project first to remove it.";
+const interruptedReason =
+  "Can't be removed: adding it was interrupted, and this version can't repair it.";
+const interruptedAnnouncement =
+  "This Project can't be removed: adding it was interrupted, and this version can't repair it.";
 
 const removeButton = (name: string) =>
   screen.findByRole("button", { name: `Remove ${name} from list` });
@@ -124,11 +129,9 @@ describe("Remove from list", () => {
     const { user, registerProject } = renderList([]);
     const stuckRemove = await removeButton("stuck");
     expect(stuckRemove.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Needs recovery; it stays visible until recovered.")).toBeTruthy();
+    expect(screen.getByText(interruptedReason)).toBeTruthy();
     await user.click(stuckRemove);
-    expect(
-      await screen.findByText("This Project needs recovery; it stays visible until recovered."),
-    ).toBeTruthy();
+    expect(await screen.findByText(interruptedAnnouncement)).toBeTruthy();
     expect(registerProject).not.toHaveBeenCalled();
   });
 
@@ -217,12 +220,24 @@ describe("Remove from list", () => {
     expect(screen.getByRole("button", { name: "Open Project chess" })).toBeTruthy();
   });
 
-  it("SL-B4: shows a blocked Remove's reason on focus and on press, and announces it", async () => {
+  it("SL-B4: gives the open Project's Remove no reason, and a press asks", async () => {
     const user = await renderWithChessOpen();
     const remove = await removeButton("chess");
+    expect(remove.getAttribute("aria-disabled")).toBeNull();
+    expect(remove.getAttribute("aria-describedby")).toBeNull();
+    act(() => remove.focus());
+    expect(rowOf(remove).querySelector("[id^=reason-]")).toBeNull();
+    await user.click(remove);
+    expect(await heading("Remove chess from the list?")).toBeTruthy();
+    expect(announced()).toBe("");
+  });
+
+  it("SL-B4: shows a blocked Remove's reason on focus and on press, and announces it", async () => {
+    const { user } = renderList([]);
+    const remove = await removeButton("stuck");
     expect(remove.getAttribute("aria-disabled")).toBe("true");
     const reason = reasonOf(remove);
-    expect(reason.textContent).toBe(openReason);
+    expect(reason.textContent).toBe(interruptedReason);
     expect(reason.hasAttribute("hidden")).toBe(true);
     act(() => remove.focus());
     expect(reason.hasAttribute("hidden")).toBe(false);
@@ -230,12 +245,12 @@ describe("Remove from list", () => {
     expect(reason.hasAttribute("hidden")).toBe(true);
     await user.click(remove);
     expect(reason.hasAttribute("hidden")).toBe(false);
-    expect(announced()).toBe("This Project is open. Switch to another Project first to remove it.");
+    expect(announced()).toBe(interruptedAnnouncement);
   });
 
   it("SL-B4: shows the reason while the pointer is in the row", async () => {
-    const user = await renderWithChessOpen();
-    const remove = await removeButton("chess");
+    const { user } = renderList([]);
+    const remove = await removeButton("stuck");
     const reason = reasonOf(remove);
     await user.hover(rowOf(remove));
     expect(reason.hasAttribute("hidden")).toBe(false);
@@ -246,8 +261,8 @@ describe("Remove from list", () => {
   });
 
   it("SL-B4: keeps a pressed Remove's reason while it has focus, not after", async () => {
-    const user = await renderWithChessOpen();
-    const remove = await removeButton("chess");
+    const { user } = renderList([]);
+    const remove = await removeButton("stuck");
     const reason = reasonOf(remove);
     await user.click(remove);
     await user.unhover(rowOf(remove));
@@ -261,11 +276,23 @@ describe("Remove from list", () => {
     const { user } = renderList([]);
     const remove = await removeButton("stuck");
     const reason = reasonOf(remove);
-    expect(reason.textContent).toBe("Needs recovery; it stays visible until recovered.");
+    expect(reason.textContent).toBe(interruptedReason);
     expect(reason.hasAttribute("hidden")).toBe(true);
     await user.click(remove);
     expect(reason.hasAttribute("hidden")).toBe(false);
-    expect(announced()).toBe("This Project needs recovery; it stays visible until recovered.");
+    expect(announced()).toBe(interruptedAnnouncement);
+  });
+
+  it("B7: says that an interrupted add is why Remove waits", async () => {
+    const { user } = renderList([]);
+    const remove = await removeButton("stuck");
+    expect(reasonOf(remove).textContent).toBe(
+      "Can't be removed: adding it was interrupted, and this version can't repair it.",
+    );
+    await user.click(remove);
+    expect(announced()).toBe(
+      "This Project can't be removed: adding it was interrupted, and this version can't repair it.",
+    );
   });
 
   it("SL-B4: gives a free row's Remove no reason", async () => {
@@ -276,12 +303,12 @@ describe("Remove from list", () => {
   });
 
   it("SL-B4: shows one row's reason, not another blocked row's", async () => {
-    const user = await renderWithChessOpen();
-    const open = reasonOf(await removeButton("chess"));
-    const recovery = reasonOf(await removeButton("stuck"));
-    await user.hover(rowOf(await removeButton("chess")));
-    expect(open.hasAttribute("hidden")).toBe(false);
-    expect(recovery.hasAttribute("hidden")).toBe(true);
+    const { user } = renderList([], [chess, stuck, halted]);
+    const pointed = reasonOf(await removeButton("stuck"));
+    const other = reasonOf(await removeButton("halted"));
+    await user.hover(rowOf(await removeButton("stuck")));
+    expect(pointed.hasAttribute("hidden")).toBe(false);
+    expect(other.hasAttribute("hidden")).toBe(true);
   });
 });
 
@@ -695,6 +722,14 @@ describe("Remove from list: the removal sheet", () => {
     await mounted.user.click(inDialog("Remove from list"));
     return { ...mounted, readsBefore };
   }
+  /** Opens "beta", asks to remove it and confirms the question that says it is closed first. */
+  async function confirmClosing(removals: RemovalAnswer[]) {
+    const { user } = mountList(alphaBeta, removals, activeAs(beta));
+    await user.click(await screen.findByRole("button", { name: "Open Project beta" }));
+    await screen.findByRole("textbox", { name: "Message" });
+    await openRemoval(user, "beta");
+    await user.click(inDialog("Close and remove"));
+  }
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
   const removedNote =
     "beta was removed from the list. Its data is still saved; adding its folder again brings it back.";
@@ -750,7 +785,7 @@ describe("Remove from list: the removal sheet", () => {
       await expectOutcome({
         word: "Not removed",
         title: damaged,
-        body: "beta is still in your list. The Project registry is damaged or was written by a newer Ragnarok, so nothing was removed, changed or reset.",
+        body: "beta is still in your list. The saved list is damaged, or a newer Ragnarok wrote it, so nothing was removed, changed or reset.",
         reference: code,
         tone: "broken",
         buttons: ["Back to Projects"],
@@ -759,10 +794,21 @@ describe("Remove from list: the removal sheet", () => {
     },
   );
 
+  it("B8: names the saved list when a removal finds it damaged", async () => {
+    await confirmRemoval([{ status: "broken", code: "REGISTRY_CORRUPT" }]);
+    expect(
+      await within(dialog()).findByText(
+        "beta is still in your list. The saved list is damaged, or a newer Ragnarok wrote it, so nothing was removed, changed or reset.",
+      ),
+    ).toBeTruthy();
+  });
+
   it.each(["PROJECT_ACTIVE", "PROJECT_NOT_FOUND", "REGISTRATION_INCOMPLETE"] as const)(
     "RS-B5: shows the owner's rejection %s as Not removed",
     async (code) => {
-      await confirmRemoval([{ status: "rejected", code }]);
+      const answer: ProjectRegistrationResult = { status: "rejected", code };
+      // A refusal because it is open is an outcome only once the question said that it is closed.
+      await (code === "PROJECT_ACTIVE" ? confirmClosing([answer]) : confirmRemoval([answer]));
       await expectOutcome({
         word: "Not removed",
         title: unchanged,
@@ -776,13 +822,14 @@ describe("Remove from list: the removal sheet", () => {
   );
 
   const seals: ReadonlyArray<
-    Readonly<{ failure: string; stave: RunaIconName; answer: RemovalAnswer }>
+    Readonly<{ failure: string; stave: RunaIconName; answer: RemovalAnswer; closing?: true }>
   > = [
     { failure: "Busy", stave: "clock", answer: busyAnswer },
     {
       failure: "owner's rejection",
       stave: "circle-x",
       answer: { status: "rejected", code: "PROJECT_ACTIVE" },
+      closing: true,
     },
     {
       failure: "damaged registry",
@@ -795,12 +842,12 @@ describe("Remove from list: the removal sheet", () => {
       answer: { status: "broken", code: "INTERNAL_FAILURE" },
     },
   ];
-  it.each(seals)("RL-B1: seals the $failure with the $stave stave", async ({ stave, answer }) => {
-    const drawn = render(createElement(RunaIcon, { name: stave }));
+  it.each(seals)("RL-B1: seals the $failure with the $stave stave", async (seal) => {
+    const drawn = render(createElement(RunaIcon, { name: seal.stave }));
     const expected = drawn.container.querySelector("path")?.getAttribute("d");
     drawn.unmount();
     expect(expected).toBeTruthy();
-    await confirmRemoval([answer]);
+    await (seal.closing ? confirmClosing([seal.answer]) : confirmRemoval([seal.answer]));
     const outcome = await waitFor(() => {
       // The question's effect lines carry a tone too: only the outcome's counts.
       const found = document.querySelector('dialog[data-kind="outcome"] [data-tone]');

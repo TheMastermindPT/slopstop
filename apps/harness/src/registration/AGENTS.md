@@ -45,6 +45,15 @@ Each phase is one INSERT in its own write transaction, inputs decoded strictly f
 
 Look up by ID first: the same stored decision returns `recorded`; a different one fails with `REGISTRATION_IDEMPOTENCY_CONFLICT`; otherwise insert with `clock.now()`. Registry reads use `registryRead` and `withRegistryTransaction`; rows that do not decode are `REGISTRY_CORRUPT`.
 
+## Removing The Open Project (One Turn: Check, Close, Hide)
+
+`list-visibility.ts` does the whole removal in one turn of the coordinator's lifecycle queue (`withHeldProject`), so an opening, a switch or a stop lands before or after it.
+
+- A held Project is closed only with `closeFirst`, which the window sends after a question that said so; without it the answer is `PROJECT_ACTIVE`.
+- Order: the list is checked in its own short transaction, then the Project is closed, then it is hidden. A list that cannot change costs nobody the open Project, and nothing holds the list while the close waits for a save.
+- `held.release()` is the close of a switch: it keeps what it could not close, so the next try goes on from there. It works only during its turn.
+- Answers: `not-closed` (still held), `closed-not-removed` (closed, with the list's own failure) and `removed` with `closed: true`. Any other failure means that this request closed nothing.
+
 ## Critical Invariants and Boundaries
 
 - NO Git inside a repository before trust: two-stage consent (version consent on a pinned executable, then identity-query consent bound to a validated version outcome), an `accepted` trust row and the same physical directory identity as at selection. Each query re-checks executable and directory before and after.

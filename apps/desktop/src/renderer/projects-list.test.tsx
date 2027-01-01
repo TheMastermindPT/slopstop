@@ -3,13 +3,16 @@ import {
   CanonicalProjectSwitchResultSchema,
   decodeStrict,
   type HarnessStatus,
+  ProjectIdSchema,
   type ProjectListResult,
   ProjectListResultSchema,
+  ProjectUpgradeResultSchema,
+  projectUpgradeDiagnostics,
 } from "@slopstop/protocol";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { wireListAnswer } from "./add-repository/registration-fake.js";
+import { registrationApi, wireListAnswer } from "./add-repository/registration-fake.js";
 import { App } from "./app.js";
 import sidebarStyles from "./projects/projects-sidebar.module.css";
 import { workHeadingId } from "./shell/focus-headings.js";
@@ -21,6 +24,8 @@ const damagedRegistryCodes = [
   "REGISTRY_SCHEMA_NEWER",
   "REGISTRY_CORRUPT",
 ] as const;
+
+const notReady = "Ragnarok isn't ready. Your Projects show here when it is.";
 
 const registeredId = "11111111-1111-4111-8111-111111111111";
 const unboundId = "22222222-2222-4222-8222-222222222222";
@@ -254,12 +259,10 @@ describe("Projects list", () => {
     expect(screen.queryByText(/No saved Projects yet/)).toBeNull();
   });
 
-  it("SL-B7: says to connect to the harness while it is not ready", async () => {
+  it("SL-B7: says that Ragnarok is not ready while the harness is not", async () => {
     exposeApi(readyApi({ getHarnessStatus: async () => ({ state: "starting", attempt: 1 }) }));
     render(<App />);
-    expect(
-      await within(sidebar()).findByText("Connect to the harness to read saved Projects."),
-    ).toBeTruthy();
+    expect(await within(sidebar()).findByText(notReady)).toBeTruthy();
   });
 
   it("SL-B7: keeps the foot line", async () => {
@@ -277,7 +280,7 @@ describe("Projects list", () => {
       const alert = await screen.findByRole("alert");
       expect(within(alert).getByText("Saved Projects can't be read")).toBeTruthy();
       expect(alert.textContent).toContain(
-        "The Project registry is damaged or was written by a newer Ragnarok. Nothing was changed or reset.",
+        "The saved list is damaged, or a newer Ragnarok wrote it. Nothing was changed or reset.",
       );
       expect(alert.textContent).toContain(`Reference: ${code}`);
       expect((await addButton()).getAttribute("aria-disabled")).toBe("true");
@@ -320,7 +323,7 @@ describe("Projects list rows", () => {
     renderWithList(listOf(project(chessId, "chess")));
     const open = await openButton("chess");
     expect(within(open).getByText("chess")).toBeTruthy();
-    expect(within(open).getByText("Storage healthy")).toBeTruthy();
+    expect(within(open).getByText("Ready to open")).toBeTruthy();
     expect(open.textContent).not.toContain("4a352605");
     expect(toneOf(open)).toBe("accepted");
   });
@@ -341,32 +344,32 @@ describe("Projects list rows", () => {
   });
 
   it.each([
-    { location: { status: "present" }, tone: "accepted", state: "Storage healthy" },
-    { location: { status: "not-bound" }, tone: "accepted", state: "Storage healthy" },
+    { location: { status: "present" }, tone: "accepted", state: "Ready to open" },
+    { location: { status: "not-bound" }, tone: "accepted", state: "Ready to open" },
     {
       location: { status: "missing", code: "REPOSITORY_NOT_FOUND" },
       tone: "dim",
-      state: "Repository missing",
+      state: "Folder not found. Put it back, then use Refresh.",
     },
     {
       location: { status: "changed", code: "REPOSITORY_IDENTITY_CHANGED" },
       tone: "dim",
-      state: "Repository changed",
+      state: "A different folder is in its place. Put the original back, then use Refresh.",
     },
     {
       location: { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
       tone: "dim",
-      state: "Repository unavailable",
+      state: "Windows denied access to its folder. Check the folder's permissions.",
     },
     {
       location: { status: "invalid", code: "OBSERVATION_INVALID" },
       tone: "dim",
-      state: "Repository invalid",
+      state: "A file is where its folder was. Put the folder back, then use Refresh.",
     },
     {
       location: { status: "broken", code: "INTERNAL_FAILURE" },
-      tone: "dim",
-      state: "Repository broken",
+      tone: "blood",
+      state: "Its folder couldn't be checked. Use Refresh to try again.",
     },
   ])(
     "SL-B1: gives a repository that is $location.status the $tone tone",
@@ -393,11 +396,11 @@ describe("Projects list rows", () => {
         canonical: "migration-required",
         runtime: "healthy",
       },
-      tone: "amber",
+      tone: "accepted",
     },
-    { storage: { status: "not-registered" }, tone: "amber" },
-    { storage: { status: "unavailable", code: "PROJECT_STORAGE_UNAVAILABLE" }, tone: "amber" },
-    { storage: { status: "broken", code: "PROJECT_STORAGE_OWNER_FAILED" }, tone: "amber" },
+    { storage: { status: "not-registered" }, tone: "broken" },
+    { storage: { status: "unavailable", code: "PROJECT_STORAGE_UNAVAILABLE" }, tone: "blood" },
+    { storage: { status: "broken", code: "PROJECT_STORAGE_OWNER_FAILED" }, tone: "blood" },
   ])("SL-B1: gives storage that is $storage.status the $tone tone", async ({ storage, tone }) => {
     renderWithList(listOf(project(chessId, "chess", { storage })));
     expect(toneOf(await openButton("chess"))).toBe(tone);
@@ -415,7 +418,7 @@ describe("Projects list rows", () => {
     expect(toneOf(await openButton("chess"))).toBe("amber");
   });
 
-  it("SL-B1: keeps amber for an incomplete registration whose repository is missing", async () => {
+  it("SL-B1: keeps an incomplete registration broken when its repository is missing", async () => {
     renderWithList(
       listOf(
         project(chessId, "chess", {
@@ -424,10 +427,10 @@ describe("Projects list rows", () => {
         }),
       ),
     );
-    expect(toneOf(await openButton("chess"))).toBe("amber");
+    expect(toneOf(await openButton("chess"))).toBe("broken");
   });
 
-  it("SL-B1: keeps dim when the repository is missing and storage is unavailable", async () => {
+  it("SL-B1: is amber when the repository is missing and storage is unavailable", async () => {
     renderWithList(
       listOf(
         project(chessId, "chess", {
@@ -436,14 +439,17 @@ describe("Projects list rows", () => {
         }),
       ),
     );
-    expect(toneOf(await openButton("chess"))).toBe("dim");
+    await openButton("chess");
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
   });
 
-  it("SL-B1: gives an incomplete registration the amber tone", async () => {
+  it("SL-B1: gives an incomplete registration the broken tone", async () => {
     renderWithList(listOf(project(chessId, "chess", { incomplete: true })));
     const open = await openButton("chess");
-    expect(toneOf(open)).toBe("amber");
-    expect(within(open).getByText("Registration incomplete — recovery required")).toBeTruthy();
+    expect(toneOf(open)).toBe("broken");
+    expect(
+      within(open).getByText("Adding it was interrupted, so it can't be opened."),
+    ).toBeTruthy();
   });
 });
 
@@ -491,9 +497,10 @@ describe("Projects list: the row in view", () => {
     async (access) => {
       await openChess([listOf(project(chessId, "chess"))], {}, access);
       const open = await openButton("chess");
-      const label = access === "read-write" ? "Read-write" : "Read-only";
-      expect(stateLine(open).text).toBe(`Active · ${label}`);
-      expect(within(rowOf(open)).queryByText("Storage healthy")).toBeNull();
+      const label =
+        access === "read-write" ? "Open" : "Open, read-only. Another Ragnarok window is using it.";
+      expect(stateLine(open).text).toBe(label);
+      expect(within(rowOf(open)).queryByText("Ready to open")).toBeNull();
       expect(open.getAttribute("aria-current")).toBe("true");
       expect(toneOf(open)).toBe("frost");
     },
@@ -503,35 +510,32 @@ describe("Projects list: the row in view", () => {
     {
       problem: "its repository is missing",
       change: { location: { status: "missing", code: "REPOSITORY_NOT_FOUND" } },
-      line: "Active · Read-write · Repository missing",
+      line: "Folder not found. Put it back, then use Refresh.",
+      tone: "amber",
     },
     {
       problem: "its storage is unavailable",
       change: { storage: { status: "unavailable", code: "PROJECT_STORAGE_UNAVAILABLE" } },
-      line: "Active · Read-write · Storage unavailable",
+      line: "Saved data can't be read right now. Use Refresh to try again.",
+      tone: "blood",
     },
-  ])("SL-B2: never hides the active row's problem when $problem", async ({ change, line }) => {
+  ])("SL-B2: never hides the active row's problem when $problem", async (row) => {
     const { user } = await openChess([
       listOf(project(chessId, "chess")),
-      listOf(project(chessId, "chess", change)),
+      listOf(project(chessId, "chess", row.change)),
     ]);
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     const open = await openButton("chess");
-    await waitFor(() => expect(stateLine(open).text).toBe(line));
-    expect(toneOf(open)).toBe("amber");
+    await waitFor(() => expect(stateLine(open).text).toBe(row.line));
+    expect(toneOf(open)).toBe(row.tone);
     expect(open.getAttribute("aria-current")).toBe("true");
   });
 
-  /** The state line of a row's button: its text, its part elements' texts, and their class. */
+  /** The state line of a row's button: its text, and how many elements it is split into. */
   function stateLine(open: HTMLElement) {
     const line = open.querySelector(`.${sidebarStyles["state"]}`);
     if (line === null) throw new Error("The row has no state line.");
-    const parts = [...line.children];
-    return {
-      text: line.textContent,
-      parts: parts.map((part) => part.textContent),
-      whole: parts.map((part) => part.classList.contains(sidebarStyles["part"] ?? "")),
-    };
+    return { text: line.textContent, split: line.childElementCount };
   }
   const missing = { location: { status: "missing", code: "REPOSITORY_NOT_FOUND" } };
   it.each([
@@ -539,15 +543,13 @@ describe("Projects list: the row in view", () => {
       case: "open read-write, repository missing",
       access: "read-write" as const,
       later: project(chessId, "chess", missing),
-      text: "Active · Read-write · Repository missing",
-      parts: ["Active", "· Read-write", "· Repository missing"],
+      text: "Folder not found. Put it back, then use Refresh.",
     },
     {
       case: "open read-only",
       access: "read-only" as const,
       later: project(chessId, "chess"),
-      text: "Active · Read-only",
-      parts: ["Active", "· Read-only"],
+      text: "Open, read-only. Another Ragnarok window is using it.",
     },
   ])("AF-B3: keeps each part of the state line whole ($case)", async (row) => {
     const { user } = await openChess(
@@ -558,21 +560,13 @@ describe("Projects list: the row in view", () => {
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     const open = await openButton("chess");
     await waitFor(() => expect(stateLine(open).text).toBe(row.text));
-    expect(stateLine(open)).toEqual({
-      text: row.text,
-      parts: row.parts,
-      whole: row.parts.map(() => true),
-    });
+    expect(stateLine(open)).toEqual({ text: row.text, split: 0 });
     expect(within(rowOf(open)).queryByText("Read-write")).toBeNull();
   });
 
   it("AF-B3: keeps each part of the state line whole (listed, not open)", async () => {
     renderWithList(listOf(project(chessId, "chess")));
-    expect(stateLine(await openButton("chess"))).toEqual({
-      text: "Storage healthy",
-      parts: ["Storage healthy"],
-      whole: [true],
-    });
+    expect(stateLine(await openButton("chess"))).toEqual({ text: "Ready to open", split: 0 });
   });
 
   it("SL-B3: marks a Project shown in safe mode as current, still openable and removable", async () => {
@@ -604,14 +598,14 @@ describe("Projects list: the row in view", () => {
     await screen.findByRole("heading", { level: 2, name: "Project old-db" });
     const open = await openButton("old-db");
     expect(open.getAttribute("aria-current")).toBe("true");
-    expect(within(open).getByText("Safe mode · Canonical corrupt")).toBeTruthy();
-    expect(toneOf(open)).toBe("frost");
+    expect(within(open).getByText("Saved data is damaged.")).toBeTruthy();
+    expect(toneOf(open)).toBe("broken");
     expect(open.hasAttribute("disabled")).toBe(false);
     const remove = screen.getByRole("button", { name: "Remove old-db from list" });
     expect(remove.getAttribute("aria-disabled")).toBeNull();
   });
 
-  it("SL-B3: marks the Project still in view after a failed release, in amber", async () => {
+  it("SL-B3: marks the Project still in view after a failed release, in blood", async () => {
     const message = "Project activation resources could not be released.";
     const { user } = await openChess(
       [listOf(project(chessId, "chess"), project(secondId, "maxreps"))],
@@ -630,9 +624,9 @@ describe("Projects list: the row in view", () => {
     expect(open.getAttribute("aria-current")).toBe("true");
     // MG-B6: only the Project in view is current.
     expect((await openButton("maxreps")).getAttribute("aria-current")).toBeNull();
-    expect(toneOf(open)).toBe("amber");
-    expect(within(open).getByText("Release failed — writes unavailable")).toBeTruthy();
-    expect(within(open).queryByText("Storage healthy")).toBeNull();
+    expect(toneOf(open)).toBe("blood");
+    expect(within(open).getByText("Couldn't be closed. Nothing can be saved in it.")).toBeTruthy();
+    expect(within(open).queryByText("Ready to open")).toBeNull();
     expect(open.hasAttribute("disabled")).toBe(false);
     const remove = screen.getByRole("button", { name: "Remove chess from list" });
     expect(remove.getAttribute("aria-disabled")).toBeNull();
@@ -680,7 +674,7 @@ describe("Projects list: Refresh", () => {
     expect(announced()).toBe(busyWords);
   });
 
-  it("SL-B5: says to connect while the harness is not ready, and reads nothing", async () => {
+  it("SL-B5: says that Ragnarok is not ready, and reads nothing", async () => {
     const listProjects = vi.fn(async () => listOf(project(chessId, "chess")));
     exposeApi(
       readyApi({
@@ -694,7 +688,7 @@ describe("Projects list: Refresh", () => {
     expect(refresh.hasAttribute("disabled")).toBe(false);
     await userEvent.setup().click(refresh);
     expect(listProjects).not.toHaveBeenCalled();
-    expect(announced()).toBe("Connect to the harness to read saved Projects.");
+    expect(announced()).toBe(notReady);
   });
 
   it("SL-B5: reads the list once when nothing stops it", async () => {
@@ -946,5 +940,872 @@ describe("Projects list: answers that must not be mistaken", () => {
     expect(within(alert).getByText(`Reference: ${answer.code}`)).toBeTruthy();
     expect(screen.queryByText("Saved Projects are busy")).toBeNull();
     expect((await addButton()).getAttribute("aria-disabled")).toBeNull();
+  });
+});
+
+/** What a row says: its whole state line, and its tone. */
+function rowSays(name: string) {
+  const open = screen.getByRole("button", { name: `Open Project ${name}` });
+  return [open.querySelector(`.${sidebarStyles["state"]}`)?.textContent, toneOf(open)];
+}
+
+const updateDue = safeMode("migration-required");
+const missingFolder = { status: "missing", code: "REPOSITORY_NOT_FOUND" };
+const folderNotFound = "Folder not found. Put it back, then use Refresh.";
+
+describe("Projects list: what a row says", () => {
+  it.each([
+    { what: "healthy", name: "chess", storage: healthy, line: "Ready to open" },
+    { what: "due its update", name: "chess", storage: updateDue, line: "Updates when opened" },
+    {
+      what: "healthy, without a repository",
+      name: undefined,
+      storage: healthy,
+      line: "Ready to open",
+    },
+    {
+      what: "due its update, without a repository",
+      name: undefined,
+      storage: updateDue,
+      line: "Updates when opened",
+    },
+  ])("B1: a Project that is $what looks calm", async ({ name, storage, line }) => {
+    renderWithList(listOf(project(chessId, name, { storage })));
+    const shown = name ?? "without a repository 4a352605";
+    await openButton(shown);
+    expect(rowSays(shown)).toEqual([line, "accepted"]);
+  });
+
+  it.each([
+    { location: missingFolder, line: folderNotFound },
+    {
+      location: { status: "changed", code: "REPOSITORY_IDENTITY_CHANGED" },
+      line: "A different folder is in its place. Put the original back, then use Refresh.",
+    },
+    {
+      location: { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
+      line: "Windows denied access to its folder. Check the folder's permissions.",
+    },
+    {
+      location: { status: "unavailable", code: "IDENTITY_CAPABILITY_UNAVAILABLE" },
+      line: "Its folder is on a drive Ragnarok doesn't support.",
+    },
+    {
+      location: { status: "invalid", code: "OBSERVATION_INVALID" },
+      line: "A file is where its folder was. Put the folder back, then use Refresh.",
+    },
+    {
+      location: { status: "broken", code: "INTERNAL_FAILURE" },
+      line: "Its folder couldn't be checked. Use Refresh to try again.",
+      alone: "blood",
+      before: "blood",
+    },
+  ])(
+    "B2: says what is wrong with a folder that is $location.status ($location.code)",
+    async ({ location, line, alone = "dim", before = "amber" }) => {
+      renderWithList(
+        listOf(
+          project(chessId, "chess", { location }),
+          project(secondId, "beta", { location, storage: updateDue }),
+          project(thirdId, "gamma", { location, storage: safeMode("corrupt") }),
+        ),
+      );
+      await openButton("chess");
+      expect(rowSays("chess")).toEqual([line, alone]);
+      // An update that waits is no fault, and never a calm line over the folder's.
+      expect(rowSays("beta")).toEqual([line, alone]);
+      // The damaged data waits behind it: the folder's sentence gives the tone.
+      expect(rowSays("gamma")).toEqual([line, before]);
+    },
+  );
+
+  it("B2: shows only the folder's fault, in its tone, until the data fault's turn comes", async () => {
+    const storage = safeMode("corrupt");
+    const unread = safeMode("unavailable");
+    const app = await startSession(
+      chess({ location: missingFolder, storage }),
+      beta({ location: missingFolder, storage: unread }),
+    );
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
+    expect(rowSays("beta")).toEqual([folderNotFound, "amber"]);
+    await app.refresh(chess({ storage }), beta({ storage: unread }));
+    expect(rowSays("chess")).toEqual(["Saved data is damaged. Open it to see why.", "broken"]);
+    expect(rowSays("beta")).toEqual([
+      "Saved data can't be read right now. Use Refresh to try again.",
+      "blood",
+    ]);
+  });
+
+  const seeWhy = "Open it to see why.";
+  const unknownProblem = "Saved data has an unknown problem. Open it for details.";
+  /** Each database fault, the worst first, with its row's sentence and tone. */
+  const databaseFaults = [
+    ["corrupt", `Saved data is damaged. ${seeWhy}`, "broken"],
+    ["identity-conflict", `Saved data doesn't match this Project. ${seeWhy}`, "broken"],
+    ["missing", `Some saved data is missing. ${seeWhy}`, "broken"],
+    ["broken", unknownProblem, "broken"],
+    ["recovery-required", `Saved data needs repair. ${seeWhy}`, "blood"],
+    ["unsupported-newer", "Saved by a newer Ragnarok. Update Ragnarok to open it.", "amber"],
+    ["unavailable", "Saved data can't be read right now. Use Refresh to try again.", "blood"],
+  ] as const;
+  const newRuntime = "Saved data needs an update this version can't make.";
+  const databases = (canonical: string, runtime: string) => ({ ...safeMode(canonical), runtime });
+
+  it.each(databaseFaults)(
+    "B3: says that a database is %s, whichever it is",
+    async (fault, line, tone) => {
+      renderWithList(
+        listOf(
+          project(chessId, "chess", { storage: databases(fault, "healthy") }),
+          project(secondId, "beta", { storage: databases("healthy", fault) }),
+          // The update that waits is no fault: the other database speaks.
+          project(thirdId, "gamma", { storage: databases("migration-required", fault) }),
+          project(registeredId, undefined, { storage: databases(fault, "healthy") }),
+        ),
+      );
+      await openButton("chess");
+      for (const name of ["chess", "beta", "gamma", "without a repository 11111111"])
+        expect(rowSays(name)).toEqual([line, tone]);
+    },
+  );
+
+  it.each([
+    ...databaseFaults.slice(1).map(([lower], index) => ({
+      upper: databaseFaults[index] ?? databaseFaults[0],
+      lower,
+    })),
+    { upper: databaseFaults[0], lower: "unsupported-newer" },
+    { upper: databaseFaults[0], lower: "unavailable" },
+  ])("B3: lets $upper.0 speak before $lower, whichever has it", async ({ upper, lower }) => {
+    const [worse, line, tone] = upper;
+    renderWithList(
+      listOf(
+        project(chessId, "chess", { storage: databases(worse, lower) }),
+        project(secondId, "beta", { storage: databases(lower, worse) }),
+      ),
+    );
+    await openButton("chess");
+    expect(rowSays("chess")).toEqual([line, tone]);
+    expect(rowSays("beta")).toEqual([line, tone]);
+  });
+
+  it.each([
+    { canonical: "healthy", line: newRuntime, tone: "broken" },
+    { canonical: "migration-required", line: newRuntime, tone: "broken" },
+    { canonical: "unavailable", line: newRuntime, tone: "broken" },
+    { canonical: "unsupported-newer", line: databaseFaults[5][1], tone: "amber" },
+  ])(
+    "B3: knows no update for the runtime database, beside a canonical one that is $canonical",
+    async ({ canonical, line, tone }) => {
+      const storage = databases(canonical, "migration-required");
+      renderWithList(listOf(project(chessId, "chess", { storage })));
+      await openButton("chess");
+      expect(rowSays("chess")).toEqual([line, tone]);
+    },
+  );
+
+  it.each([
+    {
+      what: "unavailable",
+      storage: unavailableStorage,
+      line: "Saved data can't be read right now. Use Refresh to try again.",
+      tone: "blood",
+    },
+    {
+      what: "broken",
+      storage: brokenStorage,
+      line: "Saved data couldn't be checked. Use Refresh to try again.",
+      tone: "blood",
+    },
+    {
+      what: "not registered",
+      storage: { status: "not-registered" },
+      line: "No saved data was found for it.",
+      tone: "broken",
+    },
+    {
+      what: "in safe mode with no fault named",
+      storage: safeMode("healthy"),
+      line: unknownProblem,
+      tone: "broken",
+    },
+  ])("B3: says that the whole storage is $what", async ({ storage, line, tone }) => {
+    renderWithList(listOf(project(chessId, "chess", { storage })));
+    await openButton("chess");
+    expect(rowSays("chess")).toEqual([line, tone]);
+  });
+
+  it("B3: says that an update a crash interrupted needs repair, until opening repairs it", async () => {
+    const storage = databases("recovery-required", "recovery-required");
+    const app = await startSession(chess({ storage }));
+    expect(rowSays("chess")).toEqual([`Saved data needs repair. ${seeWhy}`, "blood"]);
+    await app.press("chess");
+    await app.answer("activate", needsUpdate);
+    expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+    await app.answer("upgrade", upgraded);
+    await app.answer("activate", opens());
+    await app.lists(chess());
+    expect(rowSays("chess")).toEqual(isOpen);
+  });
+
+  it("B3: still says that it needs repair when the opening found the same", async () => {
+    const app = await startSession(chess({ storage: safeMode("recovery-required") }));
+    await app.press("chess");
+    await app.answer("activate", opensSafely("recovery-required"));
+    expect(rowSays("chess")).toEqual(["Saved data needs repair.", "blood"]);
+  });
+});
+
+describe("Projects list: its own words", () => {
+  it.each([{ location: present }, { location: missingFolder }])(
+    "B7: says that adding was interrupted, with a folder that is $location.status",
+    async ({ location }) => {
+      renderWithList(listOf(project(chessId, "chess", { incomplete: true, location })));
+      await openButton("chess");
+      expect(rowSays("chess")).toEqual([
+        "Adding it was interrupted, so it can't be opened.",
+        "broken",
+      ]);
+    },
+  );
+
+  it("B8: says that Ragnarok is not ready, in the list and at a blocked Refresh", async () => {
+    exposeApi(readyApi({ getHarnessStatus: async () => ({ state: "starting", attempt: 1 }) }));
+    render(<App />);
+    expect(await within(sidebar()).findByText(notReady)).toBeTruthy();
+    await userEvent.setup().click(await refreshButton());
+    expect(announced()).toBe(notReady);
+  });
+
+  it("B8: says that the saved list is damaged", async () => {
+    renderWithList({ status: "broken", code: "REGISTRY_CORRUPT" });
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText("Saved Projects can't be read")).toBeTruthy();
+    expect(
+      alert.getByText(
+        "The saved list is damaged, or a newer Ragnarok wrote it. Nothing was changed or reset.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+/** Makes a call's answer from its request; without one the call fails. */
+type MakeAnswer = (request: unknown) => object;
+type ProjectCall = "list" | "activate" | "switch" | "upgrade";
+
+/**
+ * The app over these Projects, with every Project call held until the test answers it. The add
+ * flow answers by itself, with `answers` in place of its defaults.
+ */
+async function startWithAdd(answers: Parameters<typeof registrationApi>[0], ...projects: object[]) {
+  const held: Record<ProjectCall, Array<(make: MakeAnswer | undefined) => void>> = {
+    list: [],
+    activate: [],
+    switch: [],
+    upgrade: [],
+  };
+  const hold =
+    <Answer,>(call: ProjectCall, decode: (answer: object) => Answer) =>
+    (request?: unknown) =>
+      new Promise<Answer>((resolve, reject) => {
+        held[call].push((make) => {
+          if (make === undefined) reject(new Error(`The ${call} call failed.`));
+          else resolve(decode(make(request)));
+        });
+      });
+  let tell = (_status: HarnessStatus): void => undefined;
+  exposeApi(
+    registrationApi(answers, undefined, {
+      listProjects: hold("list", (answer) => decodeStrict(ProjectListResultSchema, answer)),
+      activateProject: hold("activate", (answer) =>
+        decodeStrict(CanonicalProjectActivationResultSchema, answer),
+      ),
+      switchProject: hold("switch", (answer) =>
+        decodeStrict(CanonicalProjectSwitchResultSchema, answer),
+      ),
+      upgradeProject: hold("upgrade", (answer) => decodeStrict(ProjectUpgradeResultSchema, answer)),
+      subscribeHarnessStatus: (listener) => {
+        tell = listener;
+        return () => undefined;
+      },
+    }).api,
+  );
+  render(<App />);
+  const user = userEvent.setup();
+  /** Settles the oldest call of its kind that still waits. */
+  const settle = async (call: ProjectCall, make: MakeAnswer | undefined) => {
+    await waitFor(() => expect(held[call].length).toBeGreaterThan(0));
+    await act(async () => held[call].shift()?.(make));
+  };
+  const lists = (...listed: object[]) => settle("list", () => listOf(...listed));
+  await lists(...projects);
+  return {
+    user,
+    press: async (name: string) => user.click(await openButton(name)),
+    answer: (call: Exclude<ProjectCall, "list">, make: MakeAnswer) => settle(call, make),
+    lose: (call: ProjectCall) => settle(call, undefined),
+    lists,
+    refresh: async (...listed: object[]) => {
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await lists(...listed);
+    },
+    /** A new harness connection; its own list read waits. */
+    reconnect: () => act(async () => tell({ ...readyStatus, attempt: 2 })),
+    /** Presses the buttons with these exact names, in order. */
+    pressAll: async (...buttons: string[]) => {
+      for (const name of buttons) await user.click(await screen.findByRole("button", { name }));
+    },
+  };
+}
+const startSession = (...projects: object[]) => startWithAdd({}, ...projects);
+
+const opens =
+  (access: "read-write" | "read-only" = "read-write"): MakeAnswer =>
+  (request) => ({
+    status: "active",
+    request,
+    access,
+    activationId: chessId,
+    writerGeneration: access === "read-write" ? 1 : null,
+    ...(access === "read-only"
+      ? { diagnostic: { code: "WRITER_UNAVAILABLE", message: "In use.", retryable: true } }
+      : {}),
+  });
+
+const chess = (overrides?: Parameters<typeof project>[2]) => project(chessId, "chess", overrides);
+const beta = (overrides?: Parameters<typeof project>[2]) => project(secondId, "beta", overrides);
+
+describe("Projects list: what the open Project's row says", () => {
+  it.each([
+    { access: "read-write", line: "Open" },
+    { access: "read-only", line: "Open, read-only. Another Ragnarok window is using it." },
+  ] as const)("B4: says that it is open ($access)", async ({ access, line }) => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    await app.answer("activate", opens(access));
+    expect(rowSays("chess")).toEqual([line, "frost"]);
+  });
+
+  it("B4: does not mention an update that the list still waits for", async () => {
+    const app = await startSession(chess({ storage: updateDue }));
+    await app.press("chess");
+    await app.answer("activate", opens());
+    expect(rowSays("chess")).toEqual(["Open", "frost"]);
+    await app.refresh(chess({ storage: updateDue }));
+    expect(rowSays("chess")).toEqual(["Open", "frost"]);
+  });
+
+  it.each([
+    {
+      what: "folder, open read-write",
+      access: "read-write",
+      later: { location: missingFolder },
+      line: folderNotFound,
+      tone: "amber",
+    },
+    {
+      what: "folder, open read-only",
+      access: "read-only",
+      later: { location: missingFolder },
+      line: folderNotFound,
+      tone: "amber",
+    },
+    {
+      what: "saved data",
+      access: "read-write",
+      later: { storage: safeMode("corrupt") },
+      line: "Saved data is damaged.",
+      tone: "broken",
+    },
+  ] as const)(
+    "B4: says a known fault in place of that it is open ($what)",
+    async ({ access, later, line, tone }) => {
+      const app = await startSession(chess());
+      await app.press("chess");
+      await app.answer("activate", opens(access));
+      await app.refresh(chess(later));
+      expect(rowSays("chess")).toEqual([line, tone]);
+      expect((await openButton("chess")).getAttribute("aria-current")).toBe("true");
+    },
+  );
+
+  it("B4: shows one fault after the other, and that it is open once none is left", async () => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    await app.answer("activate", opens());
+    await app.refresh(chess({ location: missingFolder, storage: unavailableStorage }));
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
+    await app.refresh(chess({ storage: unavailableStorage }));
+    expect(rowSays("chess")).toEqual([
+      "Saved data can't be read right now. Use Refresh to try again.",
+      "blood",
+    ]);
+    await app.refresh(chess());
+    expect(rowSays("chess")).toEqual(["Open", "frost"]);
+  });
+});
+
+/** An opening in safe mode, with this state of the canonical database. */
+const opensSafely =
+  (
+    canonical: "migration-required" | "recovery-required" | "corrupt" | "unavailable" | "broken",
+  ): MakeAnswer =>
+  (request) => ({
+    status: "safe-mode",
+    request,
+    identity: {
+      storageId: null,
+      generationId: null,
+      canonicalDatabaseLineageId: null,
+      runtimeDatabaseLineageId: null,
+    },
+    canonicalHealth: {
+      status: canonical,
+      diagnostic: {
+        code: `DATABASE_${canonical.replaceAll("-", "_").toUpperCase()}`,
+        message: `Database ${canonical}.`,
+      },
+    },
+    runtimeHealth: { status: "healthy" },
+  });
+const needsUpdate = opensSafely("migration-required");
+const refused: MakeAnswer = (request) => ({
+  status: "rejected",
+  request,
+  diagnostic: { code: "REPOSITORY_NOT_FOUND", message: "Folder not found.", retryable: true },
+});
+const upgraded: MakeAnswer = (request) => ({
+  status: "upgraded",
+  request,
+  sourceGenerationId: chessId,
+  generationId: secondId,
+  upgradeId: thirdId,
+});
+const updateFails: MakeAnswer = (request) => ({
+  status: "failed",
+  request,
+  diagnostic: projectUpgradeDiagnostics.verificationFailed,
+});
+
+const notUpdated = ["Not updated yet. Open it again to try.", "blood"];
+const notOpened = ["Opening it didn't finish. Open it again to try.", "blood"];
+const isOpen = ["Open", "frost"];
+const isReady = ["Ready to open", "accepted"];
+
+type Session = Awaited<ReturnType<typeof startSession>>;
+
+describe("Projects list: a Project's own update", () => {
+  /** Opens chess, which needs its update, up to that update's answer. */
+  async function chessUpdating() {
+    const app = await startSession(chess({ storage: updateDue }), beta());
+    await app.press("chess");
+    await app.answer("activate", needsUpdate);
+    return app;
+  }
+
+  it("B5: says that it runs, and after a failure is not calm until its next try answers", async () => {
+    const app = await chessUpdating();
+    expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+    expect(rowSays("beta")).toEqual(isReady);
+    await app.answer("upgrade", updateFails);
+    expect(rowSays("chess")).toEqual(notUpdated);
+    await app.refresh(chess({ storage: updateDue }), beta());
+    expect(rowSays("chess")).toEqual(notUpdated);
+    await app.press("chess");
+    expect(rowSays("chess")).toEqual(notUpdated);
+    await app.answer("activate", opens());
+    expect(rowSays("chess")).toEqual(isOpen);
+  });
+
+  it("B5: keeps a failed update's line while another Project opens, and after it opened", async () => {
+    const app = await chessUpdating();
+    await app.answer("upgrade", updateFails);
+    await app.press("beta");
+    expect(rowSays("chess")).toEqual(notUpdated);
+    await app.answer("activate", opens());
+    expect(rowSays("beta")).toEqual(isOpen);
+    expect(rowSays("chess")).toEqual(notUpdated);
+  });
+
+  it.each<{ what: string; end(app: Session): Promise<void> }>([
+    {
+      what: "says that it is not registered",
+      end: (app) => app.answer("upgrade", (request) => ({ status: "not-registered", request })),
+    },
+    {
+      what: "succeeds, and the Project still needs it",
+      end: async (app) => {
+        await app.answer("upgrade", upgraded);
+        expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+        await app.answer("activate", needsUpdate);
+      },
+    },
+  ])("B5: is not calm when the update $what", async ({ end }) => {
+    const app = await chessUpdating();
+    await end(app);
+    expect(rowSays("chess")).toEqual(notUpdated);
+  });
+
+  it("B2: is amber for a folder fault while the centre shows the Project", async () => {
+    const app = await chessUpdating();
+    await app.answer("upgrade", updateFails);
+    await app.refresh(chess({ storage: updateDue, location: missingFolder }), beta());
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
+  });
+});
+
+const isDamaged = ["Saved data is damaged.", "broken"];
+
+describe("Projects list: what an opening found", () => {
+  it("B3: does not ask to open a Project with an unknown problem that is in view", async () => {
+    const app = await startSession(chess({ storage: safeMode("broken") }));
+    await app.press("chess");
+    await app.answer("activate", opensSafely("broken"));
+    expect(rowSays("chess")).toEqual(["Saved data has an unknown problem.", "broken"]);
+  });
+
+  it("B6: shows a fault that the opening found, also after another Project opened", async () => {
+    const app = await startSession(chess(), beta());
+    await app.press("chess");
+    await app.answer("activate", opensSafely("corrupt"));
+    expect(rowSays("chess")).toEqual(isDamaged);
+    expect((await openButton("chess")).getAttribute("aria-current")).toBe("true");
+    await app.press("beta");
+    expect(rowSays("chess")).toEqual(isDamaged);
+    await app.answer("activate", opens());
+    expect(rowSays("beta")).toEqual(isOpen);
+    expect(rowSays("chess")).toEqual(["Saved data is damaged. Open it to see why.", "broken"]);
+  });
+});
+
+const notClosed = ["Couldn't be closed. Nothing can be saved in it.", "blood"];
+const maybeOpen = ["It may still be open. Open it again to check.", "blood"];
+
+/** A switch that answered with its target's opening. */
+const switched =
+  (target: MakeAnswer, sourceReleased = true): MakeAnswer =>
+  (request) => ({
+    status: "target-result",
+    sourceReleased,
+    request,
+    target: target((request as { to: object }).to),
+  });
+/** A switch that did not get to its target. */
+const switchStops =
+  (status: string, code: string, retryable = false): MakeAnswer =>
+  (request) => ({ status, request, diagnostic: { code, message: "It stopped.", retryable } });
+const releaseFails = switchStops("release-failed", "PROJECT_STORAGE_RELEASE_FAILED", true);
+const stale = switchStops("stale-activation", "PROJECT_ACTIVATION_STALE");
+const switchBroken: MakeAnswer = (request) => ({
+  status: "broken",
+  request,
+  diagnostic: projectUpgradeDiagnostics.harnessInternalFailure,
+});
+const openingBroken: MakeAnswer = (request) => ({
+  status: "broken",
+  request,
+  diagnostic: { code: "PROJECT_STORAGE_BROKEN", message: "It broke.", retryable: false },
+});
+
+/** Opens chess, then presses `next`, whose switch waits for its answer. */
+async function chessThen(next: "chess" | "beta", lists = [chess(), beta()]) {
+  const app = await startSession(...lists);
+  await app.press("chess");
+  await app.answer("activate", opens());
+  if (next === "beta") {
+    await app.press("beta");
+    return app;
+  }
+  // The open Project's own button works again only after a close that failed.
+  await app.press("beta");
+  await app.answer("switch", releaseFails);
+  await app.press("chess");
+  return app;
+}
+
+describe("Projects list: a Project that may still be open", () => {
+  it("B11: says that it could not be closed, in view or not", async () => {
+    const app = await chessThen("beta");
+    await app.answer("switch", releaseFails);
+    expect(rowSays("chess")).toEqual(notClosed);
+    expect(rowSays("beta")).toEqual(isReady);
+    await app.press("beta");
+    expect(rowSays("chess")).toEqual(notClosed);
+    await app.answer("switch", stale);
+    expect((await openButton("chess")).getAttribute("aria-current")).toBeNull();
+    expect(rowSays("chess")).toEqual(notClosed);
+    expect(rowSays("beta")).toEqual(notOpened);
+  });
+
+  it.each<{ what: string; end(app: Session): Promise<void>; line: string[] }>([
+    {
+      what: "is stale",
+      end: (app) => app.answer("switch", stale),
+      line: maybeOpen,
+    },
+    {
+      what: "finds no coordinator",
+      end: (app) =>
+        app.answer(
+          "switch",
+          switchStops("coordinator-unavailable", "PROJECT_COORDINATOR_UNAVAILABLE"),
+        ),
+      line: maybeOpen,
+    },
+    { what: "is broken", end: (app) => app.answer("switch", switchBroken), line: maybeOpen },
+    { what: "gets no answer", end: (app) => app.lose("switch"), line: maybeOpen },
+    {
+      what: "finds nothing open",
+      end: (app) => app.answer("switch", switchStops("inactive", "PROJECT_INACTIVE")),
+      line: isReady,
+    },
+    {
+      what: "finds another Project open",
+      end: (app) => app.answer("switch", switchStops("project-mismatch", "PROJECT_NOT_ACTIVE")),
+      line: isReady,
+    },
+    ...[refused, opens(), opensSafely("corrupt")].map((target, index) => ({
+      what: `keeps it open and its target is ${["refused", "active", "in safe mode"][index]}`,
+      end: (app: Session) => app.answer("switch", switched(target, false)),
+      line: isOpen,
+    })),
+  ])("B11: says how it is after a switch that $what", async ({ end, line }) => {
+    const app = await chessThen("beta");
+    await end(app);
+    expect(rowSays("chess")).toEqual(line);
+    expect(rowSays("beta")).toEqual(notOpened);
+  });
+
+  it("B11: keeps its folder's fault amber while it may still be open", async () => {
+    const app = await chessThen("beta");
+    await app.answer("switch", switchBroken);
+    await app.refresh(chess({ location: missingFolder }), beta());
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
+  });
+
+  it("B11: is ready again once another Project opened after a failed close", async () => {
+    const app = await chessThen("beta");
+    await app.answer("switch", releaseFails);
+    expect(rowSays("chess")).toEqual(notClosed);
+    await app.press("beta");
+    await app.answer("switch", switched(opens()));
+    expect(rowSays("beta")).toEqual(isOpen);
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it("B11: is ready again once another Project opened after an answer nobody can read", async () => {
+    const app = await chessThen("beta");
+    await app.answer("switch", switchBroken);
+    expect(rowSays("chess")).toEqual(maybeOpen);
+    await app.press("beta");
+    expect(rowSays("chess")).toEqual(maybeOpen);
+    await app.answer("activate", opens());
+    expect(rowSays("beta")).toEqual(isOpen);
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it.each([
+    { what: "closes and does not open", answer: switched(openingBroken), line: notOpened },
+    { what: "does not close", answer: switched(refused, false), line: notClosed },
+    { what: "is stale", answer: stale, line: notClosed },
+    { what: "fails to close again", answer: releaseFails, line: notClosed },
+  ])("B11: says how it is when, opened again itself, it $what", async ({ answer, line }) => {
+    const app = await chessThen("chess");
+    expect(rowSays("chess")).toEqual(notClosed);
+    await app.answer("switch", answer);
+    expect(rowSays("chess")).toEqual(line);
+  });
+});
+
+describe("Projects list: the newest thing the app saw", () => {
+  const chessProject = { projectId: decodeStrict(ProjectIdSchema, chessId), name: "chess" };
+  const addSteps = [
+    "Add existing repository",
+    "Trust and continue",
+    "Run version check",
+    "Allow 6 queries",
+  ];
+
+  it("B9: takes a later list read over what the opening found", async () => {
+    const app = await startSession(chess(), beta());
+    await app.press("chess");
+    await app.answer("activate", opensSafely("unavailable"));
+    expect(rowSays("chess")).toEqual([
+      "Saved data can't be read right now. Use Refresh to try again.",
+      "blood",
+    ]);
+    await app.refresh(chess(), beta());
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it("B9: takes a fault that a later list read found over a failed update", async () => {
+    const app = await startSession(chess({ storage: updateDue }));
+    await app.press("chess");
+    await app.answer("activate", needsUpdate);
+    await app.answer("upgrade", updateFails);
+    await app.refresh(chess({ storage: safeMode("corrupt") }));
+    expect(rowSays("chess")).toEqual(isDamaged);
+  });
+
+  it("B9: keeps what the opening found over a list read that started before it", async () => {
+    const confirm = { status: "registered", ...chessProject } as const;
+    const app = await startWithAdd({ confirm }, beta());
+    await app.pressAll(...addSteps, "Confirm registration", "Open Project");
+    await app.answer("activate", opensSafely("corrupt"));
+    await app.lists(chess(), beta());
+    const row = screen.getByRole("button", { name: "Open Project chess, new" });
+    expect(within(row).getByText("Saved data is damaged.")).toBeTruthy();
+    expect(toneOf(row)).toBe("broken");
+    await app.refresh(chess(), beta());
+    expect(within(await openButton("chess, new")).getByText("Ready to open")).toBeTruthy();
+  });
+
+  it("B9: has no data fault left once the Project opened", async () => {
+    const app = await startSession(chess({ storage: unavailableStorage }), beta());
+    await app.press("chess");
+    await app.answer("activate", opens());
+    expect(rowSays("chess")).toEqual(isOpen);
+    await app.press("beta");
+    await app.answer("switch", switched(opens()));
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it("B9: has no folder fault left once the Project opened, and opens again", async () => {
+    const prepare = { status: "already-registered", ...chessProject } as const;
+    const app = await startWithAdd({ prepare }, chess({ location: missingFolder }), beta());
+    expect(rowSays("chess")).toEqual([folderNotFound, "dim"]);
+    await app.pressAll(...addSteps, "Open chess");
+    await app.answer("activate", opens());
+    expect(rowSays("chess")).toEqual(isOpen);
+    await app.press("beta");
+    await app.answer("switch", switched(opens()));
+    expect(rowSays("chess")).toEqual(isReady);
+    expect((await openButton("chess")).hasAttribute("disabled")).toBe(false);
+  });
+});
+
+describe("Projects list: an opening that did not finish", () => {
+  const storageUnavailable: MakeAnswer = (request) => ({
+    status: "unavailable",
+    request,
+    diagnostic: { code: "PROJECT_STORAGE_UNAVAILABLE", message: "Not now.", retryable: true },
+  });
+
+  it("B10: is not calm after an opening that was refused, and the centre says why", async () => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    expect(rowSays("chess")).toEqual(isReady);
+    await app.answer("activate", refused);
+    expect(rowSays("chess")).toEqual(notOpened);
+    expect(screen.getByRole("alert").textContent).toBe("REPOSITORY_NOT_FOUND: Folder not found.");
+    await app.refresh(chess());
+    expect(rowSays("chess")).toEqual(notOpened);
+    await app.refresh(chess({ location: missingFolder }));
+    expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
+  });
+
+  it("B10: is not calm after an opening that got no answer", async () => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    await app.lose("activate");
+    expect(rowSays("chess")).toEqual(notOpened);
+    await app.press("chess");
+    expect(rowSays("chess")).toEqual(notOpened);
+    await app.answer("activate", opens());
+    expect(rowSays("chess")).toEqual(isOpen);
+  });
+
+  it.each<{ what: string; end(app: Session): Promise<void> }>([
+    { what: "gets no answer", end: (app) => app.lose("upgrade") },
+    {
+      what: "gets no answer when tried again",
+      end: async (app) => {
+        await app.answer("upgrade", updateFails);
+        await app.pressAll("Try again");
+        await app.lose("upgrade");
+      },
+    },
+    {
+      what: "works, and the opening after it gets no answer",
+      end: async (app) => {
+        await app.answer("upgrade", upgraded);
+        await app.lose("activate");
+      },
+    },
+    {
+      what: "works, and the opening after it finds the saved data unavailable",
+      end: async (app) => {
+        await app.answer("upgrade", upgraded);
+        await app.answer("activate", storageUnavailable);
+      },
+    },
+  ])("B10: is not calm when the update $what", async ({ end }) => {
+    const app = await startSession(chess({ storage: updateDue }));
+    await app.press("chess");
+    await app.answer("activate", needsUpdate);
+    await end(app);
+    expect(rowSays("chess")).toEqual(notOpened);
+  });
+
+  it("B10: blames only the Project whose update got no answer", async () => {
+    const app = await chessThen("beta", [chess(), beta({ storage: updateDue })]);
+    await app.answer("switch", switched(needsUpdate));
+    await app.lose("upgrade");
+    expect(rowSays("beta")).toEqual(notOpened);
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it("B5: keeps a failed update's line when another Project does not open", async () => {
+    const app = await startSession(chess({ storage: updateDue }), beta());
+    await app.press("chess");
+    await app.answer("activate", needsUpdate);
+    await app.answer("upgrade", updateFails);
+    await app.press("beta");
+    await app.answer("activate", refused);
+    expect(rowSays("chess")).toEqual(notUpdated);
+    expect(rowSays("beta")).toEqual(notOpened);
+  });
+
+  it("B10: forgets a failed opening with a new harness connection", async () => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    await app.lose("activate");
+    expect(rowSays("chess")).toEqual(notOpened);
+    await app.reconnect();
+    await app.lists(chess());
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it("B10: forgets a failed close with a new harness connection", async () => {
+    const app = await chessThen("beta");
+    await app.answer("switch", releaseFails);
+    expect(rowSays("chess")).toEqual(notClosed);
+    await app.reconnect();
+    await app.lists(chess(), beta());
+    expect(rowSays("chess")).toEqual(isReady);
+  });
+
+  it.each<{ what: string; late(app: Session): Promise<void> }>([
+    { what: "an answer", late: (app) => app.answer("switch", stale) },
+    { what: "a failed call", late: (app) => app.lose("switch") },
+  ])("B10: learns nothing from $what of the connection before", async ({ late }) => {
+    const app = await chessThen("beta");
+    await app.reconnect();
+    await app.lists(chess(), beta());
+    await late(app);
+    expect(rowSays("chess")).toEqual(isReady);
+    expect(rowSays("beta")).toEqual(isReady);
+  });
+
+  it.each([
+    { what: "was refused", late: refused },
+    { what: "found a fault", late: opensSafely("corrupt") },
+  ])("B10: learns nothing from an opening before the connection that $what", async ({ late }) => {
+    const app = await startSession(chess());
+    await app.press("chess");
+    await app.reconnect();
+    await app.lists(chess());
+    await app.answer("activate", late);
+    expect(rowSays("chess")).toEqual(isReady);
   });
 });

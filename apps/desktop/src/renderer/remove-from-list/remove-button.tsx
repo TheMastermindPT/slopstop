@@ -4,17 +4,14 @@ import { RunaIcon } from "../icons/runa-icon.js";
 import styles from "../projects/projects-sidebar.module.css";
 import type { Entry, RowProps } from "../projects-list.js";
 
-// Why Remove is blocked for this row: the open Project, or one that still needs recovery (Q23).
-function removeBlock(project: Entry, selected: boolean) {
-  if (selected)
-    return {
-      reason: "Open now. Switch to another Project first to remove it.",
-      announcement: "This Project is open. Switch to another Project first to remove it.",
-    };
+const cantRepair = "adding it was interrupted, and this version can't repair it.";
+
+// Why Remove is blocked for this row: its add was interrupted (Q23).
+function removeBlock(project: Entry) {
   if (project.registration === "incomplete")
     return {
-      reason: "Needs recovery; it stays visible until recovered.",
-      announcement: "This Project needs recovery; it stays visible until recovered.",
+      reason: `Can't be removed: ${cantRepair}`,
+      announcement: `This Project can't be removed: ${cantRepair}`,
     };
   return undefined;
 }
@@ -27,7 +24,6 @@ function removeBlock(project: Entry, selected: boolean) {
 export function RemoveButton({
   project,
   name,
-  selected,
   hot,
   ...props
 }: RowProps &
@@ -35,13 +31,12 @@ export function RemoveButton({
     project: Entry;
     /** The row's name, as its Open button reads it. */
     name: string;
-    selected: boolean;
     /** The pointer is inside the row. */
     hot: boolean;
   }>) {
   const [focused, setFocused] = useState(false);
   if (project.registration === "unbound") return null;
-  const block = removeBlock(project, selected);
+  const block = removeBlock(project);
   const reasonId = `reason-${project.projectId}`;
   return (
     <>
