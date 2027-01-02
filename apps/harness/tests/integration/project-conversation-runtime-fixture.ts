@@ -181,7 +181,11 @@ const currentTime = () => new Date().toISOString();
  * note command, and its read-only reads and save reconciliations open through the hooked opener.
  * The Project list is the real one over the same root.
  */
-export function startComposedConversationRuntime(root: string, replies?: ReplyOwner) {
+export function startComposedConversationRuntime(
+  root: string,
+  replies?: ReplyOwner,
+  validateTarget?: Parameters<typeof createActiveProjectCoordinator>[0]["validateTarget"],
+) {
   const listing = {
     applicationStorageRoot: root,
     migrationResourcesRoot: checkedInMigrationRoot,
@@ -194,6 +198,7 @@ export function startComposedConversationRuntime(root: string, replies?: ReplyOw
       readProjectConversationReadOnly({ ...input, openReadOnlyClient }),
     openReconciliationClient: openReadOnlyClient,
     ...(replies === undefined ? {} : { replies }),
+    ...(validateTarget === undefined ? {} : { validateTarget }),
   });
   const transport = causationTransport();
   const stopRuntime = startHarnessRuntime({

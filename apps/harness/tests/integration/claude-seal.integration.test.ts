@@ -32,20 +32,29 @@ it("D22: the search of Claude's program finds nothing in this test environment",
   expect(await search(process.env)).toEqual({ status: "not-found" });
 });
 
-it("D22: Git is still found under Program Files in this test environment", () => {
+/** The search knows only Windows paths. */
+const onWindows = it.runIf(process.platform === "win32");
+
+onWindows("D22: Git is still found under Program Files in this test environment", () => {
   const programFiles = process.env["ProgramFiles"] ?? "C:/Program Files";
   expect(existsSync(path.join(programFiles, "Git/cmd/git.exe"))).toBe(true);
 });
 
-it("B13: the person's own install comes first, then the absolute entries of PATH", async () => {
-  const root = await emptyRoot();
-  const profile = path.join(root, "profile");
-  const onPath = await program(root, "tools", "claude.exe");
-  const environment = { USERPROFILE: profile, Path: `.;relative;\\rooted;${path.dirname(onPath)}` };
-  expect(await search(environment)).toEqual({ status: "found", executable: onPath });
-  const own = await program(profile, ".local", "bin", "claude.exe");
-  expect(await search(environment)).toEqual({ status: "found", executable: own });
-});
+onWindows(
+  "B13: the person's own install comes first, then the absolute entries of PATH",
+  async () => {
+    const root = await emptyRoot();
+    const profile = path.join(root, "profile");
+    const onPath = await program(root, "tools", "claude.exe");
+    const environment = {
+      USERPROFILE: profile,
+      Path: `.;relative;\\rooted;${path.dirname(onPath)}`,
+    };
+    expect(await search(environment)).toEqual({ status: "found", executable: onPath });
+    const own = await program(profile, ".local", "bin", "claude.exe");
+    expect(await search(environment)).toEqual({ status: "found", executable: own });
+  },
+);
 
 it("B13: a .cmd file, a folder and a program in the current folder are never taken", async () => {
   const root = await emptyRoot();
@@ -57,7 +66,7 @@ it("B13: a .cmd file, a folder and a program in the current folder are never tak
   });
 });
 
-it("B13: a link to a folder that holds the real program is followed", async () => {
+onWindows("B13: a link to a folder that holds the real program is followed", async () => {
   const root = await emptyRoot();
   await program(root, "versions", "claude.exe");
   await symlink(path.join(root, "versions"), path.join(root, "current"), "junction");
@@ -67,7 +76,7 @@ it("B13: a link to a folder that holds the real program is followed", async () =
   });
 });
 
-it("B13: a program that cannot be looked at is not called missing", async () => {
+onWindows("B13: a program that cannot be looked at is not called missing", async () => {
   // A NUL character is refused by the file system call itself, never as "not there".
   expect(await search({ PATH: "C:\\bad\0entry" })).toEqual({ status: "unreadable" });
 });

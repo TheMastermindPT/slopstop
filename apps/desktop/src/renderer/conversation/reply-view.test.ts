@@ -27,6 +27,7 @@ const replies = (fields: Partial<Replies> = {}): Replies => ({
   ask: undefined,
   stopping: undefined,
   saving: undefined,
+  followed: undefined,
   ...fields,
 });
 const after = (answer: Parameters<typeof withAnswer>[2], id = attemptId, state = replies()) =>

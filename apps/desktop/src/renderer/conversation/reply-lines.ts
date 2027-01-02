@@ -1,4 +1,10 @@
-import type { AskOutcome, ReplyBlock, ShownReply } from "./reply-view.js";
+import {
+  type AskOutcome,
+  type Replies,
+  type ReplyBlock,
+  type ShownReply,
+  shownUnder,
+} from "./reply-view.js";
 
 /**
  * What stands under a reply: how it looks, its words, its code and its one button. `quiet` is a
@@ -35,11 +41,9 @@ function failedLine(code: string, text: string, place: Place): ReplyLine {
   };
 }
 
-function unsavedLine({
-  code,
-  retryable,
-}: Readonly<{ code: string; retryable: boolean }>): ReplyLine {
-  return retryable
+/** An end that is not stored; `canSave` says whether this opening can still store it. */
+function unsavedLine(code: string, canSave: boolean): ReplyLine {
+  return canSave
     ? {
         look: "broken",
         title: "This reply is not saved. Copy it before you close.",
@@ -62,18 +66,19 @@ export function endLine({ state, text }: ShownReply, place: Place): ReplyLine | 
     default:
       break;
   }
-  if (state.unsaved !== null) return unsavedLine(state.unsaved);
+  if (state.unsaved !== null) {
+    const { code, retryable } = state.unsaved;
+    return unsavedLine(code, retryable && !place.readOnly);
+  }
   if (state.state === "failed") return failedLine(state.code, text, place);
   if (state.state === "complete") return undefined;
   const title = text === "" ? "Stopped before any text." : "Stopped.";
   return { look: "stopped", title, ...again(place) };
 }
 
-/** The line of a start that has no reply to show yet. */
-export function askLine(outcome: AskOutcome, stopping: boolean): ReplyLine {
+/** The line of a start that gave no reply. */
+export function askLine(outcome: Exclude<AskOutcome, { kind: "pending" }>): ReplyLine {
   switch (outcome.kind) {
-    case "pending":
-      return stopping ? { ...running, title: "Stopping…", action: "stopping" } : running;
     case "unconfirmed":
       return { look: "unknown", title: "Not confirmed.", action: "try-again" };
     case "busy":
@@ -88,7 +93,7 @@ export function askLine(outcome: AskOutcome, stopping: boolean): ReplyLine {
 }
 
 /** The last message has no reply; in a read-only Project nothing can ask for one. */
-export const noReplyLine = (readOnly: boolean): ReplyLine => ({
+const noReplyLine = (readOnly: boolean): ReplyLine => ({
   look: "no-reply",
   title: "No reply yet.",
   ...(readOnly ? {} : ({ action: "ask" } as const)),
@@ -101,6 +106,42 @@ export const loadLine = (code: string | undefined): ReplyLine => ({
   ...(code === undefined ? {} : { code }),
   action: "reload",
 });
+
+/**
+ * The line after the last message and its replies: replies that could not be read, a start that
+ * gave no reply, or no reply at all. `lastMessageId` is not given while there is no message.
+ */
+export function tailLine(
+  state: Replies,
+  lastMessageId: string | undefined,
+  readOnly: boolean,
+): ReplyLine | undefined {
+  const { load, ask } = state;
+  if (load.kind === "failed") return loadLine(load.code);
+  if (load.kind === "loading" || lastMessageId === undefined) return undefined;
+  if (ask?.messageId === lastMessageId)
+    return ask.outcome.kind === "pending" ? undefined : askLine(ask.outcome);
+  return shownUnder(state, lastMessageId).length === 0 ? noReplyLine(readOnly) : undefined;
+}
+
+/**
+ * What a screen reader hears of the reply that this window follows: that Claude is replying, and
+ * how it ended. A failure and a broken line are alerts of their own, so they say nothing here.
+ */
+export function spokenLine(state: Replies): string | undefined {
+  const { ask } = state;
+  if (ask !== undefined && ask.outcome.kind !== "pending") return polite(askLine(ask.outcome));
+  const id = ask?.attemptId ?? state.followed;
+  const reply = (ask === undefined ? state.replies : shownUnder(state, ask.messageId)).find(
+    ({ attemptId }) => attemptId === id,
+  );
+  if (reply === undefined) return undefined;
+  const line = endLine(reply, { last: true, readOnly: false, stopping: state.stopping === id });
+  return line === undefined ? "Claude finished the reply." : polite(line);
+}
+
+const polite = ({ look, title }: ReplyLine) =>
+  look === "failure" || look === "broken" ? undefined : title;
 
 /** Why Send is off; while the replies load, nothing is said. */
 export const sendReasons = {

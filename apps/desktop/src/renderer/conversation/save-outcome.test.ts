@@ -4,6 +4,7 @@ import {
   projectConversationDiagnostics as rows,
 } from "@slopstop/protocol";
 import { describe, expect, it } from "vitest";
+import { noReplies } from "./reply-view.js";
 import {
   keepsSaveId,
   outcomeLine,
@@ -124,7 +125,7 @@ describe("the save outcome rules", () => {
     });
     expect(outcomeLine({ kind: "answered", answer: conflict })).toEqual({
       tone: "plain",
-      title: "The conversation changed and was reloaded. Save again to add your message.",
+      title: "The conversation changed and was reloaded. Send again to add your message.",
       tryAgain: false,
     });
     expect(outcomeLine({ kind: "dropped" })).toEqual({
@@ -155,10 +156,13 @@ const free: SendState = {
   load: { kind: "loaded" },
   readOnly: false,
   outcome: { kind: "none" },
+  replies: { ...noReplies, load: { kind: "loaded" } },
   text: "Hello",
 };
 const readOnly = { readOnly: true };
 const saving = { outcome: { kind: "pending" } } as const;
+/** A reply that is not settled; `reply-view.test.ts` has every one of these. */
+const unread = { replies: noReplies };
 const spaces = { text: "   " };
 
 describe("why a message may not be sent", () => {
@@ -167,17 +171,18 @@ describe("why a message may not be sent", () => {
     [
       "still loading",
       { load: { kind: "loading" } },
-      { ...readOnly, ...saving, ...spaces },
+      { ...readOnly, ...saving, ...unread, ...spaces },
       "not-loaded",
     ],
     [
       "a failed load",
       { load: { kind: "failed" } },
-      { ...readOnly, ...saving, ...spaces },
+      { ...readOnly, ...saving, ...unread, ...spaces },
       "not-loaded",
     ],
-    ["read-only", readOnly, { ...saving, ...spaces }, "read-only"],
-    ["a save in flight", saving, spaces, "saving"],
+    ["read-only", readOnly, { ...saving, ...unread, ...spaces }, "read-only"],
+    ["a save in flight", saving, { ...unread, ...spaces }, "saving"],
+    ["a reply that is not settled", unread, spaces, "replies-loading"],
     ["empty text", { text: "" }, {}, "text"],
     ["only spaces", spaces, {}, "text"],
     ["one byte over 32 KiB", { text: `${"é".repeat(16_384)}a` }, {}, "text"],
@@ -201,6 +206,7 @@ const resendable: ResendState = {
   load: { kind: "loaded" },
   readOnly: false,
   outcome: { kind: "answered", answer: rejectedCall },
+  replies: free.replies,
   saveId: request.saveId,
 };
 const noIdentity = { saveId: undefined };
@@ -212,17 +218,18 @@ describe("why Try again may not send", () => {
     [
       "still loading",
       { load: { kind: "loading" } },
-      { ...readOnly, ...saving, ...noIdentity },
+      { ...readOnly, ...saving, ...unread, ...noIdentity },
       "not-loaded",
     ],
     [
       "a failed load",
       { load: { kind: "failed" } },
-      { ...readOnly, ...saving, ...noIdentity },
+      { ...readOnly, ...saving, ...unread, ...noIdentity },
       "not-loaded",
     ],
-    ["read-only", readOnly, { ...saving, ...noIdentity }, "read-only"],
-    ["a save in flight", saving, noIdentity, "saving"],
+    ["read-only", readOnly, { ...saving, ...unread, ...noIdentity }, "read-only"],
+    ["a save in flight", saving, { ...unread, ...noIdentity }, "saving"],
+    ["a reply that is not settled", unread, noIdentity, "replies-loading"],
     ["a draft edited after the failed save", noIdentity, {}, "no-save-identity"],
     ["a draft never sent", { ...noIdentity, outcome: { kind: "none" } }, {}, "no-save-identity"],
     ["none of these", {}, {}, undefined],

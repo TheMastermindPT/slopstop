@@ -18,6 +18,7 @@ import {
 } from "./conversation-memory.js";
 import { ConversationRegion } from "./conversation-region.js";
 import { controls, gate, readAnswer, savedAnswer } from "./conversation-test-harness.js";
+import { createReplyStore, ReplyStoreProvider } from "./reply-store.js";
 import type { ConversationActivation } from "./use-project-conversation.js";
 
 const projectId = decodeStrict(ProjectIdSchema, "11111111-1111-4111-8111-111111111111");
@@ -103,14 +104,17 @@ async function showConversation(
       },
     }),
   );
+  const replies = createReplyStore(window.slopstop);
   const page = (shown?: ConversationActivation) => (
     <ConversationMemoryProvider value={store}>
-      <button type="button">Outside</button>
-      <section aria-label="Project workspace">
-        {shown === undefined ? null : (
-          <ConversationRegion name="repo-a" access="Read-write" activation={shown} />
-        )}
-      </section>
+      <ReplyStoreProvider value={replies}>
+        <button type="button">Outside</button>
+        <section aria-label="Project workspace">
+          {shown === undefined ? null : (
+            <ConversationRegion name="repo-a" access="Read-write" activation={shown} />
+          )}
+        </section>
+      </ReplyStoreProvider>
     </ConversationMemoryProvider>
   );
   const view = render(page(first));

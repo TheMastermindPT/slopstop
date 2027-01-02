@@ -41,6 +41,8 @@ export type Replies = Readonly<{
   stopping: ShownReply["attemptId"] | undefined;
   /** The reply whose end is being stored again. */
   saving: ShownReply["attemptId"] | undefined;
+  /** The latest reply that this window saw running: its end is news. */
+  followed: ShownReply["attemptId"] | undefined;
 }>;
 
 export const noReplies: Replies = {
@@ -49,6 +51,7 @@ export const noReplies: Replies = {
   ask: undefined,
   stopping: undefined,
   saving: undefined,
+  followed: undefined,
 };
 
 type TextAnswer = Extract<ProjectReplyReadResult, { status: "text" }>;
@@ -86,6 +89,14 @@ export function withAnswer(
   return state.stopping === attemptId ? { ...ended, stopping: undefined } : ended;
 }
 
+const begun = ({ attemptId, messageId }: Ask, olderOmitted: boolean): ShownReply => ({
+  attemptId,
+  messageId,
+  olderOmitted,
+  text: "",
+  state: { state: "running" },
+});
+
 /** The reply of a start that is stored. */
 export function withStarted(
   state: Replies,
@@ -94,15 +105,8 @@ export function withStarted(
 ): Replies {
   const { ask } = state;
   if (ask?.attemptId !== attemptId) return state;
-  const { messageId } = ask;
-  const reply = {
-    attemptId,
-    messageId,
-    olderOmitted,
-    text: "",
-    state: { state: "running" },
-  } as const;
-  return { ...state, ask: undefined, replies: [...state.replies, reply] };
+  const replies = [...state.replies, begun(ask, olderOmitted)];
+  return { ...state, ask: undefined, replies, followed: attemptId };
 }
 
 /** What a try to store an end again leaves; a try that got lost changes nothing of the reply. */
@@ -119,8 +123,14 @@ export function withSaved(
   return withReply(settled, { ...reply, state: { ...reply.state, unsaved } });
 }
 
-export const shownUnder = (state: Replies, messageId: string) =>
-  state.replies.filter((reply) => reply.messageId === messageId);
+/** The replies of a message. One that is being asked for stands there already, as running. */
+export function shownUnder(state: Replies, messageId: string): readonly ShownReply[] {
+  const { ask } = state;
+  const replies = state.replies.filter((reply) => reply.messageId === messageId);
+  return ask?.messageId === messageId && ask.outcome.kind === "pending"
+    ? [...replies, begun(ask, false)]
+    : replies;
+}
 
 const isUnsaved = ({ state }: ShownReply) => "unsaved" in state && state.unsaved !== null;
 

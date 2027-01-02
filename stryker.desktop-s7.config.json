@@ -4,7 +4,7 @@
     "apps/desktop/src/main/harness-request-core.ts",
     "apps/desktop/src/main/harness-bridges.ts",
     "apps/desktop/src/main/request-fault-meaning.ts",
-    "apps/desktop/src/main/project-entry-bridge.ts:83-216",
+    "apps/desktop/src/main/project-entry-bridge.ts:103-280",
     "apps/desktop/src/main/project-storage-bridge.ts:28-107",
     "apps/desktop/src/main/workspace-bridge.ts:91-200",
     "apps/desktop/src/main/project-upgrade-failure.ts:31-36",

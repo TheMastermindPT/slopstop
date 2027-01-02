@@ -79,7 +79,22 @@ it("B13, D22: the real harness of a test finds no Claude, and the reply says so"
   }, runtime.stop);
 });
 
-it("B13: a program that is found but is no program could not be started", async () => {
+/** The search of the program knows only Windows paths. */
+const onWindows = it.runIf(process.platform === "win32");
+
+onWindows("B13: a place that cannot be looked at is not a missing program", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "slopstop-claude-installed-"));
+  roots.push(root);
+  // A NUL character is refused by the file system call itself, never as "not there".
+  const environment = { USERPROFILE: root, PATH: "C:\\bad\0entry" };
+  const open = openInstalledClaude({ environment, storageRoot: root });
+  expect(await Effect.runPromise(Effect.scoped(Effect.flip(open("prompt"))))).toMatchObject({
+    _tag: "ClaudeUnavailable",
+    code: "cli-not-started",
+  });
+});
+
+onWindows("B13: a program that is found but is no program could not be started", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "slopstop-claude-installed-"));
   roots.push(root);
   const bin = path.join(root, ".local", "bin");

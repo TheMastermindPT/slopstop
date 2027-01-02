@@ -74,18 +74,21 @@ it("B17: an end that is not stored says what the person can do", () => {
     code: "WRITER_UNAVAILABLE",
     action: "save-again",
   });
-  expect(endLine(reply({ state: "stopped", unsaved: unsaved(false) }), last)).toEqual({
+  const cannotBeSaved = {
     look: "broken",
     title: "This reply is not saved. Copy it, then restart Ragnarok.",
     code: "WRITER_UNAVAILABLE",
-  });
+  };
+  expect(endLine(reply({ state: "stopped", unsaved: unsaved(false) }), last)).toEqual(
+    cannotBeSaved,
+  );
+  // A read-only opening cannot store it either, whatever the failure was.
+  expect(
+    endLine(reply({ state: "stopped", unsaved: unsaved(true) }), { ...last, readOnly: true }),
+  ).toEqual(cannotBeSaved);
 });
 
 it.for([
-  {
-    outcome: { kind: "pending" },
-    line: { look: "working", title: "Claude is replying…", action: "stop" },
-  },
   {
     outcome: { kind: "unconfirmed" },
     line: { look: "unknown", title: "Not confirmed.", action: "try-again" },
@@ -103,7 +106,7 @@ it.for([
     line: { look: "broken", title: "Claude was not asked.", code: "STALE_WRITER" },
   },
 ] as const)("B6: a start that is $outcome.kind", ({ outcome, line }) => {
-  expect(askLine(outcome, false)).toEqual(line);
+  expect(askLine(outcome)).toEqual(line);
 });
 
 it("B23: replies that could not be read say so, with a code only when something is broken", () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CanonicalProjectActivationResultSchema, decodeStrict } from "@slopstop/protocol";
 import { afterEach, expect, it } from "vitest";
 import { piece, resultLine } from "./claude-session-lines.js";
 import { hold } from "./project-conversation-closure-fixture.js";
@@ -91,6 +92,57 @@ it.for(
   }),
 );
 
+it.for(["stop", "switch", "close"] as const)(
+  "B14, B18, B19: %s while Claude's program is being opened never starts it",
+  { timeout },
+  (how) =>
+    inReplyRuntime(async (runtime, root) => {
+      const target = await runtime.open(projectA);
+      const message = await runtime.say(target, "Hello");
+      const attempt = randomUUID();
+      const gate = hold();
+      runtime.claude.opening = gate.wait;
+      await runtime.start(target, message, attempt);
+      await gate.entered;
+      // The opening is still held: only the interruption itself can end this.
+      const interrupted = interruptions[how](runtime, target, attempt).then(() => "ended");
+      const answer = await soon(interrupted);
+      gate.open();
+      await interrupted;
+      expect(answer).toBe("ended");
+      expect(attemptRows(root)).toMatchObject([{ state: "stopped", body: "" }]);
+      expect(runtime.claude.sessions).toEqual([]);
+    }),
+);
+
+it(
+  "B16: a program that starts as the stop comes does not wait for the stored end",
+  { timeout },
+  () =>
+    inReplyRuntime(async (runtime, root) => {
+      const target = await runtime.open(projectA);
+      const message = await runtime.say(target, "Hello");
+      const attempt = randomUUID();
+      const [start, store] = [hold(), hold()];
+      runtime.claude.starting = start.wait;
+      await runtime.start(target, message, attempt);
+      await start.entered;
+      await runtime.stopReply(target, attempt);
+      conversationWorkHolds.push(store.wait);
+      start.open();
+      await store.entered;
+      const [session] = runtime.claude.sessions;
+      const ended = [session?.ended, session?.sent];
+      store.open();
+      expect(ended).toEqual([true, []]);
+      expect(await runtime.ending(target, attempt)).toMatchObject({
+        text: "",
+        end: { state: "stopped" },
+      });
+      expect(attemptRows(root)).toMatchObject([{ state: "stopped", body: "" }]);
+    }),
+);
+
 it("B18: a switch waits at most 2 seconds for a Claude that never answers", { timeout }, () =>
   inReplyRuntime(async (runtime) => {
     const { target, attempt } = await running(runtime);
@@ -119,6 +171,23 @@ it("B18: a switch that is refused lets the reply go on", { timeout }, () =>
     expect((await runtime.switchTo(stale, projectB)).payload).toMatchObject({
       status: "stale-activation",
     });
+    session.say(piece("lo"), resultLine());
+    expect(await runtime.ending(target, attempt)).toMatchObject({
+      text: "Hello",
+      end: { state: "complete" },
+    });
+  }),
+);
+
+it("B18: a switch to a Project that cannot be opened lets the reply go on", { timeout }, () =>
+  inReplyRuntime(async (runtime) => {
+    const { target, attempt, session } = await running(runtime);
+    runtime.claude.refusedTarget = decodeStrict(CanonicalProjectActivationResultSchema, {
+      status: "not-registered",
+      request: { projectId: projectB },
+    });
+    const { answer } = await runtime.switchProject(target, projectB);
+    expect(answer).toMatchObject({ sourceReleased: false, target: { status: "not-registered" } });
     session.say(piece("lo"), resultLine());
     expect(await runtime.ending(target, attempt)).toMatchObject({
       text: "Hello",

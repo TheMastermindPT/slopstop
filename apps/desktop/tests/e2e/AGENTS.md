@@ -18,7 +18,8 @@ Electron journeys that drive the real main process, preload and renderer plus a 
 ## Module Structure
 
 - Launch and log helpers: `electron-launch.ts` (userData shim, `launchBuiltDesktop`, log assertions).
-- Fixtures: `temporary-root.ts`, `harness-seed.ts`, `crashed-harness.ts`.
+- Fixtures: `temporary-root.ts`, `harness-seed.ts`, `crashed-harness.ts`, `fake-claude.ts` (compiles `fake-claude.cs` to a real `claude.exe` in a made-up profile; pass that profile to `launchBuiltDesktop`).
+- Seal: `sealed-environment.ts`, applied by `playwright.config.ts` and `package-smoke.mjs`.
 - Renderer probes: `computed-style.ts`, `accessibility.ts` (CSP recorder, `sizeContent`, `setZoom`, axe), `conversation-window.ts`.
 - Journeys: `*.test.ts` (shell, frame, title bar, strip, zoom floor, projects, registration, upgrade, conversation, single instance, and more).
 - Packaged smoke: `package-smoke.mjs`, `package-smoke-load-order.mjs` and its test.
@@ -43,6 +44,7 @@ The viewport has its new size a moment before the page answers it: after a resiz
 
 ## Critical Invariants and Boundaries
 
+- NO journey reaches the person's own Claude: every app starts with the sealed `USERPROFILE` and `PATH`, so a sent message gets a reply that fails with `cli-not-found`. `reply.test.ts` proves it first; run it before the other journeys when the launchers, the seal or the search for Claude change.
 - Fresh build under test: journeys need a fresh `.vite/build`; `package:launch-smoke` reuses `out/`, so run it only after packaging.
 - Geometry and screenshots pass `--force-device-scale-factor=1`; `title-bar.test.ts` hard-codes the native caption strip at that scale.
 - Each journey gets a fresh userData; `shell.test.ts` is the exception and counts only log lines after its own `fromLine`.

@@ -4,7 +4,7 @@ import { Effect, Exit, Scope } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { piece, resultLine } from "./claude-session-lines.js";
 import { exclusiveLock } from "./conversation-writer-fixture.js";
-import { writerClientFaults } from "./project-storage-upgrade-fixture.js";
+import { conversationWorkHolds, writerClientFaults } from "./project-storage-upgrade-fixture.js";
 import { attemptRows, endRecord, rawSql } from "./reply-attempt-fixture.js";
 import {
   clearFaults,
@@ -55,6 +55,26 @@ it("B17: an end that is not stored after 3 tries stays, and can be saved again",
     expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "saved" });
     expect(await runtime.replies(target)).toEqual([{ text: "Hello", state: "complete", ...saved }]);
     expect(attemptRows(root)).toMatchObject([{ state: "complete", body: "Hello" }]);
+  }),
+);
+
+it("B17: an end that is stored but never confirmed is not called saved", { timeout }, () =>
+  inReplyRuntime(async (runtime, root) => {
+    const { target, attempt, session } = await running(runtime);
+    // The first try commits without an answer, and the two after it cannot look.
+    const cannotLook = async () => failWrites(/conversation_reply_attempts/, 1);
+    conversationWorkHolds.push(
+      async () => loseConfirmation("committed", true),
+      cannotLook,
+      cannotLook,
+    );
+    session.say(resultLine());
+    expect(await runtime.ending(target, attempt)).toMatchObject({ end: { unsaved: busy } });
+    expect(attemptRows(root)).toMatchObject([{ state: "complete", body: "Hel" }]);
+    // A start would be refused for it, so the list must show why, with its way out.
+    expect(await runtime.replies(target)).toMatchObject([{ state: "complete", unsaved: busy }]);
+    expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "saved" });
+    expect(await runtime.replies(target)).toEqual([{ text: "Hel", state: "complete", ...saved }]);
   }),
 );
 

@@ -28,7 +28,7 @@ const bundledFaces = [
   "400 16px Cinzel",
   '400 12.5px "Cascadia Code"',
 ];
-const note = "No model is connected yet. Messages are saved on this computer.";
+const note = "Claude knows this conversation and the Project's name. It has not read the code.";
 const renderer = path.resolve(".vite/renderer/main_window");
 const regionSelector = "[data-conversation-region]";
 

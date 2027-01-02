@@ -189,6 +189,30 @@ it.for([
   },
 );
 
+it("B14: a stop before the start is answered is for the reply that is asked for", async () => {
+  const started = gate<undefined>();
+  const stopReply = vi.fn<ReplyApi["stopReply"]>(async (request) => ({
+    status: "accepted",
+    request,
+  }));
+  const run = setup([{ replies: [] }], {
+    startReply: async (request) => {
+      await started.promise;
+      return { status: "started", request, olderOmitted: false };
+    },
+    stopReply,
+  });
+  await loaded(run);
+  const asking = run.store.ask(opening, messageId);
+  await run.store.stop(opening);
+  const attemptId = run.view().ask?.attemptId;
+  expect(attemptId).toBeDefined();
+  expect(stopReply.mock.calls.map(([request]) => request.attemptId)).toEqual([attemptId]);
+  started.open(undefined);
+  await asking;
+  expect(run.view()).toMatchObject({ stopping: attemptId, replies: [{ attemptId }] });
+});
+
 it("B14: a stop is sent once and shows until the end comes", async () => {
   const end = gate<Text>();
   const stopReply = vi.fn<ReplyApi["stopReply"]>(async (request) => ({
@@ -284,6 +308,7 @@ it.for([
       ask: undefined,
       stopping: undefined,
       saving: undefined,
+      followed: undefined,
     }),
   );
   const reloading = run.store.reload(opening);

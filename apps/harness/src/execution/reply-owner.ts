@@ -1,4 +1,4 @@
-import { Deferred, Effect, Exit, Result } from "effect";
+import { Deferred, Effect, Exit, Result, type Scope } from "effect";
 import { ConversationStorageBusy } from "../conversation/conversation-errors.js";
 import { sha256Hex } from "../sha256-text.js";
 import { requestedModel } from "./claude-cli-launch.js";
@@ -105,16 +105,21 @@ export function createReplyOwner(dependencies: ReplyOwnerDependencies): ReplyOwn
   const ends = createReplyEnds(dependencies, register);
   const storeStart = createReplyStarts(dependencies, ends);
 
-  /** Runs Claude for a stored start, and stores the end while the program goes away. */
-  const run = (entry: ReplyEntry, activation: ReplyActivation, prepared: PreparedReply) =>
+  /**
+   * Runs Claude for a stored start, and stores the end while the program goes away. Answers how
+   * the reply ended when Claude was never asked: that end is still to be stored.
+   */
+  const ask = (entry: ReplyEntry, activation: ReplyActivation, prepared: PreparedReply) =>
     Effect.scoped(
-      Effect.gen(function* () {
-        const endedBefore = (outcome: ReplyOutcome) =>
-          ends.settle(entry, activation, { outcome, facts: noFacts });
-        if (entry.stopAsked) return yield* endedBefore({ state: "stopped" });
-        const opened = yield* Effect.result(dependencies.openSession(prepared.systemPrompt));
-        if (Result.isFailure(opened))
-          return yield* endedBefore({ state: "failed", code: opened.failure.code });
+      Effect.gen(function* (): Effect.fn.Return<ReplyOutcome | undefined, never, Scope.Scope> {
+        // A stop may have come already, and it also ends a long search of the program, as on a drive
+        // that does not answer. It stands first, so that nothing is opened after it.
+        const opened = yield* Effect.raceFirst(
+          Effect.as(Deferred.await(entry.stop), "stopped" as const),
+          Effect.result(dependencies.openSession(prepared.systemPrompt)),
+        );
+        if (opened === "stopped") return { state: "stopped" };
+        if (Result.isFailure(opened)) return { state: "failed", code: opened.failure.code };
         const claude = opened.success;
         const end = yield* followClaudeSession({
           listen: claude.listen,
@@ -129,7 +134,18 @@ export function createReplyOwner(dependencies: ReplyOwnerDependencies): ReplyOwn
           concurrency: "unbounded",
           discard: true,
         });
+        return undefined;
       }),
+    );
+
+  const run = (entry: ReplyEntry, activation: ReplyActivation, prepared: PreparedReply) =>
+    ask(entry, activation, prepared).pipe(
+      // By now a program that was starting as the stop came is gone: it waits for no storage.
+      Effect.flatMap((outcome) =>
+        outcome === undefined
+          ? Effect.void
+          : ends.settle(entry, activation, { outcome, facts: noFacts }),
+      ),
     );
 
   /** What follows a stored start, or the lack of one. */

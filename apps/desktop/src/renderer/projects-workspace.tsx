@@ -23,6 +23,7 @@ import {
   ConversationMemoryProvider,
   createConversationMemory,
 } from "./conversation/conversation-memory.js";
+import { createReplyStore, ReplyStoreProvider } from "./conversation/reply-store.js";
 import {
   type CentreAction,
   closesFirst,
@@ -397,6 +398,7 @@ export function ProjectsWorkspace({
   const attempt = "attempt" in status ? status.attempt : 0;
   const [list, setList] = useState<ListState>({ status: "idle" });
   const [conversationMemory] = useState(createConversationMemory);
+  const [replyStore] = useState(() => createReplyStore(window.slopstop));
   const [session, setSession] = useState<Session>({ kind: "none" });
   const [view, setView] = useState<View>(null);
   const [error, setError] = useState<string | null>(null);
@@ -486,6 +488,7 @@ export function ProjectsWorkspace({
   useEffect(() => {
     epoch.current += 1;
     conversationMemory.newEpoch();
+    replyStore.newConnection();
     selecting.current = false;
     setBusy(undefined);
     setSession({ kind: "none" });
@@ -498,7 +501,7 @@ export function ProjectsWorkspace({
       epoch.current += 1;
       request.current += 1;
     };
-  }, [ready, attempt, refresh, conversationMemory, learn]);
+  }, [ready, attempt, refresh, conversationMemory, replyStore, learn]);
 
   const nameOf = (projectId: ProjectId) => names.current.get(projectId) ?? projectId.slice(0, 8);
 
@@ -816,17 +819,19 @@ export function ProjectsWorkspace({
           {progressText[busy ?? "idle"]}
         </p>
         <ConversationMemoryProvider value={conversationMemory}>
-          <WorkspaceSection
-            flow={flow}
-            removal={removal}
-            view={view}
-            error={error}
-            note={note}
-            busy={busy !== undefined}
-            known={known}
-            answer={answer}
-            onTry={tryAgain}
-          />
+          <ReplyStoreProvider value={replyStore}>
+            <WorkspaceSection
+              flow={flow}
+              removal={removal}
+              view={view}
+              error={error}
+              note={note}
+              busy={busy !== undefined}
+              known={known}
+              answer={answer}
+              onTry={tryAgain}
+            />
+          </ReplyStoreProvider>
           <AddRepositorySheet flow={flow} message={announcement} since={sheetSince} />
           <RemovalSheet removal={removal} message={announcement} since={removalSince} />
         </ConversationMemoryProvider>

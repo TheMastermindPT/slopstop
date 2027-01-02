@@ -22,15 +22,21 @@ export async function builtDesktopCommand(proof: string, userData: string) {
 
 /**
  * Launches the built desktop main bundle with `userData` redirected through a one-line shim.
- * Extra Chromium switches, such as `--force-device-scale-factor=1`, follow the shim.
+ * Extra Chromium switches, such as `--force-device-scale-factor=1`, follow the shim. `environment`
+ * replaces variables of this run's own, which `playwright.config.ts` has sealed.
  */
 export async function launchBuiltDesktop(
   proof: string,
   userData: string,
   extraArguments: readonly string[] = [],
+  environment: Readonly<Record<string, string>> = {},
 ) {
   const command = await builtDesktopCommand(proof, userData);
-  return electron.launch({ ...command, args: [...command.args, ...extraArguments] });
+  return electron.launch({
+    ...command,
+    args: [...command.args, ...extraArguments],
+    env: { ...(process.env as Record<string, string>), ...environment },
+  });
 }
 
 const startingMessage = "SlopStop desktop starting.";

@@ -1,9 +1,9 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "mutate": [
-    "apps/desktop/src/main/harness-supervisor.ts:61-73",
-    "apps/desktop/src/main/harness-supervisor.ts:178-235",
-    "apps/desktop/src/main/harness-supervisor.ts:401-437"
+    "apps/desktop/src/main/harness-supervisor.ts:65-77",
+    "apps/desktop/src/main/harness-supervisor.ts:182-239",
+    "apps/desktop/src/main/harness-supervisor.ts:405-441"
   ],
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],

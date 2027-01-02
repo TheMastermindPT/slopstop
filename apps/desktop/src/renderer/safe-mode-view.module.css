@@ -1,6 +1,6 @@
 /*
- * A Project in view that does not open normally: its heading over the eclipse (ui-ux drawing
- * `notices.html`, form V1). Unlayered, Seixo tokens only; the root carries the Seixo reset.
+ * A Project in view that does not open normally: its heading over the eclipse (`eclipse.tsx`), and
+ * the eclipse's button and Details (ui-ux drawing `notices.html`, form V1). Unlayered, Seixo tokens only; the root carries the Seixo reset.
  */
 .view {
   display: grid;
@@ -14,10 +14,6 @@
 }
 
 .name,
-.word,
-.title,
-.sentence,
-.reference,
 .reason,
 .facts,
 .databases,
@@ -40,157 +36,6 @@
   max-width: 100%;
   font: 500 13px / 20px var(--font-text);
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- The eclipse: its colour is its tone, for its sign, its word and the knot ---------- */
-.eclipse {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  min-width: 0;
-  color: var(--blood);
-}
-
-.eclipse[data-tone="amber"] {
-  color: var(--ember);
-}
-
-.eclipse[data-tone="frost"] {
-  color: var(--frost);
-}
-
-/* The sign over its halo, which reaches 44px beyond it and fades before its edge. */
-.sign {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin: 18px 0 10px;
-}
-
-.sign::before {
-  position: absolute;
-  inset: -44px;
-  border-radius: 50%;
-  background: radial-gradient(circle, currentColor 0%, transparent 62%);
-  opacity: 0.24;
-  content: "";
-}
-
-/* The halo never appears for work in progress (the Brand Moment Rule). */
-.eclipse[data-tone="frost"] .sign::before {
-  content: none;
-}
-
-.sign svg {
-  position: relative;
-  grid-area: 1 / 1;
-  width: 64px;
-  height: 64px;
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.sign .flame {
-  width: 35px;
-  height: 35px;
-  stroke-width: 2.4;
-}
-
-.eclipse[data-tone="blood"] .diamond {
-  fill: currentColor;
-  fill-opacity: 0.2;
-}
-
-.eclipse[data-tone="frost"] .diamond {
-  stroke-dasharray: 2.4 2.4;
-}
-
-.sign .pulse {
-  fill: currentColor;
-  stroke: none;
-  transform-origin: 12px 12px;
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.7);
-  }
-}
-
-.says {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  max-width: 100%;
-}
-
-.word {
-  font: 600 11px / 16px var(--font-text);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.title {
-  max-width: 100%;
-  border-radius: var(--radius-row);
-  color: var(--ink);
-  font: 400 22px / 30px var(--font-mark);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-
-/* The rune rule: a hairline, the knot, a hairline. The knot is hollow for broken. */
-.rule {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 240px;
-}
-
-.rule::before,
-.rule::after {
-  flex: 1;
-  height: 1px;
-  background: var(--line-strong);
-  content: "";
-}
-
-.knot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-
-.eclipse[data-tone="broken"] .knot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-.sentence {
-  max-width: 52ch;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.reference {
-  color: var(--ink-muted);
-  font: 400 11px / 16px var(--font-code);
   overflow-wrap: anywhere;
 }
 
@@ -225,41 +70,6 @@
   margin-top: 6px;
   color: var(--ink);
   text-align: left;
-}
-
-.details summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: max-content;
-  height: 30px;
-  margin: 0 auto;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  color: var(--ink-muted);
-  font-size: 13px;
-  line-height: 20px;
-  list-style: none;
-  cursor: pointer;
-}
-
-.details summary::-webkit-details-marker {
-  display: none;
-}
-
-.details summary:hover {
-  background: var(--forged);
-  color: var(--ink);
-}
-
-/* The chevron points down, and up while the facts show. */
-.details summary svg {
-  transform: rotate(90deg);
-  transition: transform var(--transition-control);
-}
-
-.details[open] summary svg {
-  transform: rotate(-90deg);
 }
 
 .facts {
@@ -350,38 +160,21 @@
   overflow-wrap: anywhere;
 }
 
-.details > .reference {
+.details > .code {
   margin-top: var(--space-1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sign .pulse {
-    animation: none;
-  }
-
-  .action,
-  .details summary svg {
+  .action {
     transition-duration: 0s;
   }
 }
 
-/* The halo and the tints go under forced colours: the shape, the glyph and the word stay. */
+/* The tints go under forced colours. */
 @media (forced-colors: active) {
   .view,
   .facts,
   .databases {
-    border: 1px solid CanvasText;
-  }
-
-  .sign svg {
-    stroke: CanvasText;
-  }
-
-  .sign .pulse {
-    fill: CanvasText;
-  }
-
-  .knot {
     border: 1px solid CanvasText;
   }
 }

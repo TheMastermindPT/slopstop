@@ -4,10 +4,13 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import {
   conversation,
+  ownMessage,
+  readyToSend,
   recordSlotTexts,
   type ShownMessage,
   shownMessages,
   slotTexts,
+  streamSelector,
 } from "./conversation-window.js";
 import { expectDesktopLog, launchBuiltDesktop } from "./electron-launch.js";
 import { seedConversationJourney } from "./harness-seed.js";
@@ -79,7 +82,8 @@ async function openProject(page: Page, { name, upgrade }: Opening) {
     await expect.poll(async () => (await progress()).at(-1)).toBe("");
     expect(await progress()).not.toContain("Updating saved data…");
   }
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // No Claude is there in a sealed run, so the last message's reply failed: that alert is in the stream.
+  await expect(page.locator(`[role="alert"]:not(${streamSelector} *)`)).toHaveCount(0);
 }
 
 /**
@@ -89,14 +93,14 @@ async function openProject(page: Page, { name, upgrade }: Opening) {
 async function loaded(page: Page, count: number) {
   const { composer, messages, region, status } = conversation(page);
   await expect(composer).toBeFocused();
-  await expect(messages.locator(":scope > li")).toHaveCount(count);
+  await expect(messages.locator(ownMessage)).toHaveCount(count);
   if (count === 0) await expect(region.getByText("No messages yet")).toBeVisible();
   await expect(status).toHaveText("");
   await recordSlotTexts(page, "conversation-status");
 }
 
 /**
- * Saves one message by pressing Save locally (R2): the slot records exactly "Saving…" then
+ * Saves one message by pressing Send (R2): the slot records exactly "Saving…" then
  * "Saved", and when "Saved" first appears the list already ends with the new message. The next
  * input records "". Returns the message as it was shown with "Saved".
  */
@@ -104,6 +108,7 @@ async function saveOne(page: Page, text: string, before: readonly ShownMessage[]
   const { composer, save, status } = conversation(page);
   await composer.fill(text);
   expect((await slotTexts(page, "conversation-status")).texts).toEqual([]);
+  await readyToSend(page);
   await save.click();
   await expect(status).toHaveText("Saved");
   const { texts, messagesAtSaved } = await slotTexts(page, "conversation-status", true);

@@ -1,6 +1,7 @@
 import type { ProjectConversationSaveRequest } from "@slopstop/protocol";
 import type { RefObject } from "react";
 import type { ConversationMemory, ConversationMemoryStore } from "./conversation-memory.js";
+import type { Replies, ShownReply } from "./reply-view.js";
 import { resendBlock, type SaveAnswer, type SaveOutcome, sendBlock } from "./save-outcome.js";
 import { settleSave } from "./settle-save.js";
 import type { ConversationActivation, Load } from "./use-conversation-load.js";
@@ -18,6 +19,10 @@ type SaveScope = Readonly<{
   saveButton: RefObject<HTMLButtonElement | null>;
   load: Load;
   refresh(): Promise<unknown>;
+  /** The replies as they are now. */
+  replies(): Replies;
+  /** Asks for the reply to a message that is saved; `confirmed` when it was saved before. */
+  askFor(messageId: ShownReply["messageId"], confirmed: boolean): void;
 }>;
 
 /**
@@ -42,6 +47,8 @@ export function useConversationSave(scope: SaveScope) {
     const settled = settleSave(store.get(projectId), request, answer, store.epoch() !== epoch);
     if (settled === undefined) return;
     store.update(projectId, () => settled.memory);
+    if (answer.status === "saved" && settled.memory.outcome.kind === "answered")
+      scope.askFor(answer.conversationMessageId, answer.replayed);
     if (settled.focusComposer) scope.composer.current?.focus();
     if (settled.refresh) void scope.refresh();
   };
@@ -57,17 +64,24 @@ export function useConversationSave(scope: SaveScope) {
     text: memory.text,
   });
 
-  // Both presses ask their rule about the memory as it is now, not as last rendered, so a second
-  // quick press finds the first one's save in flight.
+  // Both presses ask their rule about the memory and the replies as they are now, not as last
+  // rendered, so a second quick press finds the first one's save in flight.
+  const pressNow = (memory: ConversationMemory) => ({
+    ...memory,
+    load,
+    readOnly: activation.readOnly,
+    replies: scope.replies(),
+  });
+
   const save = async () => {
     const memory = store.get(projectId);
-    if (sendBlock({ ...memory, load, readOnly: activation.readOnly }) !== undefined) return;
+    if (sendBlock(pressNow(memory)) !== undefined) return;
     await send(requestFrom(memory, memory.saveId ?? crypto.randomUUID()));
   };
 
   const tryAgain = async () => {
     const memory = store.get(projectId);
-    if (resendBlock({ ...memory, load, readOnly: activation.readOnly }) !== undefined) return;
+    if (resendBlock(pressNow(memory)) !== undefined) return;
     // Only narrows the type: the rule has just refused a draft without a save identity.
     if (memory.saveId === undefined) return;
     const sent = send(requestFrom(memory, memory.saveId));

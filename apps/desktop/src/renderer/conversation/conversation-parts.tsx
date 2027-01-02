@@ -1,81 +1,123 @@
-import { type KeyboardEvent, memo, type RefObject, useLayoutEffect, useRef } from "react";
+import { Fragment, type KeyboardEvent, memo, type RefObject } from "react";
 import theme from "../theme/seixo.module.css";
 import styles from "./conversation-parts.module.css";
+import { tailLine } from "./reply-lines.js";
+import { type LineHost, LineView, Reply } from "./reply-parts.js";
+import { type Replies, shownUnder } from "./reply-view.js";
 import { localDayKey, savedAtLabelOn } from "./saved-at.js";
 import type { ShownMessage } from "./use-project-conversation.js";
+import { useStreamEnd } from "./use-stream-end.js";
 
-/** Whether the person asked for reduced motion; no smooth scrolling then (G26). */
-function reducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
+/** One saved message. Its label depends on the local day and the time zone, so both are inputs. */
+const Message = memo(function Message(
+  props: Readonly<{ message: ShownMessage; today: string; timeZone: string }>,
+) {
+  const { message } = props;
+  return (
+    <li className={styles["message"]}>
+      <div className={styles["meta"]}>
+        <span className={styles["author"]}>You</span>
+        <time className={styles["time"]} dateTime={message.savedAt}>
+          {savedAtLabelOn(message.savedAt, props.today, props.timeZone)}
+        </time>
+      </div>
+      <p className={styles["text"]}>{message.text}</p>
+    </li>
+  );
+});
 
-/**
- * Keeps the stream at its newest message: it opens there, and it moves to a new message after a
- * save, smoothly unless reduced motion is on.
- */
-function useStreamEnd(count: number, loaded: boolean) {
-  const stream = useRef<HTMLDivElement>(null);
-  const shown = useRef<number | undefined>(undefined);
-  // Before paint, so the frame that shows a new row already shows it in view.
-  useLayoutEffect(() => {
-    if (!loaded) return;
-    const opening = shown.current === undefined;
-    if (opening || count > (shown.current ?? 0)) {
-      const behavior = opening || reducedMotion() ? "auto" : "smooth";
-      stream.current?.scrollTo?.({ top: stream.current.scrollHeight, behavior });
-    }
-    shown.current = count;
-  }, [count, loaded]);
-  return stream;
-}
+/** What the stream knows of the replies. */
+type RepliesShown = Readonly<{ replies: Replies; readOnly: boolean; host: LineHost }>;
 
 /**
- * The saved messages. Memoized, so a key press leaves the rows alone; their labels depend on the
- * local day and the time zone too, so both are inputs.
+ * The saved messages, each with its replies under it. Memoized, as its rows are: a key press leaves
+ * all of them alone, and new text of a reply draws only that reply.
  */
 const MessageList = memo(function MessageList(
-  props: Readonly<{ messages: ShownMessage[]; today: string; timeZone: string }>,
+  props: RepliesShown & Readonly<{ messages: ShownMessage[]; today: string; timeZone: string }>,
 ) {
+  const { messages, replies, readOnly, host } = props;
+  // A newer start that gave no reply has a line of its own, with the button.
+  const lastId = messages.at(-1)?.id;
+  const settled = replies.ask?.messageId !== lastId || replies.ask?.outcome.kind === "pending";
   return (
     <ol className={styles["messages"]} aria-label="Messages">
-      {props.messages.map((message) => (
-        <li key={message.id} className={styles["message"]}>
-          <div className={styles["meta"]}>
-            <span className={styles["author"]}>You</span>
-            <time className={styles["time"]} dateTime={message.savedAt}>
-              {savedAtLabelOn(message.savedAt, props.today, props.timeZone)}
-            </time>
-          </div>
-          <p className={styles["text"]}>{message.text}</p>
-        </li>
-      ))}
+      {messages.map((message) => {
+        const under = shownUnder(replies, message.id);
+        return (
+          <Fragment key={message.id}>
+            <Message message={message} today={props.today} timeZone={props.timeZone} />
+            {under.map((reply, index) => (
+              <Reply
+                key={reply.attemptId}
+                reply={reply}
+                last={settled && message.id === lastId && index === under.length - 1}
+                readOnly={readOnly}
+                stopping={replies.stopping === reply.attemptId}
+                saving={replies.saving === reply.attemptId}
+                host={host}
+              />
+            ))}
+          </Fragment>
+        );
+      })}
     </ol>
   );
 });
 
-/** The ordered stream of saved messages. It announces nothing on its own. */
-export function MessageStream(props: Readonly<{ messages: ShownMessage[]; loaded: boolean }>) {
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const stream = useStreamEnd(props.messages.length, props.loaded);
-  const empty = props.loaded && props.messages.length === 0;
+/** What stands after the last message and its replies, with the one button that can help. */
+function Tail({ messages, replies, readOnly, host }: RepliesShown & { messages: ShownMessage[] }) {
+  const lastId = messages.at(-1)?.id;
+  const line = tailLine(replies, lastId, readOnly);
+  if (line === undefined) return null;
+  const reloading = replies.load.kind === "failed" && replies.load.reloading;
   return (
-    <div ref={stream} className={styles["stream"]} data-conversation-stream="">
-      {empty ? (
-        <div className={styles["empty"]}>
-          <p className={styles["emptyTitle"]}>No messages yet</p>
-          <p className={styles["emptyText"]}>Messages you save stay on this computer.</p>
-        </div>
-      ) : null}
-      <MessageList
-        messages={props.messages}
-        today={localDayKey(new Date(), timeZone)}
-        timeZone={timeZone}
+    <div className={styles["tail"]}>
+      <LineView
+        // Another line is another alert.
+        key={line.title}
+        line={line}
+        host={host}
+        waits={reloading}
+        messageId={lastId}
+        attemptId={undefined}
       />
     </div>
   );
 }
 
-/** The composer: a labelled field and the one Save button. Ctrl+Enter saves. */
+/** The ordered stream of saved messages and replies. Only the alerts in it announce themselves. */
+export function MessageStream(
+  props: RepliesShown & Readonly<{ messages: ShownMessage[]; loaded: boolean }>,
+) {
+  const { messages, replies, readOnly, host } = props;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { stream, onScroll } = useStreamEnd(messages.length, props.loaded, replies);
+  const empty = props.loaded && messages.length === 0;
+  return (
+    <div ref={stream} className={styles["stream"]} data-conversation-stream="" onScroll={onScroll}>
+      {empty ? (
+        <div className={styles["empty"]}>
+          <p className={styles["emptyTitle"]}>No messages yet</p>
+          <p className={styles["emptyText"]}>
+            Messages are saved on this computer and sent to Claude.
+          </p>
+        </div>
+      ) : null}
+      <MessageList
+        messages={messages}
+        today={localDayKey(new Date(), timeZone)}
+        timeZone={timeZone}
+        replies={replies}
+        readOnly={readOnly}
+        host={host}
+      />
+      <Tail messages={messages} replies={replies} readOnly={readOnly} host={host} />
+    </div>
+  );
+}
+
+/** The composer: a labelled field and the one Send button. Ctrl+Enter sends. */
 export function Composer(
   props: Readonly<{
     text: string;
@@ -86,6 +128,8 @@ export function Composer(
     describedBy: string | undefined;
     /** Save's own visible reason, when it has one (decisions log §54). */
     reason: string | undefined;
+    /** What a reply makes Send wait for, under the field. */
+    replyReason: string | undefined;
     /** The field's hint; a read-only Project has none, its Read only line explains. */
     placeholder: string | undefined;
     composer: RefObject<HTMLTextAreaElement | null>;
@@ -130,10 +174,18 @@ export function Composer(
             aria-describedby={props.describedBy}
             onClick={props.onSave}
           >
-            {props.pending ? "Saving…" : "Save locally"}
+            {props.pending ? "Sending…" : "Send"}
           </button>
         </div>
       </div>
+      {props.replyReason === undefined ? null : (
+        <p
+          id="conversation-reply-reason"
+          className={`${styles["reason"]} ${styles["replyReason"]}`}
+        >
+          {props.replyReason}
+        </p>
+      )}
     </div>
   );
 }

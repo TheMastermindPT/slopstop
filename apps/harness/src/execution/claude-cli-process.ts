@@ -1,4 +1,5 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -42,21 +43,30 @@ type Child = ChildProcessByStdio<Writable, Readable, null>;
 /** How long a program that has answered may take to end by itself. */
 const goodbyeMs = 1_000;
 
-/** Prepares the app's own folder for a session: an empty place to work in, and the prompt. */
-const prepareFolder = (opening: ClaudeProcessOpening) =>
-  Effect.tryPromise({
-    try: async () => {
-      const home = path.join(opening.storageRoot, "claude");
-      const folder = path.join(home, "work");
-      const promptFile = path.join(home, "system-prompt.txt");
+/**
+ * Prepares the app's own folder for a session: an empty place to work in, and the prompt. The
+ * prompt's file belongs to this session alone: a preparation that is given up may still write, and
+ * must not change what the next session reads.
+ */
+const prepareFolder = Effect.fn("prepareClaudeFolder")(function* (opening: ClaudeProcessOpening) {
+  const home = path.join(opening.storageRoot, "claude");
+  const folder = path.join(home, "work");
+  const promptFile = path.join(home, `system-prompt-${randomUUID()}.txt`);
+  yield* Effect.addFinalizer(() =>
+    // A file that stays behind holds no more than the fixed prompt and the Project's name.
+    Effect.ignore(Effect.tryPromise(() => rm(promptFile, { force: true }))),
+  );
+  yield* Effect.tryPromise({
+    try: async (signal) => {
       await mkdir(folder, { recursive: true });
       for (const entry of await readdir(folder))
         await rm(path.join(folder, entry), { recursive: true, force: true });
-      await writeFile(promptFile, opening.systemPrompt, "utf8");
-      return { folder, promptFile };
+      await writeFile(promptFile, opening.systemPrompt, { encoding: "utf8", signal });
     },
     catch: (cause) => new ClaudeNotStarted({ reason: "folder", cause }),
   });
+  return { folder, promptFile };
+});
 
 const startChild = (
   opening: ClaudeProcessOpening,

@@ -443,7 +443,7 @@ it("passes on the repository's own configs and anchors", () => {
   expect(checkStrykerRanges({ root: repository })).toEqual({
     ok: true,
     configs: [
-      { config: "stryker.config.json", ranges: 22, wholeFiles: 35 },
+      { config: "stryker.config.json", ranges: 22, wholeFiles: 44 },
       { config: "stryker.conversation.config.json", ranges: 0, wholeFiles: 7 },
       { config: "stryker.desktop-s6.config.json", ranges: 7, wholeFiles: 6 },
       { config: "stryker.desktop-s7.config.json", ranges: 6, wholeFiles: 3 },
@@ -454,6 +454,7 @@ it("passes on the repository's own configs and anchors", () => {
       { config: "stryker.port-foundation.config.json", ranges: 11, wholeFiles: 5 },
       { config: "stryker.project-storage-desktop.config.json", ranges: 0, wholeFiles: 4 },
       { config: "stryker.project-storage.config.json", ranges: 28, wholeFiles: 18 },
+      { config: "stryker.reply.config.json", ranges: 0, wholeFiles: 11 },
       { config: "stryker.shell.config.json", ranges: 2, wholeFiles: 13 },
       { config: "stryker.stryker-ranges.config.json", ranges: 0, wholeFiles: 1 },
     ],

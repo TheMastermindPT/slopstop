@@ -39,7 +39,7 @@ export type ReplyEntry = {
   end: ShownEnd | null;
   /** Whether its start is stored. */
   readonly answer: Deferred.Deferred<ReplyStartAnswer, ReplyStorageFailure>;
-  stopAsked: boolean;
+  /** Completes when the reply must stop. */
   readonly stop: Deferred.Deferred<void>;
   /** Completes when its Project is being left. */
   readonly leaving: Deferred.Deferred<void>;
@@ -68,7 +68,6 @@ function newEntry(
     toStore: undefined,
     end: null,
     answer: Deferred.makeUnsafe(),
-    stopAsked: false,
     stop: Deferred.makeUnsafe(),
     leaving: Deferred.makeUnsafe(),
     done: Deferred.makeUnsafe(),
@@ -122,7 +121,6 @@ export function createReplyRegister() {
       Deferred.doneUnsafe(entry.done, Effect.void);
     },
     askToStop: (entry: ReplyEntry) => {
-      entry.stopAsked = true;
       Deferred.doneUnsafe(entry.stop, Effect.void);
     },
     /**
@@ -160,10 +158,14 @@ export function createReplyRegister() {
         yield* Deferred.await(entry.changed);
       }
     }),
-    /** A reply that is stored as unfinished, with what this process knows about it. */
+    /**
+     * A stored reply with what this process knows about it: that it runs, or that its end is not
+     * confirmed. An end that is only held here holds the next start back, whatever is stored.
+     */
     known: (reply: ListedReply): ListedReply => {
       const entry = entries.get(reply.attemptId);
-      if (reply.state.state !== "unfinished" || entry === undefined) return reply;
+      if (entry === undefined) return reply;
+      if (reply.state.state !== "unfinished" && entry.phase !== "unsaved") return reply;
       if (entry.phase === "uncertain" || entry.end?.state === "replaced") return reply;
       return { ...reply, text: "", whole: false, state: entry.end ?? { state: "running" } };
     },

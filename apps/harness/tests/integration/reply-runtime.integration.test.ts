@@ -22,6 +22,7 @@ import {
   inReplyRuntime,
   projectA,
   projectB,
+  type ReplyRuntime,
   soon,
 } from "./reply-runtime-fixture.js";
 
@@ -215,7 +216,10 @@ it("B7: only the last message, one reply at a time", { timeout }, () =>
   }),
 );
 
-it("B7, B20: read-only, no reply starts and an unfinished one is left", { timeout }, () =>
+/** A second harness beside the Writer is shown only on Windows, as for the conversation itself. */
+const onWindows = it.runIf(process.platform === "win32");
+
+onWindows("B7, B20: read-only, no reply starts and an unfinished one is left", { timeout }, () =>
   inReplyRuntime(async (writer, root) => {
     const { message, attempt } = await running(writer);
     await inNextRuntime(root, async (reader) => {
@@ -258,6 +262,66 @@ it("B8: a failed reply can be tried again, and both stay", { timeout }, () =>
   }),
 );
 
+/** A finished reply to "Hello", which says "Hel" and then `text`, and the message after it. */
+async function answered(runtime: ReplyRuntime, text: string) {
+  const { target, attempt, session } = await running(runtime);
+  session.say(piece(text), resultLine());
+  await runtime.ending(target, attempt);
+  const message = await runtime.say(target, "And now?", 1);
+  return { target, message, attempt };
+}
+
+it("B10: Claude gets the earlier message and its reply, in order", { timeout }, () =>
+  inReplyRuntime(async (runtime) => {
+    const { target, message } = await answered(runtime, "p");
+    const attempt = randomUUID();
+    expect(await runtime.start(target, message, attempt)).toMatchObject({ olderOmitted: false });
+    expect((await runtime.claude.session(1)).asked()).toEqual({
+      earlier: [
+        { author: "person", text: "Hello" },
+        { author: "claude", text: "Help" },
+      ],
+      message: "And now?",
+    });
+  }),
+);
+
+it("B9: what is left out is said at once, and after a restart", { timeout }, () =>
+  inReplyRuntime(async (runtime, root) => {
+    const { target, message } = await answered(runtime, "x".repeat(128 * 1024));
+    expect(await runtime.start(target, message, randomUUID())).toMatchObject({
+      status: "started",
+      olderOmitted: true,
+    });
+    expect((await runtime.claude.session(1)).asked()).toEqual({ earlier: [], message: "And now?" });
+    await runtime.stop();
+    await inNextRuntime(root, async (next) => {
+      const { replies } = await next.list(await next.open(projectA));
+      expect(replies).toMatchObject([{ olderOmitted: false }, { olderOmitted: true }]);
+    });
+  }),
+);
+
+it("B22: a long stored reply is read in parts, and ends with the last one", { timeout }, () =>
+  inReplyRuntime(async (runtime, root) => {
+    // The first answer's limit of 256 KiB falls inside an emoji.
+    const long = `l${"😀".repeat(100_000)}o`;
+    const { attempt } = await answered(runtime, long);
+    await runtime.stop();
+    await inNextRuntime(root, async (next) => {
+      const target = await next.open(projectA);
+      const first = await next.text(target, attempt);
+      expect(first).toMatchObject({ status: "text", position: 0, end: null });
+      // No half character: writing it as bytes and reading it back changes nothing.
+      const text = String(first["text"]);
+      expect(Buffer.from(text, "utf8").toString("utf8") === text).toBe(true);
+      const whole = await next.ending(target, attempt);
+      expect(whole).toMatchObject({ end: { state: "complete", ...saved } });
+      expect(Reflect.get(whole, "text") === `Hel${long}`).toBe(true);
+    });
+  }),
+);
+
 it("B13: a program that is not there is a failed reply, with its code", { timeout }, () =>
   inReplyRuntime(async (runtime) => {
     runtime.claude.unavailable = "cli-not-found";
@@ -295,7 +359,10 @@ it("B26: no log line and no record holds what was said or the account", { timeou
     await runtime.ending(target, attempt);
     const logged = JSON.stringify(runtime.claude.logged);
     expect(logged).toContain("session-lost");
-    for (const secret of [fakeEmail, "Hello", "secret", root.slice(3)])
+    // As the path stands in JSON, where each backslash is written twice.
+    const folder = JSON.stringify(root).slice(1, -1);
+    expect(JSON.stringify([{ path: `${root}\\x` }])).toContain(folder);
+    for (const secret of [fakeEmail, "Hello", "secret", folder])
       expect(logged).not.toContain(secret);
     const [row] = attemptRows(root);
     expect(JSON.stringify([row?.["start_record"], row?.["end_record"]])).not.toContain(fakeEmail);

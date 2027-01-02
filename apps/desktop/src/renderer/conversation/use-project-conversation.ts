@@ -8,6 +8,7 @@ import {
   useConversationLoad,
 } from "./use-conversation-load.js";
 import { useConversationSave } from "./use-conversation-save.js";
+import { useReplies } from "./use-replies.js";
 
 export type { ConversationActivation, ShownMessage };
 
@@ -51,7 +52,7 @@ function useSavedRow(outcome: SaveOutcome, setMessages: Dispatch<SetStateAction<
 }
 
 /**
- * Loading and saving one activation's conversation. The draft, save identity, revision and last
+ * Loading and saving one activation's conversation, with its replies. The draft, save identity, revision and last
  * outcome live in the workspace's per-Project memory, so a remount inside one activation keeps a
  * pending save and its late result.
  */
@@ -64,6 +65,7 @@ export function useProjectConversation(activation: ConversationActivation) {
   const memory = useSyncExternalStore(store.subscribe, () => store.get(activation.projectId));
   const loaded = useConversationLoad({ store, activation, composer, reloadButton, noticeTitle });
   useSavedRow(memory.outcome, loaded.setMessages);
+  const answers = useReplies(activation);
   const saving = useConversationSave({
     store,
     activation,
@@ -71,6 +73,8 @@ export function useProjectConversation(activation: ConversationActivation) {
     saveButton,
     load: loaded.load,
     refresh: loaded.refresh,
+    replies: answers.now,
+    askFor: answers.askFor,
   });
   // The new row shows in the same render as "Saved", so the stream scrolls in that frame.
   const row = newRow(memory.outcome);
@@ -87,6 +91,8 @@ export function useProjectConversation(activation: ConversationActivation) {
     save: saving.save,
     tryAgain: saving.tryAgain,
     retry: loaded.retry,
+    replies: answers.replies,
+    press: answers.press,
     composer,
     saveButton,
     reloadButton,

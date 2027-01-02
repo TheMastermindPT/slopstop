@@ -470,7 +470,7 @@ describe("the unsaved message in the question", () => {
     });
     await page.openProject("chess");
     await write(page, "Draft");
-    await page.press("Save locally");
+    await page.press("Send");
     await page.askRemoval("chess");
     expect(questionLines()).toEqual([closingLine, ...today, draftLine]);
     await save.give(

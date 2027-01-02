@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   CanonicalDatabaseLineageIdSchema,
+  type CanonicalProjectActivationResult,
   createProjectListCommand,
   createProjectReplyReadCommand,
   createProjectReplySaveCommand,
@@ -21,7 +22,7 @@ import { expect } from "vitest";
 import type { ConversationStorageFailure } from "../../src/conversation/conversation-errors.js";
 import { type ClaudeProcess, ClaudeUnavailable } from "../../src/execution/claude-cli-process.js";
 import type { ClaudeProcessEvent } from "../../src/execution/claude-session.js";
-import type { ReplyOwner } from "../../src/execution/reply-contract.js";
+import type { ReplyOwner, ReplyOwnerDependencies } from "../../src/execution/reply-contract.js";
 import { createReplyOwner } from "../../src/execution/reply-owner.js";
 import { interruptedResult, messageStart, openingReport, piece } from "./claude-session-lines.js";
 import { openReadOnlyClient } from "./conversation-writer-fixture.js";
@@ -84,6 +85,14 @@ function scriptedClaude() {
     sessions,
     stubborn: false,
     unavailable: undefined as ClaudeUnavailable["code"] | undefined,
+    /** While it waits, no session is opened: as a search of the program on a slow drive. */
+    opening: undefined as (() => Promise<void>) | undefined,
+    /** While it waits, a program is being started, which nothing can interrupt. */
+    starting: undefined as (() => Promise<void>) | undefined,
+    /** A real program in the place of the scripted sessions. */
+    program: undefined as ReplyOwnerDependencies["openSession"] | undefined,
+    /** The answer to a switch whose target cannot be opened. */
+    refusedTarget: undefined as CanonicalProjectActivationResult | undefined,
     /** Fails the next readings of the Project's name. */
     nameFailures: [] as ConversationStorageFailure[],
     logged: [] as unknown[],
@@ -107,20 +116,28 @@ function scriptedClaude() {
           return failure === undefined ? Effect.succeed("shop") : Effect.fail(failure);
         }),
       openSession: (systemPrompt) =>
-        Effect.acquireRelease(
-          Effect.suspend(() => {
-            if (claude.unavailable !== undefined)
-              return Effect.fail(new ClaudeUnavailable({ code: claude.unavailable }));
-            const opened = scriptedSession(systemPrompt, () => claude.stubborn);
-            sessions.push(opened.session);
-            return Effect.succeed(opened);
-          }),
-          ({ session }) =>
-            Effect.sync(() => {
-              session.ended = true;
-            }),
-        ).pipe(Effect.map(({ process }) => process)),
+        claude.program?.(systemPrompt) ??
+        Effect.promise(async () => claude.opening?.()).pipe(
+          Effect.andThen(scriptedOpening(systemPrompt)),
+        ),
     });
+  const scriptedOpening = (systemPrompt: string) =>
+    Effect.acquireRelease(
+      Effect.suspend(() => {
+        if (claude.unavailable !== undefined)
+          return Effect.fail(new ClaudeUnavailable({ code: claude.unavailable }));
+        const opened = scriptedSession(systemPrompt, () => claude.stubborn);
+        sessions.push(opened.session);
+        return Effect.as(
+          Effect.promise(async () => claude.starting?.()),
+          opened,
+        );
+      }),
+      ({ session }) =>
+        Effect.sync(() => {
+          session.ended = true;
+        }),
+    ).pipe(Effect.map(({ process }) => process));
   return { claude, owner };
 }
 
@@ -184,7 +201,11 @@ type Payload = Readonly<Record<string, unknown>>;
 function startReplyRuntime(root: string) {
   const { claude, owner } = scriptedClaude();
   const scope = Effect.runSync(Scope.make());
-  const runtime = startComposedConversationRuntime(root, owner(scope));
+  const runtime = startComposedConversationRuntime(
+    root,
+    owner(scope),
+    async () => claude.refusedTarget,
+  );
   const payload = async (command: Parameters<typeof runtime.send>[0]): Promise<Payload> => {
     const answer = await runtime.send(command);
     return { ...Object(answer.payload) };

@@ -2,10 +2,16 @@ import type { ProjectConversationReadResult } from "@slopstop/protocol";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationMemoryStore } from "./conversation-memory.js";
 import { canReload, type LoadFailure } from "./load-notice.js";
+import type { ShownReply } from "./reply-view.js";
 import { outcomeOnReturn } from "./save-outcome.js";
 
 /** One shown message: what the stream lists. */
-export type ShownMessage = Readonly<{ id: string; cursor: number; text: string; savedAt: string }>;
+export type ShownMessage = Readonly<{
+  id: ShownReply["messageId"];
+  cursor: number;
+  text: string;
+  savedAt: string;
+}>;
 
 /** The activation the region loads and saves for, and whether it may write. */
 export type ConversationActivation = Readonly<{

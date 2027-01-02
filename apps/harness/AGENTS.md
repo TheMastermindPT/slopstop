@@ -34,7 +34,9 @@ The transport-independent harness runtime: one utility process that decodes the 
 ```ts
 class ProcessClock extends Context.Service<ProcessClock, UtcClock>()("slopstop/harness/ProcessClock") {}
 const harnessServicesLayer = canonicalProjectsLayer.pipe(
-  Layer.provideMerge(Layer.mergeAll(projectStorageLayer, projectRegistrationLayer)),
+  Layer.provideMerge(
+    Layer.mergeAll(projectStorageLayer, projectRegistrationLayer, claudeRepliesLayer),
+  ),
   Layer.provideMerge(applicationDatabaseLayer), /* ... */);
 ```
 
@@ -51,10 +53,10 @@ Every result is built through `decodeStrict(ResultSchema, {...fields, request})`
 ## Replies (One Owner, Never Admitted Work)
 
 - The start is stored before Claude's program runs; a start that is not stored, or not confirmed, runs nothing. The end is stored once; while it is not, the register keeps the text and no new reply starts in that Project.
-- A release tells the owner to stop first (`replies.leave`) and only then waits for admitted work, so a switch never waits for a whole reply. Asking for a reply, its running text and a stop are not admitted work.
+- A release tells the owner to stop first (`replies.leave`) and only then waits for admitted work, so a switch never waits for a whole reply. A stop also ends the search and the opening of Claude's program: then nothing is started. Asking for a reply, its running text and a stop are not admitted work.
 - At an opening for writing, and again before each start, the attempts that nothing runs are ended as `interrupted`.
 - Text of a conversation is data: it goes to Claude as JSON behind a fixed sentence, never raw.
-- No test may find the person's own Claude: a Vitest configuration that runs reply tests calls `sealClaudeSearch()` (today `vitest.config.ts` and `vitest.integration.config.ts`), and so must any new one, for mutation too.
+- No test may find the person's own Claude: a Vitest configuration that runs reply tests calls `sealClaudeSearch()` (today `vitest.config.ts`, `vitest.integration.config.ts` and `vitest.reply-mutation.config.ts`), and so must any new one, for mutation too.
 
 ## Critical Invariants and Boundaries
 

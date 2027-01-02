@@ -3,6 +3,7 @@ import {
   type ProjectConversationSaveResult,
   projectConversationDiagnostics,
 } from "@slopstop/protocol";
+import { type Replies, replyBlock } from "./reply-view.js";
 
 /** A save's answer: the harness result, or a preload call that rejected (IPC failure or decode). */
 export type SaveAnswer = ProjectConversationSaveResult | Readonly<{ status: "rejected-call" }>;
@@ -53,20 +54,21 @@ type PressState = Readonly<{
   load: Readonly<{ kind: "loading" | "loaded" | "failed" }>;
   readOnly: boolean;
   outcome: SaveOutcome;
+  replies: Replies;
 }>;
 
-/** What stands in the way of any press, highest first. */
-function pressBlock(state: PressState) {
+/** What stands in the way of any press that sends or asks, highest first. */
+export function pressBlock(state: PressState) {
   if (state.load.kind !== "loaded") return "not-loaded";
   if (state.readOnly) return "read-only";
-  return state.outcome.kind === "pending" ? "saving" : undefined;
+  return state.outcome.kind === "pending" ? "saving" : replyBlock(state.replies);
 }
 
 export type SendState = PressState & Readonly<{ text: string }>;
 
 /**
  * Why the draft may not be sent, highest first (G10, G11); `undefined` when it may. The one rule
- * behind the Save button and every press that saves.
+ * behind the Send button and every press that sends.
  */
 export function sendBlock(state: SendState) {
   const refused = conversationTextProblem(state.text) !== undefined;
@@ -91,7 +93,7 @@ function answerLine(answer: SaveAnswer): StatusLine {
     case "conflict":
       return {
         tone: "plain",
-        title: "The conversation changed and was reloaded. Save again to add your message.",
+        title: "The conversation changed and was reloaded. Send again to add your message.",
         tryAgain: false,
       };
     case "rejected-call":

@@ -8,6 +8,7 @@
 
 /* One centred column for messages, notices, status rows and the composer (ui-ux C1). */
 .messages,
+.tail,
 .empty,
 .notice,
 .statusRow,
@@ -23,6 +24,10 @@
   margin-block: 0;
   padding: 0;
   list-style: none;
+}
+
+.tail {
+  margin-top: var(--space-3);
 }
 
 /* The plate's border matches its fill, so it is invisible here and drawn under forced colours (C11). */
@@ -131,7 +136,20 @@
   padding-bottom: var(--space-5);
 }
 
-/* Save inside the field, bottom right; its reason, when it has one, sits to its left. */
+/*
+ * Its one line, clear of the field's ring, takes the place of the 20px under the field: 8 and 16,
+ * less 4. So the field does not move when a reply begins or ends.
+ */
+.composer:has(.replyReason) {
+  padding-bottom: 0;
+}
+
+.composer .replyReason {
+  margin-block: var(--space-2) calc(-1 * var(--space-1));
+  padding-inline: var(--space-4);
+}
+
+/* Send inside the field, bottom right; its reason, when it has one, sits to its left. */
 .composerBar {
   display: flex;
   align-items: center;
@@ -279,8 +297,12 @@
   color: var(--ink-muted);
 }
 
-/* While a load notice is on screen the status row stays announced but is visually hidden (D2). */
-.statusRow[data-concealed="true"] {
+/*
+ * While a load notice is on screen the status row stays announced but is visually hidden (D2). What
+ * is said of a reply is on the screen already, at the reply.
+ */
+.statusRow[data-concealed="true"],
+.spoken {
   position: absolute;
   width: 1px;
   height: 1px;

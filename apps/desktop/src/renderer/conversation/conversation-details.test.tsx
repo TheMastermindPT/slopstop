@@ -280,7 +280,7 @@ describe("CNV-B32 G26: Try again and Save's reason when the conversation is load
     const { user } = renderWindow({});
     const view = await openProject(user);
     await waitFor(() => expect(view.region.getByText("No messages yet")).toBeTruthy());
-    expect(view.region.queryByText("Saving is off until the conversation loads.")).toBeNull();
+    expect(view.region.queryByText("Sending is off until the conversation loads.")).toBeNull();
     expect(document.getElementById("conversation-save-reason")).toBeNull();
   });
 });

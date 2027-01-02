@@ -10,7 +10,7 @@ import { App } from "../app.js";
 import { exposeApi, readyApi } from "../test-api.js";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
-const note = "No model is connected yet. Messages are saved on this computer.";
+const note = "Claude knows this conversation and the Project's name. It has not read the code.";
 const placeholder =
   "Project identity and local Storage are connected. Conversation and repository registration controls are not available in this view yet.";
 

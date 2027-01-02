@@ -16,10 +16,12 @@ import { vi } from "vitest";
 import type { SlopStopApi } from "../../shared/desktop-api.js";
 import { App } from "../app.js";
 import { exposeApi, readyApi } from "../test-api.js";
+import type { ReplyApi } from "./reply-store.js";
 
 export const projectA = "11111111-1111-4111-8111-111111111111";
 export const projectB = "22222222-2222-4222-8222-222222222222";
-export const note = "No model is connected yet. Messages are saved on this computer.";
+export const note =
+  "Claude knows this conversation and the Project's name. It has not read the code.";
 
 /** A promise the test settles by hand, so a read or a save can stay pending. */
 export function gate<T>() {
@@ -112,10 +114,28 @@ export function savedAnswer(
   });
 }
 
+/** No reply is stored, and each one that starts ends at once. `reply-fake.ts` has the longer play. */
+const answeredAtOnce: Pick<ReplyApi, "readReplies" | "startReply"> = {
+  readReplies: async (request) =>
+    request.kind === "list"
+      ? { status: "replies", request, replies: [], more: false }
+      : {
+          status: "text",
+          request,
+          attemptId: request.attemptId,
+          position: 0,
+          text: "Hi.",
+          end: { state: "complete", unsaved: null },
+        },
+  startReply: async (request) => ({ status: "started", request, olderOmitted: false }),
+};
+
 type Handlers = Readonly<{
   read?: (request: ProjectConversationReadRequest) => Promise<ProjectConversationReadResult>;
   save?: (request: ProjectConversationSaveRequest) => Promise<ProjectConversationSaveResult>;
   activate?: (request: { projectId: string }) => Promise<unknown>;
+  /** By default each saved message is answered at once. */
+  replies?: Partial<ReplyApi>;
   subscribeHarnessStatus?: SlopStopApi["subscribeHarnessStatus"];
 }>;
 
@@ -150,6 +170,8 @@ export function renderWindow(
       }),
       readConversation: read,
       saveConversationMessage: save,
+      ...answeredAtOnce,
+      ...handlers.replies,
       ...(handlers.subscribeHarnessStatus === undefined
         ? {}
         : { subscribeHarnessStatus: handlers.subscribeHarnessStatus }),
@@ -178,15 +200,22 @@ export async function openProject(
 /** The Conversation controls, by the speech table's names. */
 export function controls() {
   const region = within(screen.getByRole("region", { name: "Project workspace" }));
+  const itemsOf = (author: string) =>
+    region
+      .queryAllByRole("listitem")
+      .map((item) => item.textContent ?? "")
+      .filter((text) => text.startsWith(author));
   return {
     region,
     composer: () => region.getByRole("textbox", { name: "Message" }),
-    save: () => region.getByRole("button", { name: /^(Save locally|Saving…)$/ }),
+    save: () => region.getByRole("button", { name: /^(Send|Sending…)$/ }),
     status: () => {
       const slot = document.getElementById("conversation-status");
       if (slot === null) throw new Error("No status slot");
       return slot;
     },
-    messages: () => region.queryAllByRole("listitem").map((item) => item.textContent ?? ""),
+    /** What the person wrote; `replies` is what came back. */
+    messages: () => itemsOf("You"),
+    replies: () => itemsOf("Claude"),
   };
 }

@@ -1,29 +1,36 @@
 import { projectConversationDiagnostics } from "@slopstop/protocol";
+import { useMemo } from "react";
 import { RunaIcon } from "../icons/runa-icon.js";
 import { workHeading } from "../shell/focus-headings.js";
 import theme from "../theme/seixo.module.css";
 import { Composer, MessageStream } from "./conversation-parts.js";
+import partStyles from "./conversation-parts.module.css";
 import styles from "./conversation-region.module.css";
 import { isBrokenLoad, LoadNotice, loadFailureTitle } from "./load-notice.js";
-import { outcomeLine, type StatusLine, sendBlock, statusSlot } from "./save-outcome.js";
+import { sendReasons, spokenLine } from "./reply-lines.js";
+import { type Replies, replyBlock } from "./reply-view.js";
+import { outcomeLine, pressBlock, type StatusLine, sendBlock, statusSlot } from "./save-outcome.js";
 import { OutcomeAlert, StatusSlot, TryAgain } from "./status-row.js";
 import { type ConversationActivation, useProjectConversation } from "./use-project-conversation.js";
 
-/** The note the region shows while no model exists (decisions §4). */
-const noModelNote = "No model is connected yet. Messages are saved on this computer.";
+/** What Claude knows, above every conversation. */
+const claudeKnows =
+  "Claude knows this conversation and the Project's name. It has not read the code.";
 
 type Conversation = ReturnType<typeof useProjectConversation>;
 
 /**
- * What the composer and the status slot show: Save is unavailable while {@link sendBlock} gives a
+ * What the composer and the status slot show: Send is unavailable while {@link sendBlock} gives a
  * reason, and is described by the visible one (G26).
  */
 function composerState(conversation: Conversation, readOnly: boolean) {
   const pending = conversation.outcome.kind === "pending";
   const overLimit = conversation.textProblem === "too-large";
+  const loadFailed = conversation.load.kind === "failed";
+  const replyReason = loadFailed || readOnly ? undefined : replyReasonOf(conversation.replies);
   // One condition decides Try again and its wording (deep review I3, re-review Q1): a read-write
   // draft that still keeps its save identity, outside a failed load that conceals the button.
-  const resendable = !readOnly && conversation.resendable && conversation.load.kind !== "failed";
+  const resendable = !readOnly && conversation.resendable && !loadFailed;
   const kept = outcomeLine(conversation.outcome, !resendable);
   return {
     pending,
@@ -33,12 +40,20 @@ function composerState(conversation: Conversation, readOnly: boolean) {
     line: slotLine(conversation, kept),
     readOnly: pending || readOnly,
     unavailable: sendBlock({ ...conversation, readOnly }) !== undefined,
-    describedBy: describedBy(
-      conversation.load.kind === "failed",
+    replyReason,
+    describedBy: describedBy({
+      failed: loadFailed,
       readOnly,
-      overLimit || conversation.loadingShown,
-    ),
+      reply: replyReason !== undefined,
+      status: overLimit || conversation.loadingShown,
+    }),
   };
+}
+
+/** Why Send waits for a reply; while the replies load nothing is said. */
+function replyReasonOf(replies: Replies) {
+  const block = replyBlock(replies);
+  return block === undefined || block === "replies-loading" ? undefined : sendReasons[block];
 }
 
 /** The status slot's line for the region's current state (G26 precedence). */
@@ -57,17 +72,23 @@ function slotLine(conversation: Conversation, kept: StatusLine | undefined) {
 /** The composer's hint; a read-only Project has none (Pedro's decision, ui-ux review 2). */
 const writeHint = "Write a message";
 
-/** Save's reason while the conversation has not loaded (decisions log §54). */
-const notLoadedReason = "Saving is off until the conversation loads.";
+/** Send's reason while the conversation has not loaded (decisions log §54). */
+const notLoadedReason = "Sending is off until the conversation loads.";
 
-/** The visible reason that describes an unavailable Save, highest first. */
-function describedBy(failed: boolean, readOnly: boolean, statusDescribes: boolean) {
-  if (failed) return "conversation-save-reason";
-  if (readOnly) return "conversation-read-only";
-  return statusDescribes ? "conversation-status" : undefined;
+/** The visible reasons that describe an unavailable Send; the first two each stand alone. */
+function describedBy(
+  reasons: Readonly<{ failed: boolean; readOnly: boolean; reply: boolean; status: boolean }>,
+) {
+  if (reasons.failed) return "conversation-save-reason";
+  if (reasons.readOnly) return "conversation-read-only";
+  const ids = [
+    ...(reasons.reply ? ["conversation-reply-reason"] : []),
+    ...(reasons.status ? ["conversation-status"] : []),
+  ];
+  return ids.length === 0 ? undefined : ids.join(" ");
 }
 
-/** The read-only reason under the note; Save and the field are described by this line alone. */
+/** The read-only reason under the note; Send and the field are described by this line alone. */
 function ReadOnlyLine() {
   return (
     <p id="conversation-read-only" className={styles["context"]}>
@@ -82,7 +103,12 @@ export function ConversationRegion(
   props: Readonly<{ name: string; access: string; activation: ConversationActivation }>,
 ) {
   const conversation = useProjectConversation(props.activation);
-  const state = composerState(conversation, props.activation.readOnly);
+  const { readOnly } = props.activation;
+  const state = composerState(conversation, readOnly);
+  const { composer, press, replies } = conversation;
+  // A new message on its way, or a reply that is not settled, comes before another reply.
+  const asksWait = pressBlock({ ...conversation, readOnly }) !== undefined;
+  const host = useMemo(() => ({ asksWait, onPress: press, composer }), [asksWait, press, composer]);
   return (
     <div className={`${theme["seixo"]} ${styles["region"]}`} data-conversation-region="">
       <header className={styles["regionHeader"]}>
@@ -94,9 +120,9 @@ export function ConversationRegion(
       </header>
       <p className={styles["context"]}>
         <RunaIcon name="info" />
-        {noModelNote}
+        {claudeKnows}
       </p>
-      {props.activation.readOnly ? <ReadOnlyLine /> : null}
+      {readOnly ? <ReadOnlyLine /> : null}
       <div className={styles["body"]}>
         {conversation.load.kind === "failed" ? (
           <LoadNotice
@@ -110,9 +136,15 @@ export function ConversationRegion(
           <MessageStream
             messages={conversation.messages}
             loaded={conversation.load.kind === "loaded"}
+            replies={replies}
+            readOnly={readOnly}
+            host={host}
           />
         )}
       </div>
+      <p id="conversation-reply-status" className={partStyles["spoken"]} aria-live="polite">
+        {spokenLine(replies)}
+      </p>
       <Composer
         text={conversation.text}
         pending={state.pending}
@@ -121,8 +153,9 @@ export function ConversationRegion(
         invalid={state.overLimit}
         describedBy={state.describedBy}
         reason={conversation.load.kind === "failed" ? notLoadedReason : undefined}
-        placeholder={props.activation.readOnly ? undefined : writeHint}
-        composer={conversation.composer}
+        replyReason={state.replyReason}
+        placeholder={readOnly ? undefined : writeHint}
+        composer={composer}
         saveButton={conversation.saveButton}
         onText={conversation.setText}
         onSave={() => void conversation.save()}
@@ -133,10 +166,7 @@ export function ConversationRegion(
         concealed={conversation.load.kind === "failed"}
         tryAgain={
           state.tryAgain ? (
-            <TryAgain
-              unavailable={conversation.load.kind !== "loaded"}
-              onTryAgain={() => void conversation.tryAgain()}
-            />
+            <TryAgain unavailable={asksWait} onTryAgain={() => void conversation.tryAgain()} />
           ) : null
         }
       />

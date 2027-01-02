@@ -68,7 +68,7 @@ describe("CNV-B18 saves locally and shows Saved only after confirmation", () => 
     const button = view.save();
     expect(button.hasAttribute("disabled")).toBe(false);
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(button.textContent).toBe("Saving…");
+    expect(button.textContent).toBe("Sending…");
     expect((view.composer() as HTMLTextAreaElement).readOnly).toBe(true);
     // A pending save is read-only for a moment, but keeps its placeholder (ui-ux review 2).
     expect((view.composer() as HTMLTextAreaElement).placeholder).toBe("Write a message");
@@ -245,7 +245,9 @@ describe("CNV-B31 reloads all pages on every activation", () => {
     await waitFor(() => expect(document.activeElement).toBe(view.composer()));
     expect(view.region.getByText("No messages yet", { exact: true })).toBeTruthy();
     expect(
-      view.region.getByText("Messages you save stay on this computer.", { exact: true }),
+      view.region.getByText("Messages are saved on this computer and sent to Claude.", {
+        exact: true,
+      }),
     ).toBeTruthy();
   });
 
@@ -545,7 +547,7 @@ describe("CNV-B35 shows a failed load", () => {
     const described = button.getAttribute("aria-describedby");
     // §54: Save's own visible reason replaces the notice title as its description.
     const reason = described === null ? null : document.getElementById(described);
-    expect(reason?.textContent).toBe("Saving is off until the conversation loads.");
+    expect(reason?.textContent).toBe("Sending is off until the conversation loads.");
     expect(reason?.closest("[data-conversation-region]")).not.toBeNull();
     await user.click(button);
     expect(save).not.toHaveBeenCalled();

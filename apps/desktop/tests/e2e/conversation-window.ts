@@ -14,13 +14,20 @@ export function conversation(page: Page) {
   return {
     region,
     composer: region.getByRole("textbox", { name: "Message" }),
-    save: region.getByRole("button", { name: "Save locally" }),
+    save: region.getByRole("button", { name: "Send", exact: true }),
     status: page.locator("#conversation-status"),
     messages: region.getByRole("list", { name: "Messages" }),
     stream: page.locator(streamSelector),
     field: page.locator(fieldSelector),
   };
 }
+
+/**
+ * Waits until the written message may be sent: an earlier message's reply has ended. In a sealed
+ * run each reply fails at once, since no Claude is there.
+ */
+export const readyToSend = (page: Page) =>
+  expect(conversation(page).save).not.toHaveAttribute("aria-disabled", "true");
 
 /**
  * The left edge of each part of the Conversation column that is on screen (ui-ux review 2 D1):
@@ -275,9 +282,12 @@ export type ShownMessage = Readonly<{ text: string | null; savedAt: string | nul
 type RecordedSlot = "ws-progress" | "conversation-status";
 type TextRecord = { texts: string[]; messagesAtSaved: ShownMessage[] | undefined };
 
+/** A message of the person in the list: only these have a time; a reply has none. */
+export const ownMessage = ":scope > li:has(time)";
+
 /** Where a message's parts live: each list item, its text paragraph and its time. */
 const messageParts = {
-  item: `${regionSelector} ol[aria-label="Messages"] > li`,
+  item: `${regionSelector} ol[aria-label="Messages"] > li:has(time)`,
   text: ":scope > p",
   time: "time",
 } as const;

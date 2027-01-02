@@ -1,31 +1,31 @@
 [
   {
     "config": "stryker.config.json",
-    "entry": "apps/harness/src/active-project-coordinator.ts:548-574",
+    "entry": "apps/harness/src/active-project-coordinator.ts:574-607",
     "first": "  const admit = (",
     "last": ""
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/harness/src/active-project-coordinator.ts:757-760",
+    "entry": "apps/harness/src/active-project-coordinator.ts:800-803",
     "first": "      const admission = admit(request, \"command\");",
     "last": "      if (active.access === \"read-only\") return commandFailure(request, \"read-only\");"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/harness/src/active-project-coordinator.ts:767-776",
+    "entry": "apps/harness/src/active-project-coordinator.ts:810-819",
     "first": "    conversationRead: (request) => {",
     "last": "    },"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/harness/src/canonical-project-application.ts:91-102",
+    "entry": "apps/harness/src/canonical-project-application.ts:95-106",
     "first": "    conversationRead: async (request) =>",
     "last": "      ),"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/harness/src/canonical-project-application.ts:108-119",
+    "entry": "apps/harness/src/canonical-project-application.ts:136-147",
     "first": "/** Whether a result echoes the exact request it answers, field by field. */",
     "last": ""
   },
@@ -55,7 +55,7 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/main/project-entry-bridge.ts:187-202",
+    "entry": "apps/desktop/src/main/project-entry-bridge.ts:207-222",
     "first": "    readConversation: run({",
     "last": "    }),"
   },
@@ -73,44 +73,44 @@
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:91-386",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:92-387",
     "first": "const inCentre = (element: Element | null) =>",
     "last": "});"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:488-501",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:490-504",
     "first": "    conversationMemory.newEpoch();",
-    "last": "  }, [ready, attempt, refresh, conversationMemory, learn]);"
+    "last": "  }, [ready, attempt, refresh, conversationMemory, replyStore, learn]);"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:506-547",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:509-550",
     "first": "  function present(result: CanonicalProjectActivationResult, after?: UpdateEnd) {",
     "last": "  }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:576-588",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:579-591",
     "first": "    if (result.status === \"target-result\") {",
     "last": "    }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:656-669",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:659-672",
     "first": "  function tryAgain(projectId: ProjectId, action: CentreAction) {",
     "last": "  }"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:818-832",
+    "entry": "apps/desktop/src/renderer/projects-workspace.tsx:821-837",
     "first": "        <ConversationMemoryProvider value={conversationMemory}>",
     "last": "        </ConversationMemoryProvider>"
   },
   {
     "config": "stryker.config.json",
-    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:43-230",
-    "first": "function Sign({ tone }: Readonly<{ tone: CentreTone }>) {",
+    "entry": "apps/desktop/src/renderer/safe-mode-view.tsx:37-151",
+    "first": "function DatabaseLine(",
     "last": "}"
   },
   {
@@ -175,7 +175,7 @@
   },
   {
     "config": "stryker.desktop-s7.config.json",
-    "entry": "apps/desktop/src/main/project-entry-bridge.ts:83-216",
+    "entry": "apps/desktop/src/main/project-entry-bridge.ts:103-280",
     "first": "function entryFailure<Request, Result>(unavailableAnswer: (request: Request) => Result) {",
     "last": "}"
   },
@@ -211,19 +211,19 @@
   },
   {
     "config": "stryker.desktop-s8.config.json",
-    "entry": "apps/desktop/src/main/harness-supervisor.ts:61-73",
+    "entry": "apps/desktop/src/main/harness-supervisor.ts:65-77",
     "first": "/**",
     "last": "}"
   },
   {
     "config": "stryker.desktop-s8.config.json",
-    "entry": "apps/desktop/src/main/harness-supervisor.ts:178-235",
+    "entry": "apps/desktop/src/main/harness-supervisor.ts:182-239",
     "first": "  // Waits for the child's exit for one grace period, kills it, then waits one more grace",
     "last": "  }"
   },
   {
     "config": "stryker.desktop-s8.config.json",
-    "entry": "apps/desktop/src/main/harness-supervisor.ts:401-437",
+    "entry": "apps/desktop/src/main/harness-supervisor.ts:405-441",
     "first": "  /** Logs the child's output and errors, and registers how to quiet and remove that logging. */",
     "last": "  }"
   },
@@ -301,73 +301,73 @@
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:188-191",
+    "entry": "apps/harness/src/harness-runtime.ts:192-195",
     "first": "    if (storageOutcome.withheld) options.applicationDatabase?.withhold();",
     "last": "      : yield* Effect.suspend(() => startStop(() => options.applicationDatabase?.stop()));"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/process-bootstrap.ts:285-293",
+    "entry": "apps/harness/src/process-bootstrap.ts:296-304",
     "first": "const applicationDatabaseLayer = Layer.effect(",
     "last": ");"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:92-104",
+    "entry": "apps/harness/src/harness-runtime.ts:96-108",
     "first": "function startStop(stop: () => Promise<void> | undefined): Effect.Effect<StopFailures> {",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:111-122",
+    "entry": "apps/harness/src/harness-runtime.ts:115-126",
     "first": "function startEffectStop(",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:182-182",
+    "entry": "apps/harness/src/harness-runtime.ts:186-186",
     "first": "  const listing = startEffectStop(runtime, options.projectListing?.stop);",
     "last": "  const listing = startEffectStop(runtime, options.projectListing?.stop);"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:245-248",
+    "entry": "apps/harness/src/harness-runtime.ts:262-265",
     "first": "  const runtime: HarnessEdgeRunner = options.runtime ?? {",
     "last": "  };"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:339-356",
+    "entry": "apps/harness/src/harness-runtime.ts:356-373",
     "first": "    const sendResult = (result: Parameters<typeof createProjectRegistrationResultEvent>[1]) =>",
     "last": "  };"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/harness-runtime.ts:432-455",
+    "entry": "apps/harness/src/harness-runtime.ts:483-506",
     "first": "  return () => {",
     "last": "  };"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/process-bootstrap.ts:59-71",
+    "entry": "apps/harness/src/process-bootstrap.ts:66-78",
     "first": "const HARNESS_RUNTIME_DISPOSE_DEADLINE_MS = 500;",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/process-bootstrap.ts:73-78",
+    "entry": "apps/harness/src/process-bootstrap.ts:80-85",
     "first": "type CombinedFailureMessage = \"Harness process shutdown failed.\" | \"Harness startup failed.\";",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/process-bootstrap.ts:85-97",
+    "entry": "apps/harness/src/process-bootstrap.ts:92-104",
     "first": "function boundedDispose(",
     "last": "}"
   },
   {
     "config": "stryker.project-storage.config.json",
-    "entry": "apps/harness/src/process-bootstrap.ts:104-154",
+    "entry": "apps/harness/src/process-bootstrap.ts:111-161",
     "first": "export function launchOnProcessRuntime<Services, LayerError>(",
     "last": "}"
   },

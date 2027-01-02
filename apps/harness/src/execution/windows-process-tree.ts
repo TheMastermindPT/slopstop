@@ -8,7 +8,7 @@ import {
 
 /** Control of a process and of everything it starts from now on. */
 export type HeldProcessTree = Readonly<{
-  /** Ends every process of the tree at once. */
+  /** Ends every process of the tree at once; nothing once the control was given back. */
   terminate(): void;
   /** Gives the control back, which ends whatever is still alive. */
   close(): void;
@@ -40,9 +40,16 @@ export function holdWindowsProcessTree(pid: number): HeldProcessTree {
     const member: unknown[] = [0];
     requireWindowsSuccess(api, api.inJob(child, job, member));
     if (nativeInteger(member[0]) !== 1) throw new Error("The process is not in its job.");
+    let held = true;
     return {
-      terminate: () => requireWindowsSuccess(api, api.terminateJob(job, 1)),
-      close: () => resources.close(),
+      terminate: () => {
+        if (held) requireWindowsSuccess(api, api.terminateJob(job, 1));
+      },
+      close: () => {
+        if (!held) return;
+        held = false;
+        resources.close();
+      },
     };
   } catch (error) {
     resources.close();

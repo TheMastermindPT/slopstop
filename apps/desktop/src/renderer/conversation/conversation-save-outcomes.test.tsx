@@ -93,7 +93,7 @@ const firstSave = () => firstOf(sentSaves(), "No save was sent");
 const sentSaves = () =>
   vi.mocked(window.slopstop.saveConversationMessage).mock.calls.map(([request]) => request);
 
-const conflictLine = "The conversation changed and was reloaded. Save again to add your message.";
+const conflictLine = "The conversation changed and was reloaded. Send again to add your message.";
 
 /** Where an answer's words appear (the alert or the status slot) and which words they are. */
 function expectedSaveLine(sample: SaveAnswer) {
@@ -152,7 +152,7 @@ describe("CNV-B32 keeps the text when a save answers", () => {
       const [first, second] = sentSaves();
       expect(second).toEqual(first);
       expect(document.activeElement).toBe(view.save());
-      expect(view.save().textContent).toBe("Saving…");
+      expect(view.save().textContent).toBe("Sending…");
     },
   );
 

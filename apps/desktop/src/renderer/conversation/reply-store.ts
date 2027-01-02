@@ -3,6 +3,7 @@ import {
   type ProjectReplyStartResult,
   ReplyAttemptIdSchema,
 } from "@slopstop/protocol";
+import { createContext, useContext } from "react";
 import type { SlopStopApi } from "../../shared/desktop-api.js";
 import {
   createReplyReader,
@@ -22,8 +23,20 @@ import {
   withStarted,
 } from "./reply-view.js";
 
+const StoreContext = createContext<ReplyStore | null>(null);
+export const ReplyStoreProvider = StoreContext.Provider;
+
+/** The workspace's reply store; the region only renders inside the Projects workspace. */
+export function useReplyStore(): ReplyStore {
+  const store = useContext(StoreContext);
+  if (store === null) throw new Error("The replies need the Projects workspace.");
+  return store;
+}
+
 /** The preload calls that replies need. */
 export type ReplyApi = Pick<SlopStopApi, "startReply" | "readReplies" | "stopReply" | "saveReply">;
+
+export type ReplyStore = ReturnType<typeof createReplyStore>;
 
 type Session = { readonly opening: ReplyOpening; replies: Replies };
 type AttemptId = ShownReply["attemptId"];
@@ -61,7 +74,8 @@ const withoutStop = (replies: Replies, attemptId: AttemptId): Replies =>
 function withRead(replies: Replies, read: readonly ShownReply[]): Replies {
   const happened = read.some(({ attemptId }) => attemptId === replies.ask?.attemptId);
   const ask = happened ? undefined : replies.ask;
-  return { ...replies, load: { kind: "loaded" }, replies: read, ask };
+  const next: Replies = { ...replies, load: { kind: "loaded" }, replies: read, ask };
+  return { ...next, followed: runningIn(next)?.attemptId ?? replies.followed };
 }
 
 /** Another end is stored, or none is known any more: what is stored is the truth. */

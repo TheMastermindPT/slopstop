@@ -1034,7 +1034,7 @@ describe("SH-B20: F6 between the zones", () => {
     const message = await screen.findByRole("textbox", { name: "Message" });
     await waitFor(() => expect(document.activeElement).toBe(message));
     await user.type(message, "a draft");
-    const save = screen.getByRole("button", { name: "Save locally" });
+    const save = screen.getByRole("button", { name: "Send" });
     save.focus();
     expect(await f6(user)).toBe(within(bar()).getByRole("button", { name: "Project alpha" }));
     save.focus();

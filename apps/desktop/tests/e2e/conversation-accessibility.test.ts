@@ -15,6 +15,7 @@ import {
   expectSlotHiddenButAnnounced,
   fieldGapToWindowEdge,
   focusFacts,
+  readyToSend,
   regionSelector,
   regionTransitionDurations,
   replaceHandlers,
@@ -60,6 +61,7 @@ async function saveByKeyboard(page: Page, text: string) {
   const { composer, status } = conversation(page);
   await composer.fill(text);
   await expect(status).not.toHaveText("Saved");
+  await readyToSend(page);
   await composer.press("Control+Enter");
   await expect(status).toHaveText("Saved");
 }
@@ -70,6 +72,7 @@ async function expectFocusRings(page: Page) {
   await composer.fill("A second message");
   // Round 1 T2: the new input ends the first "Saved", so the next one is this save's own.
   await expect(conversation(page).status).not.toHaveText("Saved");
+  await readyToSend(page);
   await page.keyboard.press("Tab");
   const ring = await focusFacts(save);
   expect(ring).toMatchObject({
@@ -111,9 +114,9 @@ async function expectFocusRings(page: Page) {
 /** Step 6: no horizontal overflow and Save wholly visible. */
 async function expectFits(page: Page) {
   expect((await layoutFacts(page, regionSelector)).overflows).toBe(false);
-  expect(
-    (await layoutFacts(page, `${regionSelector} button >> text="Save locally"`)).inViewport,
-  ).toBe(true);
+  expect((await layoutFacts(page, `${regionSelector} button >> text="Send"`)).inViewport).toBe(
+    true,
+  );
 }
 
 /** Steps 1 and 2: the empty state, then saving by keyboard and the focus rings. */
@@ -189,11 +192,14 @@ async function stepFour(page: Page, shots: string) {
 }
 
 /** Step 5: reduced motion, with no smooth or late scrolling after a save. */
-async function stepFive(page: Page) {
+async function stepFive(application: ElectronApplication, page: Page) {
   const { composer, stream } = conversation(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(new Set(await regionTransitionDurations(page))).toEqual(new Set(["0s"]));
   await composer.fill("Reduced motion");
+  await readyToSend(page);
+  // The reply stays asked for: its failure would move the stream again, as it should.
+  await replaceHandlers(application, [{ channel: "projects:reply:start", answers: ["hang"] }]);
   const scrolled = scrollAfterSaved(page);
   await composer.press("Control+Enter");
   expect(await scrolled).toEqual({ atEnd: true, movedAfter: false });
@@ -225,7 +231,7 @@ test("meets the accessibility checklist in the real window", async () => {
     await stepsOneAndTwo(page, shots);
     await stepThree(page, shots);
     await stepFour(page, shots);
-    await stepFive(page);
+    await stepFive(application, page);
     await stepSix(application, page);
     await expectCleanRun(launched);
   } finally {
@@ -488,6 +494,10 @@ const unreachable: UnreachableGroup[] = [
         ],
       },
       { channel: readChannel, answers: [emptyRead] },
+      {
+        channel: "projects:reply:read",
+        answers: [{ status: "replies", replies: [], more: false }],
+      },
     ],
     async act(page) {
       await expect(page.getByText(`Read only: ${rows.readOnly.message}`)).toBeVisible();

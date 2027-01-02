@@ -5,13 +5,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Deferred, Effect, Exit } from "effect";
 import { afterEach, expect, it } from "vitest";
-import { claudeArguments } from "../../src/execution/claude-cli-launch.js";
+import { claudeArguments, claudeEnvironment } from "../../src/execution/claude-cli-launch.js";
 import { openClaudeProcess } from "../../src/execution/claude-cli-process.js";
 import { followClaudeSession } from "../../src/execution/claude-session.js";
 import { createReplyText } from "../../src/execution/reply-text.js";
 import { holdWindowsProcessTree } from "../../src/execution/windows-process-tree.js";
 import { messageStart, openingReport, piece } from "./claude-session-lines.js";
 import { fakeClaude, isAlive, normalSteps } from "./fake-claude-fixture.js";
+
+/** The control of a process tree is made of Windows calls. */
+const onWindows = it.runIf(process.platform === "win32");
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -93,33 +96,42 @@ const allowed = [
   "CLAUDE_CODE_MAX_RETRIES",
 ].map((name) => name.toUpperCase());
 
-it("B11: the process sees only the agreed arguments, environment, prompt and empty folder", async () => {
-  const { root, storage } = await bench();
-  const claude = fakeClaude(root, { steps: normalSteps("Hel", "lo"), answersStop: true });
-  // Something that an earlier run left there is not shown to Claude.
-  await mkdir(path.join(storage, "claude", "work"), { recursive: true });
-  await writeFile(path.join(storage, "claude", "work", "left.txt"), "left");
-  const ended = await reply({
-    program: claude.program,
-    environment: appEnvironment,
-    storageRoot: storage,
-    systemPrompt: "the system prompt ✓",
-  });
-  expect(ended).toEqual({ outcome: { state: "complete" }, text: "Hello" });
-  const seen = claude.started();
-  const promptFile = seen.arguments[3] ?? "";
-  expect(seen.arguments).toEqual(claudeArguments(promptFile));
-  expect(seen.systemPrompt).toBe("the system prompt ✓");
-  expect([seen.folder, seen.folderEntries]).toEqual([path.join(storage, "claude", "work"), []]);
-  expect(path.dirname(promptFile)).toBe(path.join(storage, "claude"));
-  const names = Object.keys(seen.environment).map((name) => name.toUpperCase());
-  expect(names.filter((name) => !allowed.includes(name))).toEqual([]);
-  expect(seen.environment["USERPROFILE"]).toBe(process.env["USERPROFILE"]);
-  expect(seen.environment["PATH"]?.toLowerCase()).toBe("c:\\windows\\system32;c:\\windows");
-  expect(await readdir(storage)).toEqual(["claude"]);
-});
+onWindows(
+  "B11: the process sees only the agreed arguments, environment, prompt and empty folder",
+  async () => {
+    const { root, storage } = await bench();
+    const claude = fakeClaude(root, { steps: normalSteps("Hel", "lo"), answersStop: true });
+    // Something that an earlier run left there is not shown to Claude.
+    await mkdir(path.join(storage, "claude", "work"), { recursive: true });
+    await writeFile(path.join(storage, "claude", "work", "left.txt"), "left");
+    const ended = await reply({
+      program: claude.program,
+      environment: appEnvironment,
+      storageRoot: storage,
+      systemPrompt: "the system prompt ✓",
+    });
+    expect(ended).toEqual({ outcome: { state: "complete" }, text: "Hello" });
+    const seen = claude.started();
+    const promptFile = seen.arguments[3] ?? "";
+    expect(seen.arguments).toEqual(claudeArguments(promptFile));
+    expect(seen.systemPrompt).toBe("the system prompt ✓");
+    expect([seen.folder, seen.folderEntries]).toEqual([path.join(storage, "claude", "work"), []]);
+    expect(path.dirname(promptFile)).toBe(path.join(storage, "claude"));
+    const names = Object.keys(seen.environment).map((name) => name.toUpperCase());
+    expect(names.filter((name) => !allowed.includes(name))).toEqual([]);
+    // Nothing is missing either, whatever the case of its name.
+    const values = (environment: Readonly<Record<string, string>>) =>
+      Object.fromEntries(
+        Object.entries(environment).map(([name, value]) => [name.toUpperCase(), value]),
+      );
+    expect(values(seen.environment)).toMatchObject(values(claudeEnvironment(appEnvironment)));
+    expect(seen.environment["USERPROFILE"]).toBe(process.env["USERPROFILE"]);
+    expect(seen.environment["PATH"]?.toLowerCase()).toBe("c:\\windows\\system32;c:\\windows");
+    expect(await readdir(storage)).toEqual(["claude"]);
+  },
+);
 
-it("B16: after a complete reply neither the process nor its child is alive", async () => {
+onWindows("B16: after a complete reply neither the process nor its child is alive", async () => {
   const { root, storage } = await bench();
   const [invalidate, report, ...rest] = normalSteps("Hello");
   const claude = fakeClaude(root, {
@@ -138,7 +150,7 @@ it("B16: after a complete reply neither the process nor its child is alive", asy
   expect(await eventually(() => !pids.some(isAlive))).toBe(true);
 });
 
-it("B14: a program that never answers the stop is ended, with its child", async () => {
+onWindows("B14: a program that never answers the stop is ended, with its child", async () => {
   const { root, storage } = await bench();
   const claude = fakeClaude(root, {
     steps: [
@@ -220,42 +232,102 @@ it("B16: a process that cannot be put under control is ended and gets no message
   expect(claude.received()).toEqual([]);
 });
 
-it("B16: when the harness is killed during a reply, nothing of the session outlives it", async () => {
+onWindows(
+  "B16: when the harness is killed during a reply, nothing of the session outlives it",
+  async () => {
+    const { root, storage } = await bench();
+    const claude = fakeClaude(root, {
+      steps: [{ line: openingReport() }, { child: true }, { line: messageStart() }],
+      answersStop: false,
+    });
+    const peer = spawn(
+      process.execPath,
+      [
+        "--experimental-transform-types",
+        fileURLToPath(new URL("./reply-kill-peer.mjs", import.meta.url)),
+        ...claude.program.before,
+        storage,
+      ],
+      { stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true },
+    );
+    let errors = "";
+    peer.stderr?.on("data", (data: Buffer) => {
+      errors += data.toString("utf8");
+    });
+    let pids: number[] = [];
+    try {
+      if (!(await eventually(() => claude.hasChild(), 10_000)))
+        throw new Error(`The session never began: ${errors}`);
+      pids = [...claude.starts(), claude.childPid()];
+      expect(pids.map(isAlive)).toEqual([true, true]);
+      peer.kill("SIGKILL");
+      expect(await eventually(() => !pids.some(isAlive))).toBe(true);
+    } finally {
+      peer.kill("SIGKILL");
+      // A failing run must not leave this test's own processes behind.
+      for (const pid of pids.filter(isAlive)) process.kill(pid, "SIGKILL");
+    }
+  },
+);
+
+onWindows("B11: each session has a prompt file of its own, which goes with it", async () => {
   const { root, storage } = await bench();
-  const claude = fakeClaude(root, {
-    steps: [{ line: openingReport() }, { child: true }, { line: messageStart() }],
-    answersStop: false,
+  const files: string[] = [];
+  for (const systemPrompt of ["for A", "for B"]) {
+    const claude = fakeClaude(root, { steps: normalSteps("Hello"), answersStop: true });
+    await reply({
+      program: claude.program,
+      environment: process.env,
+      storageRoot: storage,
+      systemPrompt,
+    });
+    expect(claude.started().systemPrompt).toBe(systemPrompt);
+    files.push(claude.started().arguments[3] ?? "");
+  }
+  // A late write for the first one could otherwise change what the second one reads.
+  expect(files[0]).not.toBe(files[1]);
+  expect(await readdir(path.join(storage, "claude"))).toEqual(["work"]);
+});
+
+/** A process of this test alone, in no group of ours: nothing but a job of its own can end it. */
+async function loneProcess(): Promise<number> {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], {
+    stdio: "ignore",
+    detached: true,
+    windowsHide: true,
   });
-  const peer = spawn(
-    process.execPath,
-    [
-      "--experimental-transform-types",
-      fileURLToPath(new URL("./reply-kill-peer.mjs", import.meta.url)),
-      ...claude.program.before,
-      storage,
-    ],
-    { stdio: ["ignore", "ignore", "pipe", "ipc"], windowsHide: true },
-  );
-  let errors = "";
-  peer.stderr?.on("data", (data: Buffer) => {
-    errors += data.toString("utf8");
-  });
-  let pids: number[] = [];
+  child.unref();
+  if (child.pid === undefined) throw new Error("The process did not start.");
+  return child.pid;
+}
+
+onWindows("B16: giving up the control of a process ends it", async () => {
+  const pid = await loneProcess();
   try {
-    if (!(await eventually(() => claude.hasChild(), 10_000)))
-      throw new Error(`The session never began: ${errors}`);
-    pids = [...claude.starts(), claude.childPid()];
-    expect(pids.map(isAlive)).toEqual([true, true]);
-    peer.kill("SIGKILL");
-    expect(await eventually(() => !pids.some(isAlive))).toBe(true);
+    const tree = holdWindowsProcessTree(pid);
+    expect(isAlive(pid)).toBe(true);
+    // As when this harness is killed: Windows closes its handles, and nobody asks for the end.
+    tree.close();
+    expect(await eventually(() => !isAlive(pid))).toBe(true);
   } finally {
-    peer.kill("SIGKILL");
-    // A failing run must not leave this test's own processes behind.
-    for (const pid of pids.filter(isAlive)) process.kill(pid, "SIGKILL");
+    if (isAlive(pid)) process.kill(pid, "SIGKILL");
   }
 });
 
-it("B16: control of a process that does not exist is refused", () => {
+onWindows("B16: a control that was given up touches no process any more", async () => {
+  const pid = await loneProcess();
+  try {
+    const tree = holdWindowsProcessTree(pid);
+    tree.close();
+    // Windows may have given the handle's number to another job by now.
+    expect(() => tree.terminate()).not.toThrow();
+    expect(() => tree.close()).not.toThrow();
+  } finally {
+    if (isAlive(pid)) process.kill(pid, "SIGKILL");
+  }
+});
+
+onWindows("B16: control of a process that does not exist is refused", () => {
   // 2^31 is never a process id on Windows, where ids are small multiples of four.
   expect(() => holdWindowsProcessTree(2 ** 31)).toThrow();
 });
