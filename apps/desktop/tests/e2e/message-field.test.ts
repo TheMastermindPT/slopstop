@@ -51,12 +51,14 @@ test("the message field is one line at rest and grows with its text", async () =
   const application = await launchBuiltDesktop(proof, userData, ["--force-device-scale-factor=1"]);
   try {
     const page = await application.firstWindow();
-    const { composer, save } = conversation(page);
+    const { composer, region, save } = conversation(page);
     await page.getByRole("button", { name: "Open Project repository-a", exact: true }).click();
     await composer.fill("A line of the conversation.\n".repeat(40));
     await readyToSend(page);
     await save.click();
-    await expect(page.getByText("Reference: cli-not-found")).toBeVisible();
+    // The code is there, inside the closed Details.
+    await expect(page.getByText("Claude couldn't reply.", { exact: true })).toBeVisible();
+    await expect(region).toContainText("Reference: cli-not-found");
 
     for (const view of views)
       await test.step(`${view.width}x${view.height} at ${view.factor * 100}%`, async () => {

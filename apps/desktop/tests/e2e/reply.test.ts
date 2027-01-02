@@ -111,6 +111,8 @@ test("B2, B5, B14, B16, B18 to B20: real replies in the window, from a fake prog
       await expect(save).toHaveAttribute("aria-disabled", "true");
       await expect(page.getByText("Wait for the reply to end, or stop it.")).toBeVisible();
       await claude.finish();
+      // While the reply runs, its line is a paragraph too; after the end only the text is left.
+      await expect(lastReply(page).locator("p")).toHaveCount(1);
       await expect(lastReply(page).locator("p")).toHaveText("Olá 🙂 Hello\n**bold**", {
         useInnerText: true,
       });

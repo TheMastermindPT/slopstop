@@ -47,7 +47,7 @@ The viewport has its new size a moment before the page answers it: after a resiz
 - NO journey reaches the person's own Claude: every app starts with the sealed `USERPROFILE` and `PATH`, so a sent message gets a reply that fails with `cli-not-found`. `reply.test.ts` proves it first; run it before the other journeys when the launchers, the seal or the search for Claude change.
 - Fresh build under test: journeys need a fresh `.vite/build`; `package:launch-smoke` reuses `out/`, so run it only after packaging.
 - Geometry and screenshots pass `--force-device-scale-factor=1`; `title-bar.test.ts` hard-codes the native caption strip at that scale.
-- Each journey gets a fresh userData; `shell.test.ts` is the exception and counts only log lines after its own `fromLine`.
+- Each journey gets a fresh userData through the shim. An app that looks for its default userData ends at once under the seal, because the sealed profile folder does not exist.
 - Wait for the first rendered heading before any reload: reloading during the first `loadFile` exits the app.
 - Every journey ends with `expectNoHarnessRequestFailure` after its last close.
 - Windows only: `launchBuiltDesktop` hard-codes `electron.exe`; `check:deep:posix` leaves e2e and the smoke out.

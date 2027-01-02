@@ -1,8 +1,8 @@
-import { createRequire } from "node:module";
 import path from "node:path";
-import { type ElectronApplication, _electron as electron, expect, test } from "@playwright/test";
+import { type ElectronApplication, expect, test } from "@playwright/test";
 import { decodeStrict, WorkspaceIntentSchema, WorkspaceQuerySchema } from "@slopstop/protocol";
-import { desktopLogLength, expectNoHarnessRequestFailure } from "./electron-launch.js";
+import { expectNoHarnessRequestFailure, launchBuiltDesktop } from "./electron-launch.js";
+import { temporaryRoot } from "./temporary-root.js";
 
 const query = decodeStrict(WorkspaceQuerySchema, {
   query: "memory-library.read",
@@ -17,45 +17,19 @@ const intent = decodeStrict(WorkspaceIntentSchema, {
   expectedProjectionRevision: 0,
 });
 
-function developmentElectronExecutable(): string {
-  const require = createRequire(import.meta.url);
-  const electronDirectory = path.join(
-    path.dirname(require.resolve("electron/package.json")),
-    "dist",
-  );
-  if (process.platform === "win32") {
-    return path.join(electronDirectory, "electron.exe");
-  }
-
-  if (process.platform === "darwin") {
-    return path.join(electronDirectory, "Electron.app", "Contents", "MacOS", "Electron");
-  }
-
-  return path.join(electronDirectory, "electron");
-}
-
 test.describe("built desktop shell", () => {
   let application: ElectronApplication | undefined;
-  // This journey runs on the default userData, so only the log lines after its launch count.
   let userData = "";
-  let fromLine = 0;
 
   test.beforeEach(async () => {
-    application = await electron.launch({
-      executablePath: developmentElectronExecutable(),
-      args: [path.resolve(".vite/build/main.cjs")],
-      env: {
-        ...process.env,
-        SLOPSTOP_E2E: "1",
-      },
-    });
-    userData = await application.evaluate(({ app }) => app.getPath("userData"));
-    fromLine = await desktopLogLength(userData);
+    const proof = await temporaryRoot("shell-");
+    userData = path.join(proof, "user-data");
+    application = await launchBuiltDesktop(proof, userData);
   });
 
   test.afterEach(async () => {
     await application?.close();
-    await expectNoHarnessRequestFailure(userData, fromLine);
+    await expectNoHarnessRequestFailure(userData);
   });
 
   test("shows a real harness connection behind the strict renderer boundary", async () => {
