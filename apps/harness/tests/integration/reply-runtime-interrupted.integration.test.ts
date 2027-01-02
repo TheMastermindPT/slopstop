@@ -153,7 +153,7 @@ it.for(["never ends", "fails"] as const)(
       const [start, cleanUp] = [hold(), hold()];
       runtime.claude.starting = start.wait;
       runtime.claude.cleanUp =
-        how === "fails" ? () => Promise.reject(new Error("Injected.")) : cleanUp.wait;
+        how === "fails" ? () => Promise.reject(new TypeError("Injected.")) : cleanUp.wait;
       await runtime.start(target, message, randomUUID());
       await start.entered;
       const switching = runtime.switchProject(target, projectB);
@@ -166,7 +166,9 @@ it.for(["never ends", "fails"] as const)(
       expect(answer).toMatchObject({ answer: { sourceReleased: true } });
       expect(attemptRows(root)).toMatchObject([{ state: "stopped", body: "" }]);
       if (how === "fails")
-        expect(JSON.stringify(runtime.claude.logged)).toContain("reply.clean-up-failed");
+        expect(JSON.stringify(runtime.claude.logged)).toContain(
+          '{"event":"reply.clean-up-failed","failure":"TypeError"}',
+        );
     }),
 );
 

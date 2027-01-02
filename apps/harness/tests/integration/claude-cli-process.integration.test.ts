@@ -292,6 +292,21 @@ onWindows("B11: each session has a prompt file of its own, which goes with it", 
   expect(await readdir(path.join(storage, "claude"))).toEqual(["work"]);
 });
 
+onWindows("B11: an old prompt file that cannot be removed holds back no reply", async () => {
+  const { root, storage } = await bench();
+  // A folder stands for it: removing a file refuses it, as it refuses one that is in use.
+  const held = path.join(storage, "claude", "system-prompt-1-held.txt");
+  await mkdir(held, { recursive: true });
+  const claude = fakeClaude(root, { steps: normalSteps("Hello"), answersStop: true });
+  await reply({
+    program: claude.program,
+    environment: process.env,
+    storageRoot: storage,
+    systemPrompt: "prompt",
+  });
+  expect(claude.started().systemPrompt).toBe("prompt");
+});
+
 /** A process of this test alone, in no group of ours: nothing but a job of its own can end it. */
 async function loneProcess(): Promise<number> {
   const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], {

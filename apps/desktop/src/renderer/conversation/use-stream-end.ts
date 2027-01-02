@@ -9,6 +9,9 @@ function reducedMotion(): boolean {
 /** This close to its end, in CSS pixels, the stream is at its end. */
 const endSlack = 16;
 
+const isAtEnd = (stream: HTMLElement) =>
+  stream.scrollHeight - stream.scrollTop - stream.clientHeight <= endSlack;
+
 /**
  * How the stream moves: whether it follows its end, whether it still glides down to a new message,
  * where it was at its last scroll, and how high it was.
@@ -21,8 +24,8 @@ type Follow = Readonly<{ following: boolean; gliding: boolean; top: number; heig
  * the browser that scrolled, not the person.
  */
 function afterScroll(before: Follow, stream: HTMLElement): Follow {
-  const { scrollTop, scrollHeight, clientHeight } = stream;
-  const atEnd = scrollHeight - scrollTop - clientHeight <= endSlack;
+  const { scrollTop, clientHeight } = stream;
+  const atEnd = isAtEnd(stream);
   const wentUp = scrollTop < before.top && clientHeight === before.height;
   const following = atEnd || (before.following && !wentUp);
   const gliding = before.gliding && following && !atEnd;
@@ -61,7 +64,8 @@ export function useStreamEnd(count: number, loaded: boolean, replies: Replies) {
     const shownStream = stream.current;
     if (shownStream === null) return;
     const sizes = new ResizeObserver(() => {
-      follow.current = { ...follow.current, height: shownStream.clientHeight };
+      const following = follow.current.following || isAtEnd(shownStream);
+      follow.current = { ...follow.current, following, height: shownStream.clientHeight };
       keepEnd(shownStream, follow.current);
     });
     sizes.observe(shownStream);

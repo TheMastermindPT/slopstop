@@ -64,9 +64,10 @@ const prepareFolder = Effect.fn("prepareClaudeFolder")(function* (opening: Claud
     try: async (signal) => {
       await mkdir(folder, { recursive: true });
       // One app has this folder to itself, so a file of another harness belongs to one that is gone.
+      // One that cannot be removed now is harmless, and the next session tries again.
       for (const entry of await readdir(home))
         if (entry.startsWith("system-prompt-") && !entry.startsWith(own))
-          await rm(path.join(home, entry), { force: true });
+          await rm(path.join(home, entry), { force: true }).catch(() => undefined);
       for (const entry of await readdir(folder))
         await rm(path.join(folder, entry), { recursive: true, force: true });
       await writeFile(promptFile, opening.systemPrompt, { encoding: "utf8", signal });

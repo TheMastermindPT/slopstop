@@ -48,7 +48,7 @@ type SaveOutcome =
 
 ## The Message Field (As High As Its Text)
 
-CSS alone gives the field its height (`field-sizing: content`): one line at rest, and at most `max(90px, 40vh - 80px)`, then it scrolls inside. Nothing measures it in script, so a draft that comes back has its height at once. The row under it (`.under`) is always there and holds the status, then why Send waits, so the field does not move when either comes or goes.
+CSS alone gives the field its height (`field-sizing: content`): one line at rest, and at most `max(90px, 40vh - 80px)`, then it scrolls inside. Nothing measures it in script, so a draft that comes back has its height at once. The row under it (`.under`) is always there and holds the status, then why Send waits. A short status and the reason share it, and a long status (`data-fills`) keeps a line for the reason, so the field does not move when the reason comes or goes; it moves only when a long status does. Below 480 CSS px the two can still wrap. Send is beside the text, and under it only below 300 CSS px.
 
 ## Settle Save (A Late Answer Never Overwrites Newer State)
 

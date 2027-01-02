@@ -180,10 +180,12 @@ export function ConversationRegion(
             ) : null
           }
         />
-        {loadFailed ? <SendReason id="conversation-save-reason" words={notLoadedReason} /> : null}
-        {state.replyReason === undefined ? null : (
-          <SendReason id="conversation-reply-reason" words={state.replyReason} />
-        )}
+        <div className={partStyles["reasonPlace"]}>
+          {loadFailed ? <SendReason id="conversation-save-reason" words={notLoadedReason} /> : null}
+          {state.replyReason === undefined ? null : (
+            <SendReason id="conversation-reply-reason" words={state.replyReason} />
+          )}
+        </div>
       </div>
     </div>
   );

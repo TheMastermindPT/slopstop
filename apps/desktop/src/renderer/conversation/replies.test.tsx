@@ -577,9 +577,13 @@ describe("where the person is", () => {
     grow();
     expect(scrolls).toEqual([1000, 1000]);
     scrollBy(700);
-    scrollBy(200);
+    scrollBy(660);
     grow();
     expect(scrolls).toEqual([1000, 1000]);
+    // The stream grew down to its end, and nothing scrolled: it is at its end, so it follows.
+    setHeight(330);
+    grow();
+    expect(scrolls).toEqual([1000, 1000, 1000]);
   });
 
   it("B24: scrolled up, the view stays, until the person is at the end again", async () => {

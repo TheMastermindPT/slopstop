@@ -1,4 +1,4 @@
-import { Deferred, Effect, Exit, Result, Scope } from "effect";
+import { Cause, Deferred, Effect, Exit, Result, Scope } from "effect";
 import { ConversationStorageBusy } from "../conversation/conversation-errors.js";
 import { sha256Hex } from "../sha256-text.js";
 import { requestedModel } from "./claude-cli-launch.js";
@@ -142,13 +142,18 @@ export function createReplyOwner(dependencies: ReplyOwnerDependencies): ReplyOwn
   /** Ends the program and clears up after it; what goes wrong there changes no reply. */
   const cleanUp = (session: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
     Scope.close(session, exit).pipe(
-      Effect.catchCause(() =>
-        Effect.sync(() =>
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const failure = Cause.squash(cause);
+          // The name alone: a message can hold a path.
           dependencies.log.info(
-            { event: "reply.clean-up-failed" },
+            {
+              event: "reply.clean-up-failed",
+              failure: failure instanceof Error ? failure.name : typeof failure,
+            },
             "Claude's program was not cleared up after.",
-          ),
-        ),
+          );
+        }),
       ),
     );
 

@@ -227,6 +227,27 @@
     box-shadow var(--transition-control);
 }
 
+/* A narrow window keeps the room for the text, and the narrowest puts Send under it. */
+@media (max-width: 479.98px) {
+  .textarea {
+    padding-inline-end: var(--space-1);
+  }
+
+  .save {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 299.98px) {
+  .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .save {
+    justify-self: end;
+  }
+}
+
 .save:hover {
   background: var(--button-primary-hover);
 }
@@ -239,9 +260,17 @@
   border-radius: var(--radius-row);
 }
 
-/* A status with an edge fills the row; a quiet one leaves the rest to the reason. */
-.statusRow:is([data-tone="failure"], [data-tone="unknown"]) {
+/*
+ * A long status fills the row, and the reason's line under it is kept while there is no reason; a
+ * short one leaves the rest of the row to the reason.
+ */
+.statusRow[data-fills="true"] {
   flex: 1 1 100%;
+}
+
+.statusRow[data-fills="true"]:not([data-concealed="true"]) + .reasonPlace {
+  flex: 1 1 100%;
+  min-height: 16px;
 }
 
 .status {

@@ -20,6 +20,7 @@ export function StatusSlot(
     <div
       className={`${styles["statusRow"]} ${theme["toneEdge"]}`}
       data-tone={line?.tone ?? "none"}
+      data-fills={line !== undefined && fills(line) ? "true" : undefined}
       data-concealed={props.concealed ? "true" : undefined}
     >
       <p id="conversation-status" className={styles["status"]} aria-live="polite">
@@ -29,6 +30,12 @@ export function StatusSlot(
     </div>
   );
 }
+
+/**
+ * Whether a line takes the whole row, so that the reason beside it has a line of its own, kept also
+ * while there is no reason. "Saved", "Saving…" and "Loading messages…" leave it room.
+ */
+const fills = (line: StatusLine) => line.message !== undefined || line.title.length > 30;
 
 /** The slot's tone icon, bold title and reason. */
 function SlotLine(props: Readonly<{ line: StatusLine }>) {
