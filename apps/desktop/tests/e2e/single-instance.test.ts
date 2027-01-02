@@ -52,6 +52,12 @@ test("quits a second launch and keeps the first usable", async () => {
   try {
     const page = await application.firstWindow();
     await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+    // The page is there before its window: the app shows it when ready, and that undoes a minimise.
+    await expect
+      .poll(() =>
+        application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()),
+      )
+      .toBe(true);
     const minimized = () =>
       application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMinimized());
     await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize());
