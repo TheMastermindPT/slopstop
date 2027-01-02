@@ -34,10 +34,11 @@ afterEach(async () => {
 
 /**
  * A new application root under the home folder. The alias rows use it because the system volume
- * keeps 8.3 names, while a CI temp volume may not.
+ * keeps 8.3 names, while a CI temp volume may not. The system names that folder: `os.homedir()`
+ * follows USERPROFILE, which `sealClaudeSearch` points at a folder that does not exist.
  */
 async function homeRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(os.homedir(), "slopstop-alias-root-"));
+  const root = await mkdtemp(path.join(os.userInfo().homedir, "slopstop-alias-root-"));
   homeRoots.push(root);
   return root;
 }
