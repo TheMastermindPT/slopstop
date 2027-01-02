@@ -1,7 +1,11 @@
 import { defineConfig } from "vitest/config";
+import { sealClaudeSearch } from "./tests/integration/sealed-claude-search.js";
 import { nativeLongIntegrationFiles } from "./vitest.native-long-files.js";
 import { errorEqualitySetup } from "./vitest.setup-files.js";
 import { trace94TestOptions } from "./vitest.trace-94.js";
+
+// No test may reach the person's own Claude.
+sealClaudeSearch();
 
 // These files run for minutes and drive SQLite workers and harness children; overlapping them
 // with every other file stalled unrelated cases past 15 s. The last group order runs them after

@@ -56,7 +56,7 @@ Every result is built through `decodeStrict(ResultSchema, {...fields, request})`
 - A release tells the owner to stop first (`replies.leave`) and only then waits for admitted work, so a switch never waits for a whole reply. A stop also ends the search and the opening of Claude's program: then nothing is started. Asking for a reply, its running text and a stop are not admitted work.
 - At an opening for writing, and again before each start, the attempts that nothing runs are ended as `interrupted`.
 - Text of a conversation is data: it goes to Claude as JSON behind a fixed sentence, never raw.
-- No test may find the person's own Claude: a Vitest configuration that runs reply tests calls `sealClaudeSearch()` (today `vitest.config.ts`, `vitest.integration.config.ts` and `vitest.reply-mutation.config.ts`), and so must any new one, for mutation too.
+- No test may find the person's own Claude: `vitest.config.ts`, the three integration configurations and `vitest.reply-mutation.config.ts` call `sealClaudeSearch()`. Any new configuration whose tests can start a reply must call it too, for mutation as well.
 
 ## Critical Invariants and Boundaries
 

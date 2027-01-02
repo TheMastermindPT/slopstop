@@ -89,6 +89,8 @@ function scriptedClaude() {
     opening: undefined as (() => Promise<void>) | undefined,
     /** While it waits, a program is being started, which nothing can interrupt. */
     starting: undefined as (() => Promise<void>) | undefined,
+    /** What follows the end of a program: a clean-up that can take long, or fail. */
+    cleanUp: undefined as (() => Promise<void>) | undefined,
     /** A real program in the place of the scripted sessions. */
     program: undefined as ReplyOwnerDependencies["openSession"] | undefined,
     /** The answer to a switch whose target cannot be opened. */
@@ -134,8 +136,9 @@ function scriptedClaude() {
         );
       }),
       ({ session }) =>
-        Effect.sync(() => {
+        Effect.promise(async () => {
           session.ended = true;
+          await claude.cleanUp?.();
         }),
     ).pipe(Effect.map(({ process }) => process));
   return { claude, owner };

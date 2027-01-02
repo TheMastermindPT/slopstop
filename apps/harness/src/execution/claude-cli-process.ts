@@ -51,14 +51,22 @@ const goodbyeMs = 1_000;
 const prepareFolder = Effect.fn("prepareClaudeFolder")(function* (opening: ClaudeProcessOpening) {
   const home = path.join(opening.storageRoot, "claude");
   const folder = path.join(home, "work");
-  const promptFile = path.join(home, `system-prompt-${randomUUID()}.txt`);
+  const own = `system-prompt-${process.pid}-`;
+  const promptFile = path.join(home, `${own}${randomUUID()}.txt`);
   yield* Effect.addFinalizer(() =>
-    // A file that stays behind holds no more than the fixed prompt and the Project's name.
-    Effect.ignore(Effect.tryPromise(() => rm(promptFile, { force: true }))),
+    // A file that stays behind goes with the first session of the next harness.
+    Effect.tryPromise(() => rm(promptFile, { force: true })).pipe(
+      Effect.timeoutOption("1 second"),
+      Effect.ignore,
+    ),
   );
   yield* Effect.tryPromise({
     try: async (signal) => {
       await mkdir(folder, { recursive: true });
+      // One app has this folder to itself, so a file of another harness belongs to one that is gone.
+      for (const entry of await readdir(home))
+        if (entry.startsWith("system-prompt-") && !entry.startsWith(own))
+          await rm(path.join(home, entry), { force: true });
       for (const entry of await readdir(folder))
         await rm(path.join(folder, entry), { recursive: true, force: true });
       await writeFile(promptFile, opening.systemPrompt, { encoding: "utf8", signal });

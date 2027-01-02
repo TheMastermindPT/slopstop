@@ -1,4 +1,4 @@
-import { Deferred, Effect, Exit, Result, type Scope } from "effect";
+import { Deferred, Effect, Exit, Result, Scope } from "effect";
 import { ConversationStorageBusy } from "../conversation/conversation-errors.js";
 import { sha256Hex } from "../sha256-text.js";
 import { requestedModel } from "./claude-cli-launch.js";
@@ -109,43 +109,69 @@ export function createReplyOwner(dependencies: ReplyOwnerDependencies): ReplyOwn
    * Runs Claude for a stored start, and stores the end while the program goes away. Answers how
    * the reply ended when Claude was never asked: that end is still to be stored.
    */
-  const ask = (entry: ReplyEntry, activation: ReplyActivation, prepared: PreparedReply) =>
-    Effect.scoped(
-      Effect.gen(function* (): Effect.fn.Return<ReplyOutcome | undefined, never, Scope.Scope> {
-        // A stop may have come already, and it also ends a long search of the program, as on a drive
-        // that does not answer. It stands first, so that nothing is opened after it.
-        const opened = yield* Effect.raceFirst(
-          Effect.as(Deferred.await(entry.stop), "stopped" as const),
-          Effect.result(dependencies.openSession(prepared.systemPrompt)),
-        );
-        if (opened === "stopped") return { state: "stopped" };
-        if (Result.isFailure(opened)) return { state: "failed", code: opened.failure.code };
-        const claude = opened.success;
-        const end = yield* followClaudeSession({
-          listen: claude.listen,
-          send: claude.send,
-          terminate: claude.terminate,
-          input: prepared.input,
-          text: entry.text,
-          changed: () => register.changed(entry),
-          stop: Deferred.await(entry.stop),
-        });
-        yield* Effect.all([ends.settle(entry, activation, end), claude.letGo], {
-          concurrency: "unbounded",
-          discard: true,
-        });
-        return undefined;
-      }),
+  const ask = Effect.fn("askClaude")(function* (
+    entry: ReplyEntry,
+    activation: ReplyActivation,
+    prepared: PreparedReply,
+  ): Effect.fn.Return<ReplyOutcome | undefined, never, Scope.Scope> {
+    // A stop may have come already, and it also ends a long search of the program, as on a drive
+    // that does not answer. It stands first, so that nothing is opened after it.
+    const opened = yield* Effect.raceFirst(
+      Effect.as(Deferred.await(entry.stop), "stopped" as const),
+      Effect.result(dependencies.openSession(prepared.systemPrompt)),
+    );
+    if (opened === "stopped") return { state: "stopped" };
+    if (Result.isFailure(opened)) return { state: "failed", code: opened.failure.code };
+    const claude = opened.success;
+    const end = yield* followClaudeSession({
+      listen: claude.listen,
+      send: claude.send,
+      terminate: claude.terminate,
+      input: prepared.input,
+      text: entry.text,
+      changed: () => register.changed(entry),
+      stop: Deferred.await(entry.stop),
+    });
+    yield* Effect.all([ends.settle(entry, activation, end), claude.letGo], {
+      concurrency: "unbounded",
+      discard: true,
+    });
+    return undefined;
+  });
+
+  /** Ends the program and clears up after it; what goes wrong there changes no reply. */
+  const cleanUp = (session: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
+    Scope.close(session, exit).pipe(
+      Effect.catchCause(() =>
+        Effect.sync(() =>
+          dependencies.log.info(
+            { event: "reply.clean-up-failed" },
+            "Claude's program was not cleared up after.",
+          ),
+        ),
+      ),
     );
 
   const run = (entry: ReplyEntry, activation: ReplyActivation, prepared: PreparedReply) =>
-    ask(entry, activation, prepared).pipe(
-      // By now a program that was starting as the stop came is gone: it waits for no storage.
-      Effect.flatMap((outcome) =>
-        outcome === undefined
-          ? Effect.void
-          : ends.settle(entry, activation, { outcome, facts: noFacts }),
-      ),
+    Effect.acquireUseRelease(
+      Scope.make(),
+      (session) =>
+        ask(entry, activation, prepared).pipe(
+          Effect.provideService(Scope.Scope, session),
+          Effect.flatMap((outcome) => {
+            if (outcome === undefined) return Effect.void;
+            // Side by side: a program that was starting as the stop came does not wait for the
+            // storage, and the stored end does not wait for a slow clean-up.
+            return Effect.all(
+              [
+                cleanUp(session, Exit.void),
+                ends.settle(entry, activation, { outcome, facts: noFacts }),
+              ],
+              { concurrency: "unbounded", discard: true },
+            );
+          }),
+        ),
+      (session, exit) => cleanUp(session, exit),
     );
 
   /** What follows a stored start, or the lack of one. */

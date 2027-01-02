@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { sealClaudeSearch } from "./tests/integration/sealed-claude-search.js";
-import { errorEqualitySetup } from "./vitest.setup-files.js";
+import { errorEqualitySetup, noProcessesSetup } from "./vitest.setup-files.js";
 
 // A changed search for Claude's program must not find the person's own.
 sealClaudeSearch();
@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     name: "reply-mutation",
     environment: "node",
-    setupFiles: [errorEqualitySetup],
+    setupFiles: [errorEqualitySetup, noProcessesSetup],
     testTimeout: 15_000,
     include: [
       "apps/harness/src/execution/*.test.ts",

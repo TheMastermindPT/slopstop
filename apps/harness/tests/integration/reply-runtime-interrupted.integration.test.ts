@@ -143,6 +143,33 @@ it(
     }),
 );
 
+it.for(["never ends", "fails"] as const)(
+  "B14, B18: a clean-up that %s does not hold the stored end or the switch",
+  { timeout },
+  (how) =>
+    inReplyRuntime(async (runtime, root) => {
+      const target = await runtime.open(projectA);
+      const message = await runtime.say(target, "Hello");
+      const [start, cleanUp] = [hold(), hold()];
+      runtime.claude.starting = start.wait;
+      runtime.claude.cleanUp =
+        how === "fails" ? () => Promise.reject(new Error("Injected.")) : cleanUp.wait;
+      await runtime.start(target, message, randomUUID());
+      await start.entered;
+      const switching = runtime.switchProject(target, projectB);
+      // The switch reaches the owner while the program is still being started.
+      for (let turn = 0; turn < 10; turn += 1) await new Promise((next) => setImmediate(next));
+      start.open();
+      const answer = await soon(switching);
+      cleanUp.open();
+      await switching;
+      expect(answer).toMatchObject({ answer: { sourceReleased: true } });
+      expect(attemptRows(root)).toMatchObject([{ state: "stopped", body: "" }]);
+      if (how === "fails")
+        expect(JSON.stringify(runtime.claude.logged)).toContain("reply.clean-up-failed");
+    }),
+);
+
 it("B18: a switch waits at most 2 seconds for a Claude that never answers", { timeout }, () =>
   inReplyRuntime(async (runtime) => {
     const { target, attempt } = await running(runtime);

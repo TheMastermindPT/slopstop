@@ -272,6 +272,9 @@ onWindows(
 
 onWindows("B11: each session has a prompt file of its own, which goes with it", async () => {
   const { root, storage } = await bench();
+  // One that a harness left behind when it was killed: no process has the id 1 on Windows.
+  await mkdir(path.join(storage, "claude"));
+  await writeFile(path.join(storage, "claude", "system-prompt-1-left.txt"), "left");
   const files: string[] = [];
   for (const systemPrompt of ["for A", "for B"]) {
     const claude = fakeClaude(root, { steps: normalSteps("Hello"), answersStop: true });
