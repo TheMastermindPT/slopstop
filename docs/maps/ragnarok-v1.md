@@ -84,6 +84,7 @@ Rules that hold in every phase:
 - **Outcome:** A person approves and supervises several agents in parallel, with visible budgets, pauses and dialogue, and recovers after an interruption.
 - **Starts with:** Role profiles (#128).
 - **Includes:** The rest of #114, the agent dialogue design (#99, both phases), the Supervisor budget, and Windows notifications and sounds (DESIGN.md).
+- **Ideas to weigh in its design (Pedro, 2027-01-02), from the Director in Cloudroom (davidondrej/cloudroom):** an agent that reads stopped conversations and sends the next step when it is obvious. To take: it proposes before it acts; each correction becomes a lesson that keeps the person's exact words apart from the agent's reading of them, with a scope, and can be paused; a log says what it did or left, and why; nothing runs when nothing changed. To do differently: the app enforces the limits, not only the agent's instructions, and the person gives autonomy for each kind of action, not after a number of turns.
 - **Trigger to detail:** The review after p3.
 - **Effort:** unknown
 
@@ -166,7 +167,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2027-01-02T00:37:00Z",
+  "updated": "2027-01-02T00:45:00Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
