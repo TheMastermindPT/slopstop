@@ -14,6 +14,12 @@ if (
   };
 }
 
+// No test page has a top layer: a stand-in with no effect. `hidden` tells what shows.
+if (typeof HTMLElement !== "undefined" && HTMLElement.prototype.showPopover === undefined) {
+  HTMLElement.prototype.showPopover = () => undefined;
+  HTMLElement.prototype.hidePopover = () => undefined;
+}
+
 afterEach(() => {
   cleanup();
 });

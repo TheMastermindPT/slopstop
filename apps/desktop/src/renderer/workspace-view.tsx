@@ -3,41 +3,52 @@ import { flowRunning } from "./add-repository/flow-view.js";
 import type { useAddRepository } from "./add-repository/use-add-repository.js";
 import { ConversationRegion } from "./conversation/conversation-region.js";
 import { RunaIcon } from "./icons/runa-icon.js";
+import { type CentreAction, centreState, type RowContext } from "./project-row-state.js";
 import { ChooseProject } from "./projects/choose-project.js";
 import styles from "./projects-workspace.module.css";
 import type { RemovalScreen, useRemoveFromList } from "./remove-from-list/use-remove-from-list.js";
-import { type ProjectInView, SafeModeView, type UnwritableProject } from "./safe-mode-view.js";
-import { UpgradeProblem } from "./upgrade-problem.js";
-import type { UpgradeProblem as Problem } from "./use-project-upgrade.js";
+import { SafeModeView, type UnwritableProject } from "./safe-mode-view.js";
 
 /** An active Project, with its current activation and that activation's access. */
-type ActiveProject = ProjectInView &
-  Readonly<{ mode: "active"; activationId: ProjectActivationId; readOnly: boolean }>;
+type ActiveProject = Readonly<{
+  projectId: ProjectId;
+  name: string;
+  label: string;
+  mode: "active";
+  activationId: ProjectActivationId;
+  readOnly: boolean;
+}>;
 
 export type View = ActiveProject | UnwritableProject | null;
 
 const removalRunning = (screen: RemovalScreen) => screen.kind === "confirm" && screen.busy;
 
+type ViewProps = Readonly<{
+  view: View;
+  error: string | null;
+  /** How the latest add or removal ended, when it left a note. */
+  note: string | undefined;
+  busy: boolean;
+  /** What the window knows of the Project in view: the same facts that its row reads. */
+  known: Pick<RowContext, "updating" | "switchable" | "findings">;
+  /** The number of the latest answer that left the Project in view not open normally. */
+  answer: number;
+  onTry(projectId: ProjectId, action: CentreAction): void;
+}>;
+
 /**
  * The workspace region: the Project view. The add flow and the removal are Sheets over it, so the
  * view stays behind them; the region is busy while either runs.
  */
-export function WorkspaceSection(
-  props: Readonly<{
+export function WorkspaceSection({
+  flow,
+  removal,
+  ...props
+}: ViewProps &
+  Readonly<{
     flow: ReturnType<typeof useAddRepository>;
     removal: ReturnType<typeof useRemoveFromList>;
-    view: View;
-    error: string | null;
-    /** How the latest add or removal ended, when it left a note. */
-    note: string | undefined;
-    busy: boolean;
-    /** An update runs, not only an opening. */
-    updating: boolean;
-    problem: Problem | null;
-    onRetry(projectId: ProjectId): void;
-  }>,
-) {
-  const { flow, removal } = props;
+  }>) {
   const regionShown = props.view?.mode === "active";
   return (
     <section
@@ -47,52 +58,31 @@ export function WorkspaceSection(
       aria-label="Project workspace"
       aria-busy={props.busy || flowRunning(flow.screen) || removalRunning(removal.screen)}
     >
-      <WorkspaceView
-        view={props.view}
-        error={props.error}
-        note={props.note}
-        updating={props.updating}
-        problem={props.problem}
-        onRetry={props.onRetry}
-      />
+      <WorkspaceView {...props} />
     </section>
   );
 }
 
 /** The workspace outside the add flow: the opened Project, or a prompt to choose one. */
-function WorkspaceView(
-  props: Readonly<{
-    view: View;
-    error: string | null;
-    note: string | undefined;
-    updating: boolean;
-    problem: Problem | null;
-    onRetry(projectId: ProjectId): void;
-  }>,
-) {
-  const { view, problem } = props;
+function WorkspaceView(props: ViewProps) {
+  const { view } = props;
   if (view?.mode === "active") {
     return <ActiveWorkspace view={view} note={props.note} error={props.error} />;
   }
-  if (view === null)
-    return (
-      <>
-        <WorkspaceNotes note={props.note} error={props.error} />
-        <ChooseProject />
-      </>
-    );
   return (
     <>
       <WorkspaceNotes note={props.note} error={props.error} />
-      <SafeModeView view={view} updating={props.updating}>
-        {problem === null ? null : (
-          <UpgradeProblem
-            key={problem.result.diagnostic.code}
-            problem={problem}
-            onRetry={() => props.onRetry(problem.projectId)}
-          />
-        )}
-      </SafeModeView>
+      {view === null ? (
+        <ChooseProject />
+      ) : (
+        <SafeModeView
+          view={view}
+          state={centreState(view, props.known)}
+          answer={props.answer}
+          busy={props.busy}
+          onTry={(action) => props.onTry(view.projectId, action)}
+        />
+      )}
     </>
   );
 }

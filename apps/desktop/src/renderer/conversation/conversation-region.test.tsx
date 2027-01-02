@@ -105,12 +105,8 @@ describe("the Conversation region frame", () => {
         diagnostic: { code: "DATABASE_MISSING", message: "Database missing" },
       },
     }));
-    expect(await workspace.findByText("Writes unavailable", { exact: true })).toBeTruthy();
-    expect(
-      workspace.getByText("Storage needs attention before this Project can be used.", {
-        exact: true,
-      }),
-    ).toBeTruthy();
+    expect(await workspace.findByText("Some saved data is missing", { exact: true })).toBeTruthy();
+    expect(workspace.getByText(/^Ragnarok opens it without saving/)).toBeTruthy();
     expect(workspace.queryByText(note)).toBeNull();
   });
 });

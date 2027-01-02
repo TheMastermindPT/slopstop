@@ -9,9 +9,9 @@ import {
   ProjectUpgradeResultSchema,
   projectUpgradeDiagnostics,
 } from "@slopstop/protocol";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { registrationApi, wireListAnswer } from "./add-repository/registration-fake.js";
 import { App } from "./app.js";
 import sidebarStyles from "./projects/projects-sidebar.module.css";
@@ -218,7 +218,8 @@ describe("Projects list", () => {
       await waitFor(() => expect(ready.hasAttribute("disabled")).toBe(false));
       const name = registration === "unbound" ? "without a repository 22222222" : "chess";
       const open = screen.getByRole("button", { name: `Open Project ${name}` });
-      expect(open.hasAttribute("disabled")).toBe(!openable);
+      expect(open.getAttribute("aria-disabled")).toBe(openable ? null : "true");
+      expect(open.hasAttribute("disabled")).toBe(false);
     },
   );
 
@@ -349,27 +350,27 @@ describe("Projects list rows", () => {
     {
       location: { status: "missing", code: "REPOSITORY_NOT_FOUND" },
       tone: "dim",
-      state: "Folder not found. Put it back, then use Refresh.",
+      state: "Folder not found",
     },
     {
       location: { status: "changed", code: "REPOSITORY_IDENTITY_CHANGED" },
       tone: "dim",
-      state: "A different folder is in its place. Put the original back, then use Refresh.",
+      state: "Another folder in its place",
     },
     {
       location: { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
       tone: "dim",
-      state: "Windows denied access to its folder. Check the folder's permissions.",
+      state: "Folder access denied",
     },
     {
       location: { status: "invalid", code: "OBSERVATION_INVALID" },
       tone: "dim",
-      state: "A file is where its folder was. Put the folder back, then use Refresh.",
+      state: "A file replaced its folder",
     },
     {
       location: { status: "broken", code: "INTERNAL_FAILURE" },
       tone: "blood",
-      state: "Its folder couldn't be checked. Use Refresh to try again.",
+      state: "Folder couldn't be checked",
     },
   ])(
     "SL-B1: gives a repository that is $location.status the $tone tone",
@@ -447,9 +448,7 @@ describe("Projects list rows", () => {
     renderWithList(listOf(project(chessId, "chess", { incomplete: true })));
     const open = await openButton("chess");
     expect(toneOf(open)).toBe("broken");
-    expect(
-      within(open).getByText("Adding it was interrupted, so it can't be opened."),
-    ).toBeTruthy();
+    expect(within(open).getByText("Adding was interrupted")).toBeTruthy();
   });
 });
 
@@ -497,9 +496,7 @@ describe("Projects list: the row in view", () => {
     async (access) => {
       await openChess([listOf(project(chessId, "chess"))], {}, access);
       const open = await openButton("chess");
-      const label =
-        access === "read-write" ? "Open" : "Open, read-only. Another Ragnarok window is using it.";
-      expect(stateLine(open).text).toBe(label);
+      expect(stateLine(open).text).toBe(access === "read-write" ? "Open" : "Open, read-only");
       expect(within(rowOf(open)).queryByText("Ready to open")).toBeNull();
       expect(open.getAttribute("aria-current")).toBe("true");
       expect(toneOf(open)).toBe("frost");
@@ -510,13 +507,13 @@ describe("Projects list: the row in view", () => {
     {
       problem: "its repository is missing",
       change: { location: { status: "missing", code: "REPOSITORY_NOT_FOUND" } },
-      line: "Folder not found. Put it back, then use Refresh.",
+      line: "Folder not found",
       tone: "amber",
     },
     {
       problem: "its storage is unavailable",
       change: { storage: { status: "unavailable", code: "PROJECT_STORAGE_UNAVAILABLE" } },
-      line: "Saved data can't be read right now. Use Refresh to try again.",
+      line: "Data can't be read now",
       tone: "blood",
     },
   ])("SL-B2: never hides the active row's problem when $problem", async (row) => {
@@ -543,13 +540,13 @@ describe("Projects list: the row in view", () => {
       case: "open read-write, repository missing",
       access: "read-write" as const,
       later: project(chessId, "chess", missing),
-      text: "Folder not found. Put it back, then use Refresh.",
+      text: "Folder not found",
     },
     {
       case: "open read-only",
       access: "read-only" as const,
       later: project(chessId, "chess"),
-      text: "Open, read-only. Another Ragnarok window is using it.",
+      text: "Open, read-only",
     },
   ])("AF-B3: keeps each part of the state line whole ($case)", async (row) => {
     const { user } = await openChess(
@@ -598,7 +595,7 @@ describe("Projects list: the row in view", () => {
     await screen.findByRole("heading", { level: 2, name: "Project old-db" });
     const open = await openButton("old-db");
     expect(open.getAttribute("aria-current")).toBe("true");
-    expect(within(open).getByText("Saved data is damaged.")).toBeTruthy();
+    expect(within(open).getByText("Saved data is damaged")).toBeTruthy();
     expect(toneOf(open)).toBe("broken");
     expect(open.hasAttribute("disabled")).toBe(false);
     const remove = screen.getByRole("button", { name: "Remove old-db from list" });
@@ -625,7 +622,7 @@ describe("Projects list: the row in view", () => {
     // MG-B6: only the Project in view is current.
     expect((await openButton("maxreps")).getAttribute("aria-current")).toBeNull();
     expect(toneOf(open)).toBe("blood");
-    expect(within(open).getByText("Couldn't be closed. Nothing can be saved in it.")).toBeTruthy();
+    expect(within(open).getByText("Couldn't be closed")).toBeTruthy();
     expect(within(open).queryByText("Ready to open")).toBeNull();
     expect(open.hasAttribute("disabled")).toBe(false);
     const remove = screen.getByRole("button", { name: "Remove chess from list" });
@@ -943,15 +940,30 @@ describe("Projects list: answers that must not be mistaken", () => {
   });
 });
 
-/** What a row says: its whole state line, and its tone. */
+/** All that a row's button describes: the row's words and, when there is one, its solution. */
+const descriptionOf = (open: HTMLElement) =>
+  document.getElementById(open.getAttribute("aria-describedby") ?? "")?.textContent;
+
+/** What a row says: its words with its solution, and its tone. Its words always show. */
 function rowSays(name: string) {
   const open = screen.getByRole("button", { name: `Open Project ${name}` });
-  return [open.querySelector(`.${sidebarStyles["state"]}`)?.textContent, toneOf(open)];
+  const words = open.querySelector(`.${sidebarStyles["state"]}`)?.textContent ?? "no words";
+  const description = descriptionOf(open);
+  expect([words, `${words}. `].some((start) => description?.startsWith(start))).toBe(true);
+  return [description, toneOf(open)];
 }
 
 const updateDue = safeMode("migration-required");
 const missingFolder = { status: "missing", code: "REPOSITORY_NOT_FOUND" };
-const folderNotFound = "Folder not found. Put it back, then use Refresh.";
+const folderNotFound = "Folder not found. Put the folder back, then use Refresh.";
+const unreadable = "Data can't be read now. Use Refresh to try again.";
+
+const seeDetails = "Open it to see the details.";
+const damagedOutOfView = [
+  `Saved data is damaged. This version can't repair it. ${seeDetails}`,
+  "broken",
+] as const;
+const needsRepair = "Needs repair. Open it again: Ragnarok first clears an interrupted update.";
 
 describe("Projects list: what a row says", () => {
   it.each([
@@ -980,23 +992,23 @@ describe("Projects list: what a row says", () => {
     { location: missingFolder, line: folderNotFound },
     {
       location: { status: "changed", code: "REPOSITORY_IDENTITY_CHANGED" },
-      line: "A different folder is in its place. Put the original back, then use Refresh.",
+      line: "Another folder in its place. Put the original folder back, then use Refresh.",
     },
     {
       location: { status: "unavailable", code: "REPOSITORY_INACCESSIBLE" },
-      line: "Windows denied access to its folder. Check the folder's permissions.",
+      line: "Folder access denied. Check the folder's permissions in Windows, then use Refresh.",
     },
     {
       location: { status: "unavailable", code: "IDENTITY_CAPABILITY_UNAVAILABLE" },
-      line: "Its folder is on a drive Ragnarok doesn't support.",
+      line: "Drive not supported. Ragnarok can't use folders on this drive. Moving the folder makes it a new Project, without these messages.",
     },
     {
       location: { status: "invalid", code: "OBSERVATION_INVALID" },
-      line: "A file is where its folder was. Put the folder back, then use Refresh.",
+      line: "A file replaced its folder. Put the folder back, then use Refresh.",
     },
     {
       location: { status: "broken", code: "INTERNAL_FAILURE" },
-      line: "Its folder couldn't be checked. Use Refresh to try again.",
+      line: "Folder couldn't be checked. Use Refresh to try again.",
       alone: "blood",
       before: "blood",
     },
@@ -1029,26 +1041,26 @@ describe("Projects list: what a row says", () => {
     expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
     expect(rowSays("beta")).toEqual([folderNotFound, "amber"]);
     await app.refresh(chess({ storage }), beta({ storage: unread }));
-    expect(rowSays("chess")).toEqual(["Saved data is damaged. Open it to see why.", "broken"]);
-    expect(rowSays("beta")).toEqual([
-      "Saved data can't be read right now. Use Refresh to try again.",
-      "blood",
-    ]);
+    expect(rowSays("chess")).toEqual(damagedOutOfView);
+    expect(rowSays("beta")).toEqual([unreadable, "blood"]);
   });
 
-  const seeWhy = "Open it to see why.";
-  const unknownProblem = "Saved data has an unknown problem. Open it for details.";
-  /** Each database fault, the worst first, with its row's sentence and tone. */
+  const unknownProblem = `Unknown data problem. ${seeDetails}`;
+  /** Each database fault, the worst first, with its row's sentences and tone. */
   const databaseFaults = [
-    ["corrupt", `Saved data is damaged. ${seeWhy}`, "broken"],
-    ["identity-conflict", `Saved data doesn't match this Project. ${seeWhy}`, "broken"],
-    ["missing", `Some saved data is missing. ${seeWhy}`, "broken"],
+    ["corrupt", damagedOutOfView[0], "broken"],
+    ["identity-conflict", `Saved data doesn't match. ${seeDetails}`, "broken"],
+    [
+      "missing",
+      `Some saved data is missing. This version can't restore it. ${seeDetails}`,
+      "broken",
+    ],
     ["broken", unknownProblem, "broken"],
-    ["recovery-required", `Saved data needs repair. ${seeWhy}`, "blood"],
+    ["recovery-required", needsRepair, "blood"],
     ["unsupported-newer", "Saved by a newer Ragnarok. Update Ragnarok to open it.", "amber"],
-    ["unavailable", "Saved data can't be read right now. Use Refresh to try again.", "blood"],
+    ["unavailable", unreadable, "blood"],
   ] as const;
-  const newRuntime = "Saved data needs an update this version can't make.";
+  const newRuntime = `Update can't run here. This version can't update its saved data. ${seeDetails}`;
   const databases = (canonical: string, runtime: string) => ({ ...safeMode(canonical), runtime });
 
   it.each(databaseFaults)(
@@ -1108,19 +1120,19 @@ describe("Projects list: what a row says", () => {
     {
       what: "unavailable",
       storage: unavailableStorage,
-      line: "Saved data can't be read right now. Use Refresh to try again.",
+      line: unreadable,
       tone: "blood",
     },
     {
       what: "broken",
       storage: brokenStorage,
-      line: "Saved data couldn't be checked. Use Refresh to try again.",
+      line: "Data couldn't be checked. Use Refresh to try again.",
       tone: "blood",
     },
     {
       what: "not registered",
       storage: { status: "not-registered" },
-      line: "No saved data was found for it.",
+      line: "No saved data found. This version can't restore it.",
       tone: "broken",
     },
     {
@@ -1138,10 +1150,10 @@ describe("Projects list: what a row says", () => {
   it("B3: says that an update a crash interrupted needs repair, until opening repairs it", async () => {
     const storage = databases("recovery-required", "recovery-required");
     const app = await startSession(chess({ storage }));
-    expect(rowSays("chess")).toEqual([`Saved data needs repair. ${seeWhy}`, "blood"]);
+    expect(rowSays("chess")).toEqual([needsRepair, "blood"]);
     await app.press("chess");
     await app.answer("activate", needsUpdate);
-    expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+    expect(rowSays("chess")).toEqual(["Updating…", "frost"]);
     await app.answer("upgrade", upgraded);
     await app.answer("activate", opens());
     await app.lists(chess());
@@ -1149,10 +1161,14 @@ describe("Projects list: what a row says", () => {
   });
 
   it("B3: still says that it needs repair when the opening found the same", async () => {
-    const app = await startSession(chess({ storage: safeMode("recovery-required") }));
+    const listed = chess({ storage: safeMode("recovery-required") });
+    const app = await startSession(listed);
     await app.press("chess");
     await app.answer("activate", opensSafely("recovery-required"));
-    expect(rowSays("chess")).toEqual(["Saved data needs repair.", "blood"]);
+    const tried = ["Needs repair. This version can't repair it.", "broken"];
+    expect(rowSays("chess")).toEqual(tried);
+    await app.refresh(listed);
+    expect(rowSays("chess")).toEqual(tried);
   });
 });
 
@@ -1163,7 +1179,7 @@ describe("Projects list: its own words", () => {
       renderWithList(listOf(project(chessId, "chess", { incomplete: true, location })));
       await openButton("chess");
       expect(rowSays("chess")).toEqual([
-        "Adding it was interrupted, so it can't be opened.",
+        "Adding was interrupted. This version can't finish adding it, so it can't be opened.",
         "broken",
       ]);
     },
@@ -1275,6 +1291,454 @@ const opens =
 const chess = (overrides?: Parameters<typeof project>[2]) => project(chessId, "chess", overrides);
 const beta = (overrides?: Parameters<typeof project>[2]) => project(secondId, "beta", overrides);
 
+/** The plates of a row that show now, in order: its solution, and why its Remove waits. */
+const platesOf = (open: HTMLElement) =>
+  [...rowOf(open).querySelectorAll(`.${sidebarStyles["solution"]}, .${sidebarStyles["reason"]}`)]
+    .filter((plate) => !plate.hasAttribute("hidden"))
+    .map((plate) => plate.textContent);
+
+describe("Projects list: what to do about a row, on demand", () => {
+  const putBack = "Put the folder back, then use Refresh.";
+  const cannotFinish = "This version can't finish adding it, so it can't be opened.";
+  const removeWaits =
+    "Can't be removed: adding it was interrupted, and this version can't repair it.";
+
+  it("B2: reaches a row that cannot be opened with Tab, and says what to do", async () => {
+    const app = await startSession(project(chessId, "old-notes", { location: missingFolder }));
+    const open = await openButton("old-notes");
+    expect(open.getAttribute("aria-disabled")).toBe("true");
+    expect(descriptionOf(open)).toBe(`Folder not found. ${putBack}`);
+    expect(platesOf(open)).toEqual([]);
+    (await addButton()).focus();
+    await app.user.tab();
+    expect(document.activeElement).toBe(open);
+    expect(platesOf(open)).toEqual([putBack]);
+    await app.user.tab();
+    await app.user.tab();
+    expect(platesOf(open)).toEqual([]);
+  });
+
+  it("B2: shows the solution while the pointer is on the row", async () => {
+    const app = await startSession(
+      chess({ location: missingFolder }),
+      beta({ storage: updateDue }),
+    );
+    const open = await openButton("chess");
+    await app.user.hover(open);
+    expect(platesOf(open)).toEqual([putBack]);
+    await app.user.hover(await openButton("beta"));
+    await waitFor(() => expect(platesOf(open)).toEqual([]));
+  });
+
+  it("B2: a press on a row that cannot be opened opens nothing and says why", async () => {
+    const activateProject = vi.fn(() => pending<never>());
+    const list = listOf(chess({ location: missingFolder }));
+    exposeApi(readyApi({ listProjects: async () => list, activateProject }));
+    render(<App />);
+    await userEvent.setup().click(await openButton("chess"));
+    expect(activateProject).not.toHaveBeenCalled();
+    expect(announced()).toBe(`Folder not found. ${putBack}`);
+  });
+
+  it("B2: a row with nothing to do has its words alone", async () => {
+    await startSession(chess());
+    const open = await openButton("chess");
+    expect(descriptionOf(open)).toBe("Ready to open");
+    expect(open.getAttribute("aria-disabled")).toBeNull();
+    act(() => open.focus());
+    expect(platesOf(open)).toEqual([]);
+    expect(rowOf(open).querySelector(`.${sidebarStyles["solution"]}`)).toBeNull();
+  });
+
+  it("B2: the open Project can be reached, and a press opens nothing", async () => {
+    const switchProject = vi.fn(() => pending<never>());
+    const { user } = await openChess([listOf(chess())], { switchProject }, "read-only");
+    const open = await openButton("chess");
+    expect(open.hasAttribute("disabled")).toBe(false);
+    expect(open.getAttribute("aria-disabled")).toBe("true");
+    const says = "Open, read-only. Another Ragnarok window is using it.";
+    expect(descriptionOf(open)).toBe(says);
+    await user.click(open);
+    expect(document.activeElement).toBe(open);
+    expect(switchProject).not.toHaveBeenCalled();
+    expect(announced()).toBe(says);
+  });
+
+  it("B2: keeps the button's name in every state", async () => {
+    const app = await startSession(
+      project(chessId, "app", { location: missingFolder }),
+      project(secondId, "app"),
+    );
+    for (const id of ["4a352605", "78277597"]) await openButton(`app ${id}`);
+    expect(rowSays("app 4a352605")).toEqual([`Folder not found. ${putBack}`, "dim"]);
+    await app.refresh(project(chessId, "app"), project(secondId, "app", { storage: updateDue }));
+    for (const id of ["4a352605", "78277597"]) await openButton(`app ${id}`);
+  });
+
+  it("B2: shows one text at a time in a row whose Remove waits", async () => {
+    const app = await startSession(project(chessId, "gym-planner", { incomplete: true }));
+    const open = await openButton("gym-planner");
+    const remove = screen.getByRole("button", { name: "Remove gym-planner from list" });
+    await app.user.hover(open);
+    expect(platesOf(open)).toEqual([cannotFinish]);
+    await app.user.hover(remove);
+    expect(platesOf(open)).toEqual([removeWaits]);
+    await app.user.hover(open);
+    await waitFor(() => expect(platesOf(open)).toEqual([cannotFinish]));
+    act(() => remove.focus());
+    expect(platesOf(open)).toEqual([removeWaits]);
+    await app.user.unhover(open);
+    expect(platesOf(open)).toEqual([removeWaits]);
+    act(() => remove.blur());
+    await waitFor(() => expect(platesOf(open)).toEqual([]));
+  });
+
+  it("B2: keeps the solution while Remove has the focus and does not wait", async () => {
+    await startSession(chess({ location: missingFolder }));
+    const open = await openButton("chess");
+    act(() => screen.getByRole("button", { name: "Remove chess from list" }).focus());
+    expect(platesOf(open)).toEqual([putBack]);
+  });
+
+  it("B2: switches every Open off while a Project opens, and then shows no plate", async () => {
+    const app = await startSession(
+      chess({ storage: unavailableStorage }),
+      beta({ location: missingFolder }),
+    );
+    const open = await openButton("chess");
+    act(() => open.focus());
+    expect(platesOf(open)).toEqual(["Use Refresh to try again."]);
+    await app.user.keyboard("{Enter}");
+    expect(open.hasAttribute("disabled")).toBe(true);
+    expect((await openButton("beta")).hasAttribute("disabled")).toBe(true);
+    expect(platesOf(open)).toEqual([]);
+  });
+});
+
+/** A pointer that goes straight from one element to the next, with no time in between. */
+function pointer() {
+  let at: Element = document.body;
+  return (to: Element) => {
+    fireEvent.pointerOut(at, { relatedTarget: to });
+    fireEvent.pointerOver(to, { relatedTarget: at });
+    at = to;
+  };
+}
+/** Every text that the list shows beside a row now. */
+const platesShown = () =>
+  [...sidebar().querySelectorAll(`.${sidebarStyles["solution"]}, .${sidebarStyles["reason"]}`)]
+    .filter((plate) => !plate.hasAttribute("hidden"))
+    .map((plate) => plate.textContent);
+/** The one plate that shows. */
+function plateShown(): Element {
+  const [plate] = sidebar().querySelectorAll("[popover]:not([hidden])");
+  if (plate === undefined) throw new Error("No row shows its text.");
+  return plate;
+}
+const wait = (time: number) => act(() => vi.advanceTimersByTime(time));
+
+describe("Projects list: one text beside the list", () => {
+  const damaged = "This version can't repair it. Open it to see the details.";
+  const putBack = "Put the folder back, then use Refresh.";
+  const cannotFinish = "This version can't finish adding it, so it can't be opened.";
+  const removeWaits =
+    "Can't be removed: adding it was interrupted, and this version can't repair it.";
+  const interrupted = () => project(thirdId, "gym-planner", { incomplete: true });
+
+  /** A damaged chess, old-notes with no folder, maxreps with nothing to say, and gym-planner. */
+  async function fourRows() {
+    await startSession(
+      chess({ storage: safeMode("corrupt") }),
+      project(secondId, "old-notes", { location: missingFolder }),
+      project(registeredId, "maxreps"),
+      interrupted(),
+    );
+    const rows = {
+      chess: await openButton("chess"),
+      oldNotes: await openButton("old-notes"),
+      maxreps: await openButton("maxreps"),
+      gymPlanner: await openButton("gym-planner"),
+      remove: screen.getByRole("button", { name: "Remove gym-planner from list" }),
+    };
+    vi.useFakeTimers();
+    return { ...rows, moveTo: pointer() };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("B11: shows a row's text in the page's top layer, out of the list", async () => {
+    const show = vi.spyOn(HTMLElement.prototype, "showPopover");
+    const hide = vi.spyOn(HTMLElement.prototype, "hidePopover");
+    const { chess: open, moveTo } = await fourRows();
+    expect(sidebar().querySelectorAll('[popover="manual"]')).toHaveLength(4);
+    moveTo(open);
+    expect(show.mock.contexts).toEqual([plateShown()]);
+    expect(hide).not.toHaveBeenCalled();
+    const plate = plateShown();
+    moveTo(document.body);
+    wait(300);
+    expect(hide.mock.contexts).toEqual([plate]);
+  });
+
+  it("B11: places the text that shows again when its list scrolls", async () => {
+    const { chess: open } = await fourRows();
+    const calls: [string, unknown][] = [];
+    for (const name of ["showPopover", "hidePopover"] as const)
+      vi.spyOn(HTMLElement.prototype, name).mockImplementation(function (this: HTMLElement) {
+        calls.push([name, this]);
+      });
+    fireEvent.scroll(sidebar());
+    expect(calls).toEqual([]);
+    act(() => open.focus());
+    const plate = plateShown();
+    calls.length = 0;
+    fireEvent.scroll(screen.getByRole("region", { name: "Project workspace" }));
+    expect(calls).toEqual([]);
+    fireEvent.scroll(sidebar());
+    expect(calls).toEqual([
+      ["hidePopover", plate],
+      ["showPopover", plate],
+    ]);
+    expect(platesShown()).toEqual([damaged]);
+    expect(document.activeElement).toBe(open);
+    act(() => open.blur());
+    calls.length = 0;
+    fireEvent.scroll(sidebar());
+    expect(calls).toEqual([]);
+  });
+
+  it("B11: the row under the pointer wins over the row with the focus", async () => {
+    const { chess: open, oldNotes, maxreps, moveTo } = await fourRows();
+    act(() => oldNotes.focus());
+    expect(platesShown()).toEqual([putBack]);
+    moveTo(open);
+    expect(platesShown()).toEqual([damaged]);
+    moveTo(maxreps);
+    wait(300);
+    expect(platesShown()).toEqual([putBack]);
+    moveTo(open);
+    moveTo(document.body);
+    wait(300);
+    expect(platesShown()).toEqual([putBack]);
+    act(() => oldNotes.blur());
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: a focused Remove that waits keeps its reason in its own row only", async () => {
+    const { chess: open, gymPlanner, remove, moveTo } = await fourRows();
+    act(() => remove.focus());
+    moveTo(gymPlanner);
+    expect(platesShown()).toEqual([removeWaits]);
+    moveTo(open);
+    expect(platesShown()).toEqual([damaged]);
+  });
+
+  it("B11: shows the reason of the Remove under the pointer while its row has the focus", async () => {
+    const { gymPlanner, remove, moveTo } = await fourRows();
+    act(() => gymPlanner.focus());
+    expect(platesShown()).toEqual([cannotFinish]);
+    moveTo(remove);
+    expect(platesShown()).toEqual([removeWaits]);
+  });
+
+  it("B11: gives the whole 300 ms each time that the pointer leaves", async () => {
+    const { chess: open, remove, moveTo } = await fourRows();
+    const leave = (text: string) => {
+      moveTo(document.body);
+      wait(299);
+      expect(platesShown()).toEqual([text]);
+      wait(1);
+      expect(platesShown()).toEqual([]);
+    };
+    // After a way back to the row.
+    moveTo(open);
+    moveTo(document.body);
+    wait(200);
+    moveTo(open);
+    leave(damaged);
+    // After a move inside the row, and one inside a Remove that waits.
+    moveTo(open);
+    moveTo(screen.getByRole("button", { name: "Remove chess from list" }));
+    wait(200);
+    leave(damaged);
+    moveTo(remove);
+    fireEvent.pointerOver(remove);
+    wait(200);
+    leave(removeWaits);
+  });
+
+  it("B11: keeps the text for 300 ms, so that the pointer can reach it", async () => {
+    const { chess: open, moveTo } = await fourRows();
+    moveTo(open);
+    moveTo(document.body);
+    wait(299);
+    expect(platesShown()).toEqual([damaged]);
+    moveTo(plateShown());
+    wait(5000);
+    expect(platesShown()).toEqual([damaged]);
+    moveTo(document.body);
+    wait(299);
+    expect(platesShown()).toEqual([damaged]);
+    wait(1);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: another row with a text takes over at once", async () => {
+    const { chess: open, oldNotes, remove, moveTo } = await fourRows();
+    moveTo(open);
+    moveTo(oldNotes);
+    expect(platesShown()).toEqual([putBack]);
+    wait(5000);
+    expect(platesShown()).toEqual([putBack]);
+    moveTo(remove);
+    moveTo(oldNotes);
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: keeps the reason on the way from Remove to it", async () => {
+    const { gymPlanner, remove, moveTo } = await fourRows();
+    moveTo(gymPlanner);
+    expect(platesShown()).toEqual([cannotFinish]);
+    moveTo(remove);
+    expect(platesShown()).toEqual([removeWaits]);
+    moveTo(gymPlanner);
+    wait(299);
+    expect(platesShown()).toEqual([removeWaits]);
+    moveTo(plateShown());
+    wait(5000);
+    expect(platesShown()).toEqual([removeWaits]);
+  });
+
+  it("B11: says the solution once the pointer stays in the row outside Remove", async () => {
+    const { gymPlanner, remove, moveTo } = await fourRows();
+    moveTo(remove);
+    moveTo(gymPlanner);
+    wait(299);
+    expect(platesShown()).toEqual([removeWaits]);
+    wait(1);
+    expect(platesShown()).toEqual([cannotFinish]);
+  });
+
+  it("B11: Esc closes the text until the pointer leaves the row and returns", async () => {
+    const { chess: open, moveTo } = await fourRows();
+    moveTo(open);
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(platesShown()).toEqual([damaged]);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(platesShown()).toEqual([]);
+    moveTo(screen.getByRole("button", { name: "Remove chess from list" }));
+    wait(5000);
+    expect(platesShown()).toEqual([]);
+    moveTo(document.body);
+    expect(platesShown()).toEqual([]);
+    moveTo(open);
+    expect(platesShown()).toEqual([damaged]);
+  });
+
+  it("B11: after Esc, a text shows again when the focus moves", async () => {
+    const { chess: open, oldNotes } = await fourRows();
+    act(() => open.focus());
+    fireEvent.keyDown(open, { key: "Escape" });
+    expect(platesShown()).toEqual([]);
+    act(() => oldNotes.focus());
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: Esc keeps a focused row's text closed with the pointer on it", async () => {
+    const { oldNotes, moveTo } = await fourRows();
+    act(() => oldNotes.focus());
+    moveTo(plateShown());
+    fireEvent.keyDown(oldNotes, { key: "Escape" });
+    expect(platesShown()).toEqual([]);
+    // The text went from under the pointer, so the page says that the pointer left it.
+    moveTo(document.body);
+    wait(5000);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: Esc keeps a focused row's text closed while the pointer goes elsewhere", async () => {
+    const { chess: open, oldNotes, maxreps, moveTo } = await fourRows();
+    act(() => oldNotes.focus());
+    fireEvent.keyDown(oldNotes, { key: "Escape" });
+    moveTo(maxreps);
+    expect(platesShown()).toEqual([]);
+    moveTo(open);
+    expect(platesShown()).toEqual([damaged]);
+    moveTo(document.body);
+    wait(300);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: Esc keeps the pointer's text closed while the focus moves", async () => {
+    const { chess: open, oldNotes, maxreps, moveTo } = await fourRows();
+    moveTo(open);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    act(() => maxreps.focus());
+    expect(platesShown()).toEqual([]);
+    act(() => oldNotes.focus());
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: a text that opens under a resting pointer does not hold the next row's back", async () => {
+    const { chess: open, oldNotes, moveTo } = await fourRows();
+    act(() => open.focus());
+    moveTo(plateShown());
+    act(() => oldNotes.focus());
+    expect(platesShown()).toEqual([putBack]);
+  });
+
+  it("B11: counts the 300 ms once, however many rows the pointer passes", async () => {
+    const { chess: open, maxreps, moveTo } = await fourRows();
+    moveTo(open);
+    moveTo(maxreps);
+    wait(200);
+    moveTo(document.body);
+    wait(99);
+    expect(platesShown()).toEqual([damaged]);
+    wait(1);
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: says the solution after the pointer comes from the reason back into the row", async () => {
+    const { gymPlanner, remove, moveTo } = await fourRows();
+    moveTo(remove);
+    moveTo(plateShown());
+    moveTo(gymPlanner);
+    wait(300);
+    expect(platesShown()).toEqual([cannotFinish]);
+  });
+
+  it("B11: a press on a text takes the focus from no row", async () => {
+    const { chess: open } = await fourRows();
+    act(() => open.focus());
+    // The browser moves the focus on a mouse press unless the page prevents it.
+    expect(fireEvent.mouseDown(plateShown())).toBe(false);
+    expect(platesShown()).toEqual([damaged]);
+  });
+
+  it("B11: shows no row's text over the Sheet of an add", async () => {
+    await startSession(chess({ storage: safeMode("corrupt") }));
+    pointer()(await openButton("chess"));
+    expect(platesShown()).toEqual([damaged]);
+    const add = await addButton();
+    act(() => add.click());
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(platesShown()).toEqual([]);
+  });
+
+  it("B11: shows no row's text over a Sheet", async () => {
+    const app = await startSession(chess({ storage: safeMode("corrupt") }));
+    await app.user.click(screen.getByRole("button", { name: "Remove chess from list" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(platesShown()).toEqual([]);
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(platesShown()).toEqual([damaged]));
+  });
+});
+
 describe("Projects list: what the open Project's row says", () => {
   it.each([
     { access: "read-write", line: "Open" },
@@ -1314,7 +1778,7 @@ describe("Projects list: what the open Project's row says", () => {
       what: "saved data",
       access: "read-write",
       later: { storage: safeMode("corrupt") },
-      line: "Saved data is damaged.",
+      line: "Saved data is damaged. This version can't repair it.",
       tone: "broken",
     },
   ] as const)(
@@ -1336,10 +1800,7 @@ describe("Projects list: what the open Project's row says", () => {
     await app.refresh(chess({ location: missingFolder, storage: unavailableStorage }));
     expect(rowSays("chess")).toEqual([folderNotFound, "amber"]);
     await app.refresh(chess({ storage: unavailableStorage }));
-    expect(rowSays("chess")).toEqual([
-      "Saved data can't be read right now. Use Refresh to try again.",
-      "blood",
-    ]);
+    expect(rowSays("chess")).toEqual([unreadable, "blood"]);
     await app.refresh(chess());
     expect(rowSays("chess")).toEqual(["Open", "frost"]);
   });
@@ -1387,8 +1848,8 @@ const updateFails: MakeAnswer = (request) => ({
   diagnostic: projectUpgradeDiagnostics.verificationFailed,
 });
 
-const notUpdated = ["Not updated yet. Open it again to try.", "blood"];
-const notOpened = ["Opening it didn't finish. Open it again to try.", "blood"];
+const notUpdated = ["Update didn't finish. Open it again to try.", "blood"];
+const notOpened = ["Didn't finish opening. Open it again to try.", "blood"];
 const isOpen = ["Open", "frost"];
 const isReady = ["Ready to open", "accepted"];
 
@@ -1405,7 +1866,7 @@ describe("Projects list: a Project's own update", () => {
 
   it("B5: says that it runs, and after a failure is not calm until its next try answers", async () => {
     const app = await chessUpdating();
-    expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+    expect(rowSays("chess")).toEqual(["Updating…", "frost"]);
     expect(rowSays("beta")).toEqual(isReady);
     await app.answer("upgrade", updateFails);
     expect(rowSays("chess")).toEqual(notUpdated);
@@ -1427,23 +1888,25 @@ describe("Projects list: a Project's own update", () => {
     expect(rowSays("chess")).toEqual(notUpdated);
   });
 
-  it.each<{ what: string; end(app: Session): Promise<void> }>([
+  it.each<{ what: string; end(app: Session): Promise<void>; says: string[] }>([
     {
       what: "says that it is not registered",
       end: (app) => app.answer("upgrade", (request) => ({ status: "not-registered", request })),
+      says: ["No saved data found. This version can't restore it.", "broken"],
     },
     {
       what: "succeeds, and the Project still needs it",
       end: async (app) => {
         await app.answer("upgrade", upgraded);
-        expect(rowSays("chess")).toEqual(["Updating now…", "frost"]);
+        expect(rowSays("chess")).toEqual(["Updating…", "frost"]);
         await app.answer("activate", needsUpdate);
       },
+      says: ["Update didn't finish", "broken"],
     },
-  ])("B5: is not calm when the update $what", async ({ end }) => {
+  ])("B5: is not calm when the update $what", async ({ end, says }) => {
     const app = await chessUpdating();
     await end(app);
-    expect(rowSays("chess")).toEqual(notUpdated);
+    expect(rowSays("chess")).toEqual(says);
   });
 
   it("B2: is amber for a folder fault while the centre shows the Project", async () => {
@@ -1454,14 +1917,14 @@ describe("Projects list: a Project's own update", () => {
   });
 });
 
-const isDamaged = ["Saved data is damaged.", "broken"];
+const isDamaged = ["Saved data is damaged. This version can't repair it.", "broken"];
 
 describe("Projects list: what an opening found", () => {
   it("B3: does not ask to open a Project with an unknown problem that is in view", async () => {
     const app = await startSession(chess({ storage: safeMode("broken") }));
     await app.press("chess");
     await app.answer("activate", opensSafely("broken"));
-    expect(rowSays("chess")).toEqual(["Saved data has an unknown problem.", "broken"]);
+    expect(rowSays("chess")).toEqual(["Unknown data problem", "broken"]);
   });
 
   it("B6: shows a fault that the opening found, also after another Project opened", async () => {
@@ -1474,12 +1937,14 @@ describe("Projects list: what an opening found", () => {
     expect(rowSays("chess")).toEqual(isDamaged);
     await app.answer("activate", opens());
     expect(rowSays("beta")).toEqual(isOpen);
-    expect(rowSays("chess")).toEqual(["Saved data is damaged. Open it to see why.", "broken"]);
+    expect(rowSays("chess")).toEqual(damagedOutOfView);
   });
 });
 
-const notClosed = ["Couldn't be closed. Nothing can be saved in it.", "blood"];
-const maybeOpen = ["It may still be open. Open it again to check.", "blood"];
+/** A close that failed while the window can still ask for it again, and one that it cannot. */
+const notClosed = ["Couldn't be closed. Open it again. If that fails, restart Ragnarok.", "blood"];
+const notClosedForGood = ["Couldn't be closed. Restart Ragnarok, then open it again.", "blood"];
+const maybeOpen = ["May still be open. Open it again to check.", "blood"];
 
 /** A switch that answered with its target's opening. */
 const switched =
@@ -1533,7 +1998,8 @@ describe("Projects list: a Project that may still be open", () => {
     expect(rowSays("chess")).toEqual(notClosed);
     await app.answer("switch", stale);
     expect((await openButton("chess")).getAttribute("aria-current")).toBeNull();
-    expect(rowSays("chess")).toEqual(notClosed);
+    // The window has no activation of chess to switch from any more.
+    expect(rowSays("chess")).toEqual(notClosedForGood);
     expect(rowSays("beta")).toEqual(notOpened);
   });
 
@@ -1607,7 +2073,7 @@ describe("Projects list: a Project that may still be open", () => {
   it.each([
     { what: "closes and does not open", answer: switched(openingBroken), line: notOpened },
     { what: "does not close", answer: switched(refused, false), line: notClosed },
-    { what: "is stale", answer: stale, line: notClosed },
+    { what: "is stale", answer: stale, line: notClosedForGood },
     { what: "fails to close again", answer: releaseFails, line: notClosed },
   ])("B11: says how it is when, opened again itself, it $what", async ({ answer, line }) => {
     const app = await chessThen("chess");
@@ -1630,10 +2096,7 @@ describe("Projects list: the newest thing the app saw", () => {
     const app = await startSession(chess(), beta());
     await app.press("chess");
     await app.answer("activate", opensSafely("unavailable"));
-    expect(rowSays("chess")).toEqual([
-      "Saved data can't be read right now. Use Refresh to try again.",
-      "blood",
-    ]);
+    expect(rowSays("chess")).toEqual([unreadable, "blood"]);
     await app.refresh(chess(), beta());
     expect(rowSays("chess")).toEqual(isReady);
   });
@@ -1654,7 +2117,7 @@ describe("Projects list: the newest thing the app saw", () => {
     await app.answer("activate", opensSafely("corrupt"));
     await app.lists(chess(), beta());
     const row = screen.getByRole("button", { name: "Open Project chess, new" });
-    expect(within(row).getByText("Saved data is damaged.")).toBeTruthy();
+    expect(within(row).getByText("Saved data is damaged")).toBeTruthy();
     expect(toneOf(row)).toBe("broken");
     await app.refresh(chess(), beta());
     expect(within(await openButton("chess, new")).getByText("Ready to open")).toBeTruthy();

@@ -209,6 +209,8 @@ function progress(): HTMLElement {
 const workspace = () => screen.getByRole("region", { name: "Project workspace" });
 const openButton = () => screen.getByRole("button", { name: openOlder });
 
+const updating = "Updating saved data…";
+
 async function renderAndOpenOlder() {
   render(<App />);
   const user = userEvent.setup();
@@ -242,12 +244,12 @@ describe("updates a migration-required Project and opens it", () => {
 
     await first.release(safeMode(olderId, migrationRequired));
     expect(progress()).toBe(region);
-    expect(region.textContent).toBe("Updating Project…");
+    expect(region.textContent).toBe(updating);
     expect(screen.queryByText("Opening Project…")).toBeNull();
     expect(openButton().hasAttribute("disabled")).toBe(true);
 
     await upgrade.release(upgraded);
-    expect(region.textContent).toBe("Updating Project…");
+    expect(region.textContent).toBe(updating);
     expect(screen.queryByText("Opening Project…")).toBeNull();
     expect(openButton().hasAttribute("disabled")).toBe(true);
 
@@ -281,32 +283,27 @@ describe("updates a migration-required Project and opens it", () => {
   });
 
   it.each([
-    [
-      "safe mode recovery-required",
-      recoveryRequired,
-      healthy,
-      "Safe mode · Canonical recovery required",
-    ],
+    ["safe mode recovery-required", recoveryRequired, healthy, "Saved data needs repair"],
     [
       // The harness always refuses this upgrade (runtime not healthy), so the window never asks.
       "a migration-required canonical database with a runtime needing recovery",
       migrationRequired,
       recoveryRequired,
-      "Safe mode · Canonical migration required · Runtime recovery required",
+      "Saved data needs repair",
     ],
     [
       "a healthy canonical database with a runtime migration",
       healthy,
       migrationRequired,
-      "Safe mode · Runtime migration required",
+      "Saved data needs an update this version can't make",
     ],
-  ] as const)("does not update %s", async (_name, canonical, runtime, label) => {
+  ] as const)("does not update %s", async (_name, canonical, runtime, title) => {
     const api = scripted({
       list: listed(canonical.status, runtime.status),
       activate: [safeMode(olderId, canonical, runtime)],
     });
     await renderAndOpenOlder();
-    expect(await within(workspace()).findByText(label)).toBeTruthy();
+    expect(await within(workspace()).findByText(title)).toBeTruthy();
     expect(progress().textContent).toBe("");
     expect(api.projectCalls()).toEqual([`activate ${olderId}`]);
   });
@@ -352,17 +349,37 @@ describe("updates a migration-required Project and opens it", () => {
 
 const rows = projectUpgradeDiagnostics;
 const failed = upgradeResultForRow(olderRequest, rows.verificationFailed);
-const sentence = "This Project could not be updated. Your data is intact.";
+/** The title after an update that can be tried again, and after one that cannot. */
+const didNotFinish = "The update didn't finish";
+const didNotWork = "The update didn't work";
+const mayNotHaveFinished = "The update may not have finished";
 const busyReason = "A Project is being opened or updated. Try again when it finishes.";
-const safeModeMigration = "Safe mode · Canonical migration required";
 const notConfirmed =
   "Project selection could not be confirmed. Refresh the connection before trying again.";
 
-/** The workspace's one alert, as its lines. */
-function alertLines(): string[] {
+type Row = (typeof rows)[keyof typeof rows];
+/** Each row's title, by its name here: a new row has none until somebody decides it. */
+const titles: Record<keyof typeof rows, string> = {
+  unsupported: didNotWork,
+  notEligible: didNotWork,
+  backupInvalid: didNotFinish,
+  verificationFailed: didNotFinish,
+  alreadyActive: didNotWork,
+  storageUnavailable: didNotFinish,
+  coordinatorStopped: didNotWork,
+  connectionLost: mayNotHaveFinished,
+  storageBroken: didNotWork,
+  harnessInternalFailure: mayNotHaveFinished,
+  protocolMessageInvalid: mayNotHaveFinished,
+  protocolVersionUnsupported: didNotWork,
+  storageBusy: didNotFinish,
+};
+
+/** The workspace's one alert: the title in it. */
+function alertTitle() {
   const alerts = within(workspace()).getAllByRole("alert");
   expect(alerts).toHaveLength(1);
-  return Array.from(alerts[0]?.children ?? [], (line) => line.textContent ?? "");
+  return within(alerts[0] as HTMLElement).getByRole("heading", { level: 3 });
 }
 
 const tryAgain = () => within(workspace()).queryByRole("button", { name: "Try again" });
@@ -373,21 +390,19 @@ async function retry(user: ReturnType<typeof userEvent.setup>) {
   await user.click(button);
 }
 
-/** The panel for this result: its three lines, the safe-mode view, and an idle window. */
-function expectPanel(result: ProjectUpgradeResult, label: string = safeModeMigration) {
+/** The centre for this result: its title, its reason and its code, once each, and an idle window. */
+function expectPanel(result: ProjectUpgradeResult, title: string = didNotFinish) {
   if (!("diagnostic" in result)) throw new Error("A failure result carries a diagnostic");
-  expect(alertLines()).toEqual([
-    sentence,
-    result.diagnostic.message,
-    `Reference: ${result.diagnostic.code}`,
-  ]);
-  expect(within(workspace()).getByText(label)).toBeTruthy();
+  expect(alertTitle().textContent).toBe(title);
+  const view = within(workspace());
+  expect(view.getAllByText(result.diagnostic.message)).toHaveLength(1);
+  expect(view.getAllByText(`Reference: ${result.diagnostic.code}`)).toHaveLength(1);
   expect(progress().textContent).toBe("");
   expect(openButton().hasAttribute("disabled")).toBe(false);
 }
 
 function expectNoPanel(heading: string) {
-  expect(within(workspace()).queryByText(sentence)).toBeNull();
+  expect(within(workspace()).queryByRole("heading", { level: 3 })).toBeNull();
   expect(within(workspace()).getByRole("heading", { name: heading })).toBeTruthy();
   expect(progress().textContent).toBe("");
 }
@@ -395,7 +410,8 @@ function expectNoPanel(heading: string) {
 const upgradeCalls = (calls: string[]) => calls.filter((call) => call.startsWith("upgrade"));
 
 describe("explains a failed update and retries it", () => {
-  it.for(Object.entries(rows))("shows the panel for %s", async ([, row]) => {
+  it.for(Object.entries(rows))("shows the panel for %s", async ([name, row]) => {
+    const title = titles[name as keyof typeof rows];
     const result = upgradeResultForRow(olderRequest, row);
     scripted({
       list: listed("migration-required", "healthy"),
@@ -403,13 +419,13 @@ describe("explains a failed update and retries it", () => {
       upgrade: [result],
     });
     await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
-    expectPanel(result);
+    await within(workspace()).findByText(title);
+    expectPanel(result, title);
     const button = tryAgain();
     // "Try again" only when the same request can succeed unchanged.
     if (!row.retryable) {
       expect(button).toBeNull();
-      expect(document.activeElement?.textContent).toBe(sentence);
+      expect(document.activeElement).toBe(alertTitle());
     } else {
       expect(document.activeElement).toBe(button);
       expect(within(workspace()).getByRole("alert").contains(button)).toBe(false);
@@ -425,14 +441,14 @@ describe("explains a failed update and retries it", () => {
       upgrade: [failed, retried.promise],
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     await user.keyboard("{Enter}");
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expect(within(workspace()).queryByText(didNotFinish)).toBeNull();
     expect(document.activeElement?.id).toBe("ws-heading");
-    expect(progress().textContent).toBe("Updating Project…");
+    expect(progress().textContent).toBe(updating);
     expect(openButton().hasAttribute("disabled")).toBe(true);
     await retried.release(upgraded);
-    expect(progress().textContent).toBe("Updating Project…");
+    expect(progress().textContent).toBe(updating);
     expect(openButton().hasAttribute("disabled")).toBe(true);
     await second.release(active(olderId));
     expect(within(workspace()).getByText("Read-write")).toBeTruthy();
@@ -452,7 +468,7 @@ describe("explains a failed update and retries it", () => {
       upgrade: [failed, unavailable],
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     await retry(user);
     await within(workspace()).findByText(rows.storageUnavailable.message);
     expectPanel(unavailable);
@@ -474,15 +490,16 @@ describe("explains a failed update and retries it", () => {
       upgrade: [result],
     });
     await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
-    expectPanel(upgradeResultForRow(olderRequest, rows.storageBroken));
+    await within(workspace()).findByText(didNotWork);
+    expectPanel(upgradeResultForRow(olderRequest, rows.storageBroken), didNotWork);
     // A broken row is not retryable, so the panel offers no "Try again".
     expect(tryAgain()).toBeNull();
     expect(upgradeCalls(api.projectCalls())).toHaveLength(1);
   });
 
   it("shows a false success as a broken update whatever the runtime health", async () => {
-    // U7: the post-upgrade check is canonical-only, so an unhealthy runtime keeps the panel.
+    // The post-upgrade check is canonical-only (U7). The runtime's fault gives the title, and the
+    // failed update stays in the details (plain-notices D10).
     const api = scripted({
       list: listed("migration-required", "healthy"),
       activate: [
@@ -492,11 +509,8 @@ describe("explains a failed update and retries it", () => {
       upgrade: [upgraded],
     });
     await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
-    expectPanel(
-      upgradeResultForRow(olderRequest, rows.storageBroken),
-      "Safe mode · Canonical migration required · Runtime recovery required",
-    );
+    await within(workspace()).findByText("Saved data needs repair");
+    expectPanel(upgradeResultForRow(olderRequest, rows.storageBroken), "Saved data needs repair");
     expect(upgradeCalls(api.projectCalls())).toHaveLength(1);
   });
 
@@ -520,8 +534,7 @@ describe("explains a failed update and retries it", () => {
     await renderAndOpenOlder();
     const alert = await within(workspace()).findByRole("alert");
     expect(alert.textContent).toBe("PROJECT_STORAGE_UNAVAILABLE: Project Storage is unavailable.");
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
-    expect(progress().textContent).toBe("");
+    expectNoPanel("Choose a Project");
     expect(openButton().hasAttribute("disabled")).toBe(false);
     expect(upgradeCalls(api.projectCalls())).toHaveLength(1);
     expect(api.calls.slice(api.calls.indexOf(`upgrade ${olderId}`))).not.toContain("list");
@@ -541,7 +554,7 @@ describe("explains a failed update and retries it", () => {
     await renderAndOpenOlder();
     const alert = await within(workspace()).findByRole("alert");
     expect(alert.textContent).toBe("This Project is not registered.");
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expectNoPanel("Choose a Project");
   });
 
   it.for([
@@ -563,7 +576,7 @@ describe("explains a failed update and retries it", () => {
     });
     const user = await renderAndOpenOlder();
     if (which === "upgrade-retry") {
-      await within(workspace()).findByText(sentence);
+      await within(workspace()).findByText(didNotFinish);
       await retry(user);
     }
     const alert = await within(workspace()).findByRole("alert");
@@ -585,7 +598,7 @@ describe("explains a failed update and retries it", () => {
       upgrade: [upgrade.promise],
     });
     await renderAndOpenOlder();
-    await within(workspace()).findByText(safeModeMigration);
+    await within(workspace()).findByText(updating);
     await api.restart();
     await upgrade.release(upgraded);
     expectNoPanel("Choose a Project");
@@ -602,7 +615,7 @@ describe("explains a failed update and retries it", () => {
       upgrade: [upgraded],
     });
     await renderAndOpenOlder();
-    await within(workspace()).findByText(safeModeMigration);
+    await within(workspace()).findByText(updating);
     await act(async () => undefined);
     expect(api.projectCalls()).toHaveLength(3);
     await api.restart();
@@ -620,7 +633,7 @@ describe("explains a failed update and retries it", () => {
       upgrade: [upgrade.promise],
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(safeModeMigration);
+    await within(workspace()).findByText(updating);
     await api.restart();
     await user.click(await screen.findByRole("button", { name: "Open Project repo-a" }));
     expect(progress().textContent).toBe("Opening Project…");
@@ -645,7 +658,7 @@ describe("explains a failed update and retries it", () => {
       },
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(safeModeMigration);
+    await within(workspace()).findByText(updating);
     const add = screen.getByRole("button", { name: "Add existing repository" });
     expect(add.getAttribute("aria-disabled")).toBe("true");
     await user.click(add);
@@ -685,7 +698,7 @@ describe("explains a failed update and retries it", () => {
       upgrade: [upgrade.promise],
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(safeModeMigration);
+    await within(workspace()).findByText(updating);
     const remove = screen.getByRole("button", { name: "Remove repo-a from list" });
     expect(remove.getAttribute("aria-disabled")).toBe("true");
     await user.click(remove);
@@ -697,7 +710,7 @@ describe("explains a failed update and retries it", () => {
   });
 });
 
-describe("clears the update panel", () => {
+describe("what ends the failed update in the centre, and what does not", () => {
   async function withPanel(followUps: CanonicalProjectActivationResult[] = []) {
     const api = scripted({
       list: listed("migration-required", "healthy", true),
@@ -705,7 +718,7 @@ describe("clears the update panel", () => {
       upgrade: [failed],
     });
     const user = await renderAndOpenOlder();
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     return { api, user };
   }
 
@@ -713,35 +726,35 @@ describe("clears the update panel", () => {
     const { user } = await withPanel([active(otherId)]);
     await user.click(screen.getByRole("button", { name: "Open Project repo-a" }));
     await within(workspace()).findByText("Read-write");
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expect(within(workspace()).queryByText(didNotFinish)).toBeNull();
   });
 
-  it("when the list is refreshed", async () => {
+  it("B6: stays when the list is refreshed", async () => {
     const { user } = await withPanel();
     await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expectPanel(failed);
   });
 
-  it("when the add flow starts and is cancelled", async () => {
+  it("B6: stays when the add flow starts and is cancelled", async () => {
     const { user } = await withPanel();
     await user.click(screen.getByRole("button", { name: "Add existing repository" }));
     await act(async () => undefined);
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expectPanel(failed);
   });
 
-  it("when the remove flow starts and is cancelled", async () => {
+  it("B6: stays when the remove flow starts and is cancelled", async () => {
     const { user } = await withPanel();
     await user.click(screen.getByRole("button", { name: "Remove repo-a from list" }));
     const cancels = within(screen.getByRole("dialog")).getAllByRole("button", { name: "Cancel" });
     await user.click(cancels[1] as HTMLElement);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expectPanel(failed);
   });
 
   it("when the harness restarts", async () => {
     const { api } = await withPanel();
     await api.restart();
-    expect(within(workspace()).queryByText(sentence)).toBeNull();
+    expect(within(workspace()).queryByText(didNotFinish)).toBeNull();
   });
 });
 
@@ -759,8 +772,6 @@ const namedList = decodeStrict(ProjectListResultSchema, {
   hiddenCount: 0,
 });
 
-const storageSentence = "Storage needs attention before this Project can be used.";
-const updating = "Updating Project…";
 const missing = {
   status: "missing",
   diagnostic: { code: "DATABASE_MISSING", message: "Database missing" },
@@ -779,18 +790,15 @@ async function openOldDb(script: Omit<Parameters<typeof scripted>[0], "list">) {
   return { api, user };
 }
 
-const cardName = { name: "Writes unavailable" };
-const findCard = () => within(workspace()).findByRole("region", cardName);
-const queryCard = () => within(workspace()).queryByRole("region", cardName);
+/** The eclipse in the centre: the one region inside the workspace while it shows. */
+const findCard = () => within(workspace()).findByRole("region");
+const queryCard = () => within(workspace()).queryByRole("region");
 
-/** One database's line in the card: its tone and the texts it reads, in order. */
+/** The texts of one database in the details, in order, after its name. */
 function databaseLine(card: HTMLElement, database: "Canonical" | "Runtime") {
-  const line = within(card).getByText(database).closest("[data-tone]");
-  if (!(line instanceof HTMLElement)) throw new Error(`No line for ${database}`);
-  const texts = Array.from(line.querySelectorAll("*"))
-    .filter((element) => element.childElementCount === 0 && element.textContent !== "")
-    .map((element) => element.textContent);
-  return { tone: line.dataset["tone"], texts };
+  const value = within(card).getByText(database).closest("dt")?.nextElementSibling;
+  if (!value) throw new Error(`No line for ${database}`);
+  return Array.from(value.children, (part) => part.textContent);
 }
 
 describe("SM-B1: a Project in safe mode says why in a card", () => {
@@ -813,41 +821,31 @@ describe("SM-B1: a Project in safe mode says why in a card", () => {
     const card = await findCard();
     const view = within(workspace());
     expect(view.getByRole("heading", { level: 2, name: "Project old-db" }).id).toBe("ws-heading");
-    expect(
-      view.getByText("Safe mode · Canonical migration required · Runtime missing"),
-    ).toBeTruthy();
     expect(view.getByText(oldDbId)).toBeTruthy();
-    expect(within(card).getByRole("heading", { level: 3, ...cardName })).toBeTruthy();
-    expect(within(card).getByText(storageSentence)).toBeTruthy();
-    expect(databaseLine(card, "Canonical")).toEqual({
-      tone: "amber",
-      texts: [
-        "Canonical",
-        "Migration required",
-        "Database migration is required.",
-        "DATABASE_MIGRATION_REQUIRED",
-      ],
-    });
-    expect(databaseLine(card, "Runtime")).toEqual({
-      tone: "fault",
-      texts: ["Runtime", "Missing", "Database missing", "DATABASE_MISSING"],
-    });
+    const title = { level: 3, name: "Some saved data is missing" };
+    expect(within(card).getByRole("heading", title)).toBeTruthy();
+    expect(within(card).getByText("Reference: DATABASE_MISSING")).toBeTruthy();
+    expect(databaseLine(card, "Canonical")).toEqual([
+      "Needs its update",
+      "Database migration is required.",
+    ]);
+    expect(databaseLine(card, "Runtime")).toEqual(["Missing", "Database missing"]);
     expect(within(card).queryByRole("button")).toBeNull();
     expect(card.textContent).not.toContain(updating);
     expect(api.projectCalls()).toEqual([`activate ${oldDbId}`]);
   });
 
   it.each([
-    ["healthy", undefined, "Healthy", "accepted"],
-    ["migration-required", "DATABASE_MIGRATION_REQUIRED", "Migration required", "amber"],
-    ["recovery-required", "DATABASE_RECOVERY_REQUIRED", "Recovery required", "amber"],
-    ["missing", "DATABASE_MISSING", "Missing", "fault"],
-    ["corrupt", "DATABASE_CORRUPT", "Corrupt", "fault"],
-    ["identity-conflict", "DATABASE_IDENTITY_CONFLICT", "Identity conflict", "fault"],
-    ["unsupported-newer", "DATABASE_UNSUPPORTED_NEWER", "Unsupported newer", "fault"],
-    ["unavailable", "DATABASE_UNAVAILABLE", "Unavailable", "fault"],
-    ["broken", "DATABASE_BROKEN", "Broken", "fault"],
-  ] as const)("SM-B1: reads a %s database", async (status, code, words, tone) => {
+    ["healthy", undefined, "Healthy"],
+    ["migration-required", "DATABASE_MIGRATION_REQUIRED", "Needs its update"],
+    ["recovery-required", "DATABASE_RECOVERY_REQUIRED", "Needs repair"],
+    ["missing", "DATABASE_MISSING", "Missing"],
+    ["corrupt", "DATABASE_CORRUPT", "Damaged"],
+    ["identity-conflict", "DATABASE_IDENTITY_CONFLICT", "Doesn't match"],
+    ["unsupported-newer", "DATABASE_UNSUPPORTED_NEWER", "Saved by a newer version"],
+    ["unavailable", "DATABASE_UNAVAILABLE", "Can't be read now"],
+    ["broken", "DATABASE_BROKEN", "Unknown problem"],
+  ] as const)("SM-B1: reads a %s database", async (status, code, words) => {
     const message = `The harness's reason for ${status}.`;
     const runtime = decodeStrict(
       ProjectDatabaseHealthSchema,
@@ -856,10 +854,10 @@ describe("SM-B1: a Project in safe mode says why in a card", () => {
     // Beside a healthy runtime the canonical database is corrupt, so no update starts.
     const canonical = code === undefined ? corrupt : migrationRequired;
     await openOldDb({ activate: [safeMode(oldDbId, canonical, runtime)] });
-    expect(databaseLine(await findCard(), "Runtime")).toEqual({
-      tone,
-      texts: code === undefined ? ["Runtime", words] : ["Runtime", words, message, code],
-    });
+    const card = await findCard();
+    expect(databaseLine(card, "Runtime")).toEqual(code === undefined ? [words] : [words, message]);
+    // The fault that gives the title has its code once.
+    if (code !== undefined) expect(within(card).getAllByText(`Reference: ${code}`)).toHaveLength(1);
   });
 });
 
@@ -875,7 +873,7 @@ const switchAnswer = (to: string, answer: object) =>
 
 const releaseReason = "Project activation resources could not be released.";
 const releaseReference = "Reference: PROJECT_STORAGE_RELEASE_FAILED";
-const releaseSentence = "This Project could not be closed, so writes stay unavailable.";
+const releaseTitle = "This Project couldn't be closed";
 const releaseFailed = switchAnswer(betaId, {
   status: "release-failed",
   diagnostic: { code: "PROJECT_STORAGE_RELEASE_FAILED", message: releaseReason, retryable: true },
@@ -913,13 +911,11 @@ describe("SM-B2: a Project that could not be closed says so in its card", () => 
     const card = await findCard();
     const view = within(workspace());
     expect(view.getByRole("heading", { level: 2, name: "Project alpha" })).toBeTruthy();
-    expect(view.getByText("Release failed — writes unavailable")).toBeTruthy();
-    expect(screen.queryByText(storageSentence)).toBeNull();
-    expect(within(card).getByText(releaseSentence)).toBeTruthy();
-    expect(within(within(card).getByRole("alert")).getByText(releaseReason)).toBeTruthy();
+    expect(within(within(card).getByRole("alert")).getByText(releaseTitle)).toBeTruthy();
     expect(within(card).getByText(releaseReference)).toBeTruthy();
-    expect(card.querySelector("[data-tone]")).toBeNull();
-    expect(within(card).queryByRole("button")).toBeNull();
+    for (const database of ["Canonical", "Runtime"] as const)
+      expect(databaseLine(card, database)).toEqual(["Not checked"]);
+    expect(within(card).getAllByRole("button")).toHaveLength(1);
     expect(screen.getAllByText(releaseReason, { exact: false })).toHaveLength(1);
   });
 
@@ -927,11 +923,13 @@ describe("SM-B2: a Project that could not be closed says so in its card", () => 
     const second = gate<CanonicalProjectSwitchResult>();
     const { ask } = await openAlphaThen("beta", { switch: [releaseFailed, second.promise] });
     await within(workspace()).findByText(releaseReason);
+    const [alert] = screen.getAllByRole("alert");
     await ask("beta");
-    expect(within(await findCard()).getByText(releaseSentence)).toBeTruthy();
+    expect(within(await findCard()).getByText(releaseTitle)).toBeTruthy();
     expect(screen.queryByText(releaseReason)).toBeNull();
     expect(screen.queryByText(releaseReference)).toBeNull();
-    expect(alertTexts()).toEqual([]);
+    // The same element: what it says is not read out again.
+    expect(screen.getAllByRole("alert")).toEqual([alert]);
     await second.release(staleActivation);
     expect(alertTexts()).toEqual(["The activation is stale."]);
     expect(queryCard()).toBeNull();
@@ -950,11 +948,10 @@ const announcers = (text: string) =>
   );
 
 describe("SM-B3: the card shows a running update and the progress paragraph announces it", () => {
-  it("SM-B3: shows the running line, hidden from a screen reader", async () => {
+  it("B9: shows the running update, and only the progress paragraph is live", async () => {
     await openOldDb({ activate: [needsUpdate], upgrade: [gate<ProjectUpgradeResult>().promise] });
     const card = await findCard();
-    const line = within(card).getByText(updating);
-    expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(within(card).getByText(updating)).toBeTruthy();
     expect(progress().textContent).toBe(updating);
     expect(announcers(updating)).toEqual([progress()]);
     expect(within(card).queryByRole("button")).toBeNull();
@@ -993,25 +990,23 @@ describe("SM-B3: the card shows a running update and the progress paragraph anno
       activate: [needsUpdate],
       upgrade: [failedWith(rows.verificationFailed), gate<ProjectUpgradeResult>().promise],
     });
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     await retry(user);
     expect(within(await findCard()).getByText(updating)).toBeTruthy();
-    expect(screen.queryByText(sentence)).toBeNull();
+    expect(screen.queryByText(didNotFinish)).toBeNull();
     expect(alertTexts()).toEqual([]);
   });
 });
 
 describe("SM-B4: a failed update shows inside the card", () => {
-  /** The alert's three lines, read inside the card; it is the page's only alert. */
-  async function expectProblemInCard(code: string, message: string) {
+  /** The problem inside the card: its title in the page's only alert, its reason and its code. */
+  async function expectProblemInCard({ code, message }: Row, title: string) {
     await within(workspace()).findByText(message);
     const card = await findCard();
-    const alert = within(card).getByRole("alert");
-    expect(Array.from(alert.children, (line) => line.textContent)).toEqual([
-      "This Project could not be updated. Your data is intact.",
-      message,
-      `Reference: ${code}`,
-    ]);
+    expect(within(card).getByRole("alert").contains(alertTitle())).toBe(true);
+    expect(alertTitle().textContent).toBe(title);
+    expect(within(card).getAllByText(message)).toHaveLength(1);
+    expect(within(card).getAllByText(`Reference: ${code}`)).toHaveLength(1);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     return card;
   }
@@ -1021,23 +1016,20 @@ describe("SM-B4: a failed update shows inside the card", () => {
       activate: [needsUpdate],
       upgrade: [failedWith(rows.verificationFailed)],
     });
-    const card = await expectProblemInCard(
-      "PROJECT_UPGRADE_VERIFICATION_FAILED",
-      "The upgraded copy did not match the original data.",
-    );
+    const card = await expectProblemInCard(rows.verificationFailed, didNotFinish);
     const buttons = within(card).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual(["Try again"]);
     expect(document.activeElement).toBe(buttons[0]);
-    expect(databaseLine(card, "Canonical").tone).toBe("amber");
-    expect(databaseLine(card, "Runtime").tone).toBe("accepted");
+    expect(databaseLine(card, "Canonical")).toEqual(["Needs its update", "Migration required."]);
+    expect(databaseLine(card, "Runtime")).toEqual(["Healthy"]);
     expect(card.textContent).not.toContain(updating);
   });
 
   it("SM-B4: offers no Try again when the same request cannot succeed", async () => {
     await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.unsupported)] });
-    const card = await expectProblemInCard("PROJECT_UPGRADE_UNSUPPORTED", rows.unsupported.message);
+    const card = await expectProblemInCard(rows.unsupported, didNotWork);
     expect(within(card).queryByRole("button")).toBeNull();
-    expect(document.activeElement).toBe(within(card).getByText(sentence));
+    expect(document.activeElement).toBe(alertTitle());
   });
 
   it("SM-B4: shows a false success as a broken update, inside the card", async () => {
@@ -1050,7 +1042,7 @@ describe("SM-B4: a failed update shows inside the card", () => {
         }),
       ],
     });
-    await expectProblemInCard("PROJECT_STORAGE_BROKEN", rows.storageBroken.message);
+    await expectProblemInCard(rows.storageBroken, didNotWork);
   });
 
   it("SM-B4: moves focus into a second failure with another code", async () => {
@@ -1058,10 +1050,10 @@ describe("SM-B4: a failed update shows inside the card", () => {
       activate: [needsUpdate],
       upgrade: [failedWith(rows.verificationFailed), failedWith(rows.unsupported)],
     });
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     await retry(user);
-    const card = await expectProblemInCard("PROJECT_UPGRADE_UNSUPPORTED", rows.unsupported.message);
-    expect(document.activeElement).toBe(within(card).getByText(sentence));
+    await expectProblemInCard(rows.unsupported, didNotWork);
+    expect(document.activeElement).toBe(alertTitle());
   });
 });
 
@@ -1120,10 +1112,10 @@ describe("SM-B5: a switch that did not release the open Project keeps it open", 
     await ask("old-db");
     await screen.findByText(notConfirmed);
     expect(within(workspace()).getByRole("heading", { name: "Project alpha" })).toBeTruthy();
-    expect(within(await findCard()).getByText(releaseSentence)).toBeTruthy();
+    expect(within(await findCard()).getByText(releaseTitle)).toBeTruthy();
     expect(screen.queryByText(releaseReason)).toBeNull();
     expect(screen.queryByText(releaseReference)).toBeNull();
-    expect(alertTexts()).toEqual([notConfirmed]);
+    expect(alertTexts()).toEqual([notConfirmed, expect.stringContaining(releaseTitle)]);
     expect(upgradeCalls(api.calls)).toEqual([]);
 
     await ask("beta");
@@ -1218,9 +1210,9 @@ describe("SM-B6: every other failed switch keeps the centre's error line", () =>
 });
 
 describe("SV-B1: the safe-mode card and each state in it carry their icon", () => {
-  const names = ["triangle-alert", "circle-x", "rotate-ccw", "loader-circle"] as const;
+  const names = ["rotate-ccw", "chevron-right", "flame"] as const;
 
-  /** The names of the icons inside `element`, in order; each must be hidden. */
+  /** The names of the icons inside `element`, in order; each must be hidden. The sign has none. */
   function icons(element: Element): (RunaIconName | undefined)[] {
     const drawn = render(names.map((name) => <RunaIcon key={name} name={name} />));
     const staves = Array.from(drawn.container.querySelectorAll("path"), (path) =>
@@ -1235,9 +1227,9 @@ describe("SV-B1: the safe-mode card and each state in it carry their icon", () =
 
   it("SV-B1: marks the card, the failure and Try again", async () => {
     await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.verificationFailed)] });
-    await within(workspace()).findByText(sentence);
+    await within(workspace()).findByText(didNotFinish);
     const card = await findCard();
-    expect(icons(card)).toEqual(["triangle-alert", "circle-x", "rotate-ccw"]);
+    expect(icons(card)).toEqual([undefined, "rotate-ccw", "chevron-right"]);
     expect(icons(within(card).getByRole("alert"))).toEqual([]);
     expect(icons(within(card).getByRole("button", { name: "Try again" }))).toEqual(["rotate-ccw"]);
   });
@@ -1248,14 +1240,22 @@ describe("SV-B1: the safe-mode card and each state in it carry their icon", () =
       upgrade: [gate<ProjectUpgradeResult>().promise],
     });
     const card = await findCard();
-    expect(icons(card)).toEqual(["triangle-alert", "loader-circle"]);
-    expect(icons(within(card).getByText(updating))).toEqual(["loader-circle"]);
+    expect(icons(card)).toEqual([undefined, "chevron-right"]);
+  });
+
+  it("SV-B1: marks a Project that needs the person with the flame", async () => {
+    const newer = decodeStrict(ProjectDatabaseHealthSchema, {
+      status: "unsupported-newer",
+      diagnostic: { code: "DATABASE_UNSUPPORTED_NEWER", message: "Newer." },
+    });
+    await openOldDb({ activate: [safeMode(oldDbId, newer)] });
+    expect(icons(await findCard())).toEqual([undefined, "flame", "chevron-right"]);
   });
 
   it("SV-B1: marks a failure that cannot be tried again, with no button", async () => {
     await openOldDb({ activate: [needsUpdate], upgrade: [failedWith(rows.unsupported)] });
-    await within(workspace()).findByText(sentence);
-    expect(icons(await findCard())).toEqual(["triangle-alert", "circle-x"]);
+    await within(workspace()).findByText(didNotWork);
+    expect(icons(await findCard())).toEqual([undefined, "chevron-right"]);
   });
 
   it("SV-B1: marks a failed release while its reason shows", async () => {
@@ -1263,10 +1263,11 @@ describe("SV-B1: the safe-mode card and each state in it carry their icon", () =
       switch: [releaseFailed, gate<CanonicalProjectSwitchResult>().promise],
     });
     const card = await findCard();
-    expect(icons(card)).toEqual(["triangle-alert", "circle-x"]);
+    const shown = [undefined, "rotate-ccw", "chevron-right"];
+    expect(icons(card)).toEqual(shown);
     await ask("old-db");
     expect(screen.queryByText(releaseReason)).toBeNull();
-    expect(icons(await findCard())).toEqual(["triangle-alert"]);
+    expect(icons(await findCard())).toEqual(shown);
   });
 });
 

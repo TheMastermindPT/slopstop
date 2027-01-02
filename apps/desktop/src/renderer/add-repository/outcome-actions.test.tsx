@@ -366,7 +366,8 @@ describe("FX-B3: Try again repeats the step that gave the answer", () => {
 });
 
 describe("FX-B4: an interrupted add", () => {
-  it("FX-B4: shows its row without Refresh and offers only Back to Projects", async () => {
+  /** Adds a repository whose add is interrupted; the list holds it then. Answers the title. */
+  async function interruptAdd() {
     let interrupted = false;
     const code = "REGISTRATION_INCOMPLETE" as const;
     const incomplete = { projectId, name: "repository", registration: "incomplete", code };
@@ -380,10 +381,12 @@ describe("FX-B4: an interrupted add", () => {
     await heading("Ready to add repository");
     interrupted = true;
     await page.press("Confirm registration");
-    const title = await heading("Adding repository was interrupted");
-    expect(
-      await screen.findByText("Adding it was interrupted, so it can't be opened."),
-    ).toBeTruthy();
+    return heading("Adding repository was interrupted");
+  }
+
+  it("FX-B4: shows its row without Refresh and offers only Back to Projects", async () => {
+    const title = await interruptAdd();
+    expect(await screen.findByText("Adding was interrupted")).toBeTruthy();
     const outcome = title.closest<HTMLElement>("[data-tone]");
     if (outcome === null) throw new Error("The heading is not inside an outcome.");
     expect(
@@ -393,14 +396,17 @@ describe("FX-B4: an interrupted add", () => {
     ).toEqual(["Back to Projects"]);
   });
 
-  it("B7: is named in the outcome as the list names it", async () => {
-    const code = "REGISTRATION_INCOMPLETE" as const;
-    const page = await openApp({ answers: { confirm: { status: "pending-recovery", code } } });
-    await page.pressAll([add, ...steps, "Confirm registration"]);
-    await heading("Adding repository was interrupted");
+  it("B10: is named in the outcome in the words that its row shows", async () => {
+    await interruptAdd();
     expect(
       screen.getByText(
-        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding it was interrupted”.",
+        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding was interrupted”.",
+      ),
+    ).toBeTruthy();
+    expect(await screen.findByText("Adding was interrupted")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Can't be removed: adding it was interrupted, and this version can't repair it.",
       ),
     ).toBeTruthy();
   });

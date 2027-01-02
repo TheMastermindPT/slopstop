@@ -100,26 +100,19 @@ describe("desktop shell", () => {
         name: `Open Project repo-${id.slice(0, 8)}`,
       });
       const damaged = [canonical, runtime].some((status) => status === "corrupt");
-      expect(open.textContent).toContain(
-        `${damaged ? "Saved data is damaged." : "Some saved data is missing."} Open it to see why.`,
-      );
+      const title = damaged ? "Saved data is damaged" : "Some saved data is missing";
+      expect(open.textContent).toContain(title);
       await userEvent.setup().click(open);
       const workspace = within(screen.getByRole("region", { name: "Project workspace" }));
-      expect((await workspace.findByText(/Safe mode/)).textContent).toContain(`Runtime ${runtime}`);
-      if (canonical !== "healthy")
-        expect(workspace.getByText(/Safe mode/).textContent).toContain(`Canonical ${canonical}`);
+      const card = within(await workspace.findByRole("region", { name: title }));
+      expect(card.getByRole("heading", { level: 3, name: title })).toBeTruthy();
       expect(workspace.queryByText("Read-write")).toBeNull();
       expect(workspace.queryByText(/are connected/)).toBeNull();
-      const card = within(workspace.getByRole("region", { name: "Writes unavailable" }));
-      expect(card.getByRole("heading", { level: 3, name: "Writes unavailable" })).toBeTruthy();
-      if (canonical === "healthy" && runtime === "corrupt") {
-        const line = card.getByText("Canonical").closest("[data-tone]");
-        expect(line?.getAttribute("data-tone")).toBe("accepted");
-        expect(within(line as HTMLElement).getByText("Healthy")).toBeTruthy();
-        const other = card.getByText("Runtime").closest("[data-tone]");
-        expect(other?.getAttribute("data-tone")).toBe("fault");
-      }
-      expect(screen.queryByText("Safe mode · healthy")).toBeNull();
+      const words = { healthy: "Healthy", corrupt: "Damaged", missing: "Missing" };
+      const stateOf = (database: "Canonical" | "Runtime") =>
+        card.getByText(database).closest("dt")?.nextElementSibling?.firstElementChild?.textContent;
+      expect(stateOf("Canonical")).toBe(words[canonical]);
+      expect(stateOf("Runtime")).toBe(words[runtime]);
     },
   );
 
@@ -835,7 +828,7 @@ describe("SH-B16: the bar names the open Project", () => {
       activateProject: async (request) => safeModeResult(request),
     });
     await user.click(await screen.findByRole("button", { name: "Open Project alpha" }));
-    await screen.findByText(/Safe mode/, { selector: "p" });
+    await screen.findByText("Details", { selector: "summary" });
     expect(bar().textContent).toBe("Ragnarokalpha");
   });
 

@@ -248,16 +248,16 @@ describe("Remove from list", () => {
     expect(announced()).toBe(interruptedAnnouncement);
   });
 
-  it("SL-B4: shows the reason while the pointer is in the row", async () => {
+  it("B2: shows the reason while the pointer is on Remove, not elsewhere in the row", async () => {
     const { user } = renderList([]);
     const remove = await removeButton("stuck");
     const reason = reasonOf(remove);
     await user.hover(rowOf(remove));
-    expect(reason.hasAttribute("hidden")).toBe(false);
-    await user.hover(reason);
-    expect(reason.hasAttribute("hidden")).toBe(false);
-    await user.unhover(rowOf(remove));
     expect(reason.hasAttribute("hidden")).toBe(true);
+    await user.hover(remove);
+    expect(reason.hasAttribute("hidden")).toBe(false);
+    await user.hover(rowOf(remove));
+    await waitFor(() => expect(reason.hasAttribute("hidden")).toBe(true));
   });
 
   it("SL-B4: keeps a pressed Remove's reason while it has focus, not after", async () => {
@@ -269,7 +269,7 @@ describe("Remove from list", () => {
     expect(document.activeElement).toBe(remove);
     expect(reason.hasAttribute("hidden")).toBe(false);
     act(() => remove.blur());
-    expect(reason.hasAttribute("hidden")).toBe(true);
+    await waitFor(() => expect(reason.hasAttribute("hidden")).toBe(true));
   });
 
   it("SL-B4: shows an incomplete Project's reason on demand and announces it", async () => {
@@ -306,7 +306,7 @@ describe("Remove from list", () => {
     const { user } = renderList([], [chess, stuck, halted]);
     const pointed = reasonOf(await removeButton("stuck"));
     const other = reasonOf(await removeButton("halted"));
-    await user.hover(rowOf(await removeButton("stuck")));
+    await user.hover(await removeButton("stuck"));
     expect(pointed.hasAttribute("hidden")).toBe(false);
     expect(other.hasAttribute("hidden")).toBe(true);
   });

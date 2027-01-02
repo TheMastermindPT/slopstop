@@ -14,6 +14,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   border-right: 1px solid var(--line-subtle);
+  anchor-name: --projects-panel;
   font-size: 13px;
   line-height: 18px;
 }
@@ -195,6 +196,8 @@
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  anchor-name: --project-row;
+  anchor-scope: --project-row;
   border-radius: var(--radius-row);
   transition: background-color var(--transition-control);
 }
@@ -224,8 +227,8 @@
   text-align: left;
 }
 
-/* A row that cannot be opened now, or is already open, keeps its ink: its state line says why. */
-.sidebar .open:disabled {
+/* A row that cannot be opened now, or is already open, keeps its ink: its words say why. */
+.sidebar .open:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
 
@@ -382,23 +385,101 @@
   color: var(--ink-dim);
 }
 
-/* The blocked reason: under the row, with a lock. The component shows it (`hidden`), not a rule. */
+/*
+ * A row's text: a plate in the page's top layer (`row-plate.tsx`), so the panel does not cut it and
+ * no row moves for it. It hangs from its row and goes along when the list scrolls. Beside the panel
+ * it is centred on the row; where that passes the window's edge it lines up with the row's own
+ * bottom, or top, and never comes nearer than 8px to the edge. The component shows it (`hidden`).
+ */
+.sidebar :is(.solution, .reason) {
+  position: fixed;
+  position-anchor: --project-row;
+  position-try-fallbacks: --plate-at-bottom, --plate-at-top;
+  position-visibility: anchors-visible;
+  inset: 8px 8px 8px anchor(--projects-panel right);
+  align-self: unsafe anchor-center;
+  justify-self: start;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 222px;
+  height: auto;
+  margin: 0 0 0 10px;
+  padding: 6px var(--space-2);
+  overflow: visible;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plate);
+  box-shadow: 0 10px 14px rgb(from var(--canvas) r g b / 0.55);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+@position-try --plate-at-bottom {
+  bottom: max(8px, anchor(bottom));
+  align-self: end;
+}
+
+@position-try --plate-at-top {
+  top: max(8px, anchor(top));
+  align-self: start;
+}
+
+/* The arrow: it points at the row, wherever the plate had to go. */
+.sidebar :is(.solution, .reason)::before {
+  content: "";
+  position: fixed;
+  position-anchor: --project-row;
+  position-visibility: anchors-visible;
+  top: clamp(20px, anchor(center), 100vh - 20px);
+  left: calc(anchor(--projects-panel right) + 6px);
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  background: var(--plate);
+  transform: rotate(45deg);
+}
+
+/* Stacked, with no room beside the panel: over the rows, and a press goes through to them. */
+@media (max-width: 479.98px) {
+  .sidebar :is(.solution, .reason) {
+    position-try-fallbacks: flip-block;
+    inset: anchor(bottom) calc(anchor(right) + var(--space-2)) 8px calc(anchor(left) + 36px);
+    align-self: start;
+    max-width: none;
+    margin: 0;
+    pointer-events: none;
+  }
+
+  .sidebar :is(.solution, .reason)::before {
+    content: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar :is(.solution, .reason) {
+    border: 1px solid CanvasText;
+  }
+
+  /* It would break the border; the place still tells the row. */
+  .sidebar :is(.solution, .reason)::before {
+    content: none;
+  }
+}
+
+/* The blocked reason has a lock before it. */
 .sidebar .reason {
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: 14px minmax(0, 1fr);
   align-items: start;
   gap: 6px;
-  margin: 0 var(--space-2) var(--space-2) 36px;
-  padding: 6px var(--space-2);
-  border-radius: 8px;
-  background: var(--plate);
   color: var(--ink-muted);
-  font-size: 12px;
-  line-height: 16px;
 }
 
-.sidebar .reason[hidden] {
+/* The Seixo reset takes the browser's own rule for `hidden` away, so each such part has its own. */
+.sidebar :is(.solution, .reason)[hidden],
+.sidebar .description {
   display: none;
 }
 
@@ -585,6 +666,7 @@
   }
 
   .new,
+  .sidebar .solution,
   .sidebar .reason,
   .notice,
   .sidebar .addButton,

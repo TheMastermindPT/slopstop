@@ -485,7 +485,7 @@ describe("Add existing repository: the approved words of each outcome", () => {
       word: "Needs recovery",
       title: "Adding repository was interrupted",
       under: [
-        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding it was interrupted”.",
+        "Ragnarok stopped before the Project was fully created. It appears in your list as “Adding was interrupted”.",
         "Recovery is not available in this version, so this repository stays blocked for now. Nothing was deleted.",
         "Reference: REGISTRATION_INCOMPLETE",
       ],
@@ -863,7 +863,7 @@ async function addThenStayUpdating(afterAdd: ProjectListResult | Promise<Project
   await press(user, "Confirm registration");
   await heading("repository was added");
   await press(user, "Open Project");
-  await screen.findByText("Updating Project…", { selector: "#ws-progress" });
+  await screen.findByText("Updating saved data…", { selector: "#ws-progress" });
   return { user, fake };
 }
 

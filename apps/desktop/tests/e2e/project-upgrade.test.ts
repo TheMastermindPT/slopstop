@@ -39,7 +39,7 @@ test("updates an older Project in the window", async () => {
     await expect(open.locator(":scope > span").last()).toHaveText("Open");
     await expect
       .poll(async () => (await slotTexts(page, "ws-progress")).texts)
-      .toEqual(["Opening Project…", "Updating Project…", ""]);
+      .toEqual(["Opening Project…", "Updating saved data…", ""]);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
