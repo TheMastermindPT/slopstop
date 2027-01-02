@@ -36,7 +36,7 @@ it("B2: thoughts and the whole text in one line are not part of the reply", () =
   expect(readSession(normalSession("Hel", "lo"))).toMatchObject({ text: "Hello", end: complete });
 });
 
-describe("B12: the session is checked before any of its text counts", () => {
+describe("the session is checked before any of its text counts", () => {
   it.for([
     { name: "version 2.1.355", report: { claude_code_version: "2.1.355" }, code: "cli-too-old" },
     { name: "version 2.1.99", report: { claude_code_version: "2.1.99" }, code: "cli-too-old" },
@@ -70,37 +70,37 @@ describe("B12: the session is checked before any of its text counts", () => {
       report: { [fact]: undefined },
       code: "session-mismatch",
     })),
-  ])("$name -> $code", ({ report, code }) => {
+  ])("B12: $name -> $code", ({ report, code }) => {
     const session = [openingReport(report), messageStart(), piece("Hello"), resultLine()];
     expect(readSession(session)).toMatchObject({ text: "", end: failed(code) });
   });
 
-  it("text before the opening report", () => {
+  it("B12: text before the opening report", () => {
     expect(readSession([piece("Hello"), ...normalSession("Hello")])).toMatchObject({
       text: "",
       end: failed("session-mismatch"),
     });
   });
 
-  it("a normal end without an opening report", () => {
+  it("B12: a normal end without an opening report", () => {
     expect(readSession([resultLine()]).end).toEqual(failed("session-mismatch"));
   });
 
-  it("an interruption without an opening report says nothing about the session", () => {
+  it("B12: an interruption without an opening report says nothing about the session", () => {
     expect(readSession([interruptedResult]).end).toEqual(failed("claude-error"));
   });
 
   it.for([
     { name: "its start", line: messageStart("claude-sonnet-5-6") },
     { name: "its whole line", line: wholeMessage("text", "claude-sonnet-5-6") },
-  ])("a later message of another model, seen in $name", ({ line }) => {
+  ])("B12: a later message of another model, seen in $name", ({ line }) => {
     expect(readSession([...upToHel, line, piece("more"), resultLine()])).toMatchObject({
       text: "Hel",
       end: failed("model-mismatch"),
     });
   });
 
-  it("a result that only another model worked on", () => {
+  it("B12: a result that only another model worked on", () => {
     const modelUsage = { "claude-sonnet-5-6": {} };
     expect(readSession([...upToHel, resultLine({ modelUsage })]).end).toEqual(
       failed("model-mismatch"),
@@ -108,7 +108,7 @@ describe("B12: the session is checked before any of its text counts", () => {
   });
 
   const accepted = ["2.1.356", "2.1.1000", "2.2.0", "2.10.0", "3.0.0", "10.0.0"];
-  it.for(accepted)("version %s is accepted", (version) => {
+  it.for(accepted)("B12: version %s is accepted", (version) => {
     const report = openingReport({ claude_code_version: version, something_new: { a: 1 } });
     const session = [report, messageStart(), { type: "brand_new" }, rateLimit, piece("Hi")];
     expect(readSession([...session, resultLine()])).toMatchObject({ text: "Hi", end: complete });
