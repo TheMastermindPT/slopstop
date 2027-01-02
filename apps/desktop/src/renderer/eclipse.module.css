@@ -298,4 +298,10 @@
   .knot {
     border: 1px solid CanvasText;
   }
+
+  /* Chromium gives a summary the colour of a link, and this is not one. */
+  .summary,
+  .summary:hover {
+    color: CanvasText;
+  }
 }
