@@ -42,6 +42,7 @@ Rules that hold in every phase:
 - **Building:** p2-s1 was accepted on 2026-12-31 at `0eb567d` (local); each later slice is designed after the one before it is accepted. The clearer Projects list is a small separate part, from Pedro's own use of the app: short plain words for each state, and Remove also for the open Project, so the last one can leave the list. Its words were accepted on 2026-12-31 at `67e3d52`, and Remove for the open Project on 2027-01-01 at `dd7aeb7`; both are merged at `75da544`.
 - **Plain notices (2027-01-01):** a second small part from Pedro's own use of the app. Part 1: few words in each row, with the solution on demand, and one clear sign, one title and one sentence for a Project that does not open normally. The solution opens beside the row, because under it the rows below moved and a press could open the wrong Project. Part 1 was accepted on 2027-01-02 at `7a56d8d` and is merged at `5dadbce` (local). Part 2: the notices of the app itself, the notes, the error line and the references; not designed yet.
 - **First real reply (2027-01-01):** the contract of p2-s2 was approved, and the part behind the window is built. The window part is under way since 2027-01-02; it waited for part 1 of the plain notices, because both change the same views and a failed reply uses the same sign. The first reply from the real Claude is a test made together with Pedro.
+- **Measure in that first real conversation (2027-01-02):** how much of the five-hour and weekly plan limits a reply uses, and how the same work compares in the normal Claude Code terminal. Ragnarok starts Claude with `claude -p`, and several users measured about twice the five-hour use that way for the same tokens (anthropics/claude-code#97074, open; not confirmed by Anthropic). The label that names the app to Claude stays unchanged until it is clear that changing it is allowed.
 - **Effort:** unknown
 
 ## p3: First complete loop
@@ -51,6 +52,7 @@ Rules that hold in every phase:
 - **Open decisions:** Which records of ADRs 0007 to 0015 land now, and which wait. Whether the Forger takes part when there is one agent. Whether the storage journal (#92) comes before this phase's storage upgrade. How the user fixes the required check. The minimum Frame needed to accept a Strand and a Waypoint.
 - **Input:** Pedro's answers to the core walkthrough (2026-12-10), not yet in the ADRs: one "Accept and apply" button that writes three records in order; the Forger asks the user, Workers never do; a required check with no result is run again, never accepted; "Approve and start" is one click with two records; a retry continues from the earlier files unless there is a good reason to restart; the status words Ready, Waits for and Integrated, shown here as plain text because the map arrives in p5.
 - **Storage cleanup in this phase's upgrade (Pedro, 2026-12-31):** remove the second database of each Project (`runtime.db`), unless something really uses it by then. Today it holds only its own metadata and identity. It also reaches the protocol, the Project list and the installation registry.
+- **Safe removal of the isolated copy (Pedro, 2027-01-02):** removing it never deletes a file outside it. On Windows a folder link (an NTFS junction, which npm makes for workspace packages) can lead the removal out of the copy; a Cloudroom user reported files lost this way (davidondrej/cloudroom#260), both with `git worktree remove --force` and with Node's recursive delete. The design of p3 proves the removal with such links inside the copy.
 - **Trigger to detail:** p2 is in real use.
 - **Effort:** unknown
 
@@ -164,7 +166,7 @@ None of this blocks a phase by itself. Each item is taken up with Pedro's yes.
   "schema_version": 1,
   "effort": "ragnarok-v1",
   "title": "Ragnarok v1 Roadmap",
-  "updated": "2027-01-02T00:18:00Z",
+  "updated": "2027-01-02T00:37:00Z",
   "items": [
     { "id": "p0", "title": "Local base and the new window", "kind": "epic", "status": "done", "depends_on": [] },
     { "id": "p1-projects-flows", "title": "Projects list, add, removal and safe mode (sp-s1 to sp-s5b)", "kind": "slice", "status": "done", "depends_on": ["p0"], "needs": {"p0": "the new title bar, rail and sidebar the Projects views are drawn in"} },
