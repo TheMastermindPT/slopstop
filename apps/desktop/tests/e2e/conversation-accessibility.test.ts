@@ -403,8 +403,8 @@ const unreachable: UnreachableGroup[] = [
       await expectSlotHiddenButAnnounced(page, "Could not load this conversation.");
       await expectOneLeftEdge(page);
       await expectStillUnderReducedMotion(page);
-      // ui-ux review 3: with the slot hidden, the field still sits 20px above the window edge.
-      expect(await fieldGapToWindowEdge(page)).toBe(20);
+      // With the slot hidden, its row still holds the reason: the field sits where it always does.
+      expect(await fieldGapToWindowEdge(page)).toBe(38);
       await expectActionRing(page, "Reload");
       await expectAccessibleState(page, unreachableShots(page), "8b-read-unavailable");
       // Round 1 T1: Reload stays focused and ringed while its read is in flight.

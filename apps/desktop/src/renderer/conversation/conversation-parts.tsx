@@ -117,7 +117,10 @@ export function MessageStream(
   );
 }
 
-/** The composer: a labelled field and the one Send button. Ctrl+Enter sends. */
+/**
+ * The composer: a labelled field and the one Send button beside it. Ctrl+Enter sends. The style
+ * sheet makes the field as high as its text, up to a limit from the window's height.
+ */
 export function Composer(
   props: Readonly<{
     text: string;
@@ -126,10 +129,6 @@ export function Composer(
     unavailable: boolean;
     invalid: boolean;
     describedBy: string | undefined;
-    /** Save's own visible reason, when it has one (decisions log §54). */
-    reason: string | undefined;
-    /** What a reply makes Send wait for, under the field. */
-    replyReason: string | undefined;
     /** The field's hint; a read-only Project has none, its Read only line explains. */
     placeholder: string | undefined;
     composer: RefObject<HTMLTextAreaElement | null>;
@@ -159,33 +158,17 @@ export function Composer(
           onChange={(event) => props.onText(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        {/* Save sits in a bar inside the field, bottom right (ui-ux C2). */}
-        <div className={styles["composerBar"]}>
-          {props.reason === undefined ? null : (
-            <p id="conversation-save-reason" className={styles["reason"]}>
-              {props.reason}
-            </p>
-          )}
-          <button
-            ref={props.saveButton}
-            type="button"
-            className={`${theme["button"]} ${theme["primary"]} ${styles["save"]}`}
-            aria-disabled={props.unavailable ? "true" : undefined}
-            aria-describedby={props.describedBy}
-            onClick={props.onSave}
-          >
-            {props.pending ? "Sending…" : "Send"}
-          </button>
-        </div>
-      </div>
-      {props.replyReason === undefined ? null : (
-        <p
-          id="conversation-reply-reason"
-          className={`${styles["reason"]} ${styles["replyReason"]}`}
+        <button
+          ref={props.saveButton}
+          type="button"
+          className={`${theme["button"]} ${theme["primary"]} ${styles["save"]}`}
+          aria-disabled={props.unavailable ? "true" : undefined}
+          aria-describedby={props.describedBy}
+          onClick={props.onSave}
         >
-          {props.replyReason}
-        </p>
-      )}
+          {props.pending ? "Sending…" : "Send"}
+        </button>
+      </div>
     </div>
   );
 }

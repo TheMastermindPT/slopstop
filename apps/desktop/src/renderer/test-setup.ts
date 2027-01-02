@@ -20,6 +20,13 @@ if (typeof HTMLElement !== "undefined" && HTMLElement.prototype.showPopover === 
   HTMLElement.prototype.hidePopover = () => undefined;
 }
 
+// jsdom has no layout and no observer of it: a stand-in that never reports a size.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 afterEach(() => {
   cleanup();
 });

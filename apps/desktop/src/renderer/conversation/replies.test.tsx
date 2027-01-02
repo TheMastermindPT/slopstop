@@ -523,8 +523,10 @@ describe("where the person is", () => {
   function measured() {
     const stream = document.querySelector("[data-conversation-stream]");
     if (!(stream instanceof HTMLElement)) throw new Error("No stream.");
-    for (const [name, value] of Object.entries(sizes))
+    const setSize = (name: string, value: number) =>
       Object.defineProperty(stream, name, { configurable: true, get: () => value });
+    for (const [name, value] of Object.entries(sizes)) setSize(name, value);
+    const setHeight = (value: number) => setSize("clientHeight", value);
     const scrolls: unknown[] = [];
     stream.scrollTo = ((options: ScrollToOptions) => {
       scrolls.push(options.top);
@@ -534,7 +536,7 @@ describe("where the person is", () => {
       stream.scrollTop = to;
       fireEvent.scroll(stream);
     };
-    return { scrolls, scrollBy };
+    return { scrolls, scrollBy, setHeight };
   }
 
   const runningReply = { text: "", whole: false, state: { state: "running" } } as const;
@@ -546,6 +548,38 @@ describe("where the person is", () => {
     await act(async () => page.claude.says("more"));
     await waitFor(() => expect(lastReply()).toContain("more"));
     expect(scrolls.at(-1)).toBe(1000);
+  });
+
+  it("B24: when the field grows, the view keeps its end, and only its end", async () => {
+    const sizeChanges: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          sizeChanges.push(changed);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await conversation(stored(runningReply));
+    vi.unstubAllGlobals();
+    const { scrolls, scrollBy, setHeight } = measured();
+    const grow = () => {
+      for (const changed of sizeChanges) changed();
+    };
+    scrollBy(600);
+    grow();
+    expect(scrolls).toEqual([1000]);
+    // The browser moves the view by itself when its size changes: nobody scrolled up.
+    setHeight(300);
+    scrollBy(500);
+    grow();
+    expect(scrolls).toEqual([1000, 1000]);
+    scrollBy(700);
+    scrollBy(200);
+    grow();
+    expect(scrolls).toEqual([1000, 1000]);
   });
 
   it("B24: scrolled up, the view stays, until the person is at the end again", async () => {

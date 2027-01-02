@@ -43,8 +43,12 @@ type SaveOutcome =
 - A reply that is being asked for already stands under its message as running (`shownUnder`), with the attempt's own key, so Stop is one button from the press to the end.
 - `tailLine` is what stands after the last message: replies that could not be read, a start that gave no reply, or no reply yet.
 - The compact eclipse is for the last reply when it failed and for the broken lines; everything else is a small line. Both failures announce themselves as alerts; `spokenLine` fills the one polite paragraph for the rest, and never with the text of a reply.
-- The stream follows new text while the person is at its end, and stops when they scroll up (`useStreamEnd`). A button of a line that leaves with the focus gives it to the message field.
+- The stream follows new text and its own size while the person is at its end, and stops when they scroll up (`useStreamEnd`). A scroll that comes with another height is the browser's, not theirs. A button of a line that leaves with the focus gives it to the message field.
 - The text of a reply is shown as text, in one paragraph.
+
+## The Message Field (As High As Its Text)
+
+CSS alone gives the field its height (`field-sizing: content`): one line at rest, and at most `max(90px, 40vh - 80px)`, then it scrolls inside. Nothing measures it in script, so a draft that comes back has its height at once. The row under it (`.under`) is always there and holds the status, then why Send waits, so the field does not move when either comes or goes.
 
 ## Settle Save (A Late Answer Never Overwrites Newer State)
 

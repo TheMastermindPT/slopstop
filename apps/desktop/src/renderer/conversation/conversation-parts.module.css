@@ -11,7 +11,7 @@
 .tail,
 .empty,
 .notice,
-.statusRow,
+.under,
 .composer {
   width: min(calc(100% - 2 * var(--space-8)), var(--space-measure));
   margin-inline: auto;
@@ -130,32 +130,29 @@
   margin-top: var(--space-2);
 }
 
-/* The field always sits 20px above what follows, the window edge included (ui-ux review 3). */
+/* Only the stream gives room when the window is low. */
 .composer {
+  flex: none;
   padding-top: var(--space-3);
-  padding-bottom: var(--space-5);
 }
 
 /*
- * Its one line, clear of the field's ring, takes the place of the 20px under the field: 8 and 16,
- * less 4. So the field does not move when a reply begins or ends.
+ * The one row under the field: what happened to the message, then why Send waits. It is there with
+ * nothing in it too, so the field does not move, and it is clear of the field's ring.
  */
-.composer:has(.replyReason) {
-  padding-bottom: 0;
-}
-
-.composer .replyReason {
-  margin-block: var(--space-2) calc(-1 * var(--space-1));
-  padding-inline: var(--space-4);
-}
-
-/* Send inside the field, bottom right; its reason, when it has one, sits to its left. */
-.composerBar {
+.under {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-2);
+  gap: var(--space-1) var(--space-3);
+  min-height: 22px;
+  margin-block: var(--space-2);
+}
+
+/* An empty status keeps its place in the page for a screen reader, and no room beside the reason. */
+.statusRow[data-tone="none"] {
+  margin-right: calc(-1 * var(--space-3));
 }
 
 .reason {
@@ -165,7 +162,11 @@
   color: var(--ink-dim);
 }
 
+/* Send sits beside the text, at its last line (Pedro's decision, 2027-01-02). */
 .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   border-radius: var(--radius-card);
   background: var(--iron);
   box-shadow: var(--shadow-composer-lift);
@@ -190,19 +191,28 @@
   box-shadow: none;
 }
 
+/*
+ * As high as its text: one line at rest. Its limit follows the window's height, less what the window
+ * always shows, and is never under three lines; then the text scrolls inside.
+ */
 .textarea {
   display: block;
   width: 100%;
-  min-height: 72px;
+  field-sizing: content;
+  max-height: max(90px, 40vh - 80px);
   padding: var(--space-3) var(--space-4);
   border: 0;
   background: none;
   color: var(--ink);
   font: inherit;
-  resize: vertical;
+  overflow-wrap: anywhere;
+  resize: none;
 }
 
+/* As wide for "Sending…" as for "Send", so that the text beside it does not wrap anew. */
 .save {
+  min-width: 100px;
+  margin: var(--space-1);
   padding: var(--space-2) var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
@@ -226,9 +236,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 22px;
-  margin-block: var(--space-2) var(--space-4);
   border-radius: var(--radius-row);
+}
+
+/* A status with an edge fills the row; a quiet one leaves the rest to the reason. */
+.statusRow:is([data-tone="failure"], [data-tone="unknown"]) {
+  flex: 1 1 100%;
 }
 
 .status {

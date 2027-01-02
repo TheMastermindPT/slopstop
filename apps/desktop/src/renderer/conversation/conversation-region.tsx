@@ -98,6 +98,15 @@ function ReadOnlyLine() {
   );
 }
 
+/** Why Send waits, in words that describe it, beside the status under the field. */
+function SendReason(props: Readonly<{ id: string; words: string }>) {
+  return (
+    <p id={props.id} className={partStyles["reason"]}>
+      {props.words}
+    </p>
+  );
+}
+
 /** The active Project's Conversation region, in the Seixo look. */
 export function ConversationRegion(
   props: Readonly<{ name: string; access: string; activation: ConversationActivation }>,
@@ -106,6 +115,7 @@ export function ConversationRegion(
   const { readOnly } = props.activation;
   const state = composerState(conversation, readOnly);
   const { composer, press, replies } = conversation;
+  const loadFailed = conversation.load.kind === "failed";
   // A new message on its way, or a reply that is not settled, comes before another reply.
   const asksWait = pressBlock({ ...conversation, readOnly }) !== undefined;
   const host = useMemo(() => ({ asksWait, onPress: press, composer }), [asksWait, press, composer]);
@@ -152,8 +162,6 @@ export function ConversationRegion(
         unavailable={state.unavailable}
         invalid={state.overLimit}
         describedBy={state.describedBy}
-        reason={conversation.load.kind === "failed" ? notLoadedReason : undefined}
-        replyReason={state.replyReason}
         placeholder={readOnly ? undefined : writeHint}
         composer={composer}
         saveButton={conversation.saveButton}
@@ -161,15 +169,22 @@ export function ConversationRegion(
         onSave={() => void conversation.save()}
       />
       <OutcomeAlert line={state.kept} />
-      <StatusSlot
-        line={state.line}
-        concealed={conversation.load.kind === "failed"}
-        tryAgain={
-          state.tryAgain ? (
-            <TryAgain unavailable={asksWait} onTryAgain={() => void conversation.tryAgain()} />
-          ) : null
-        }
-      />
+      {/* One row that is always there, so the field stays where it is when either line comes. */}
+      <div className={partStyles["under"]}>
+        <StatusSlot
+          line={state.line}
+          concealed={loadFailed}
+          tryAgain={
+            state.tryAgain ? (
+              <TryAgain unavailable={asksWait} onTryAgain={() => void conversation.tryAgain()} />
+            ) : null
+          }
+        />
+        {loadFailed ? <SendReason id="conversation-save-reason" words={notLoadedReason} /> : null}
+        {state.replyReason === undefined ? null : (
+          <SendReason id="conversation-reply-reason" words={state.replyReason} />
+        )}
+      </div>
     </div>
   );
 }
