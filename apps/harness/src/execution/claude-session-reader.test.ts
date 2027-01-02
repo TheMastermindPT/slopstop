@@ -46,6 +46,11 @@ describe("B12: the session is checked before any of its text counts", () => {
       report: { claude_code_version: "new" },
       code: "session-mismatch",
     },
+    ...["v2.1.358", "2.1.358-beta", "  "].map((version) => ({
+      name: `version "${version}"`,
+      report: { claude_code_version: version },
+      code: "session-mismatch",
+    })),
     { name: "another model", report: { model: "claude-haiku-5-5" }, code: "model-mismatch" },
     { name: "one tool", report: { tools: ["Read"] }, code: "session-mismatch" },
     { name: "one MCP server", report: { mcp_servers: [{ name: "x" }] }, code: "session-mismatch" },
@@ -102,7 +107,8 @@ describe("B12: the session is checked before any of its text counts", () => {
     );
   });
 
-  it.for(["2.1.356", "2.1.1000", "2.2.0", "3.0.0"])("version %s is accepted", (version) => {
+  const accepted = ["2.1.356", "2.1.1000", "2.2.0", "2.10.0", "3.0.0", "10.0.0"];
+  it.for(accepted)("version %s is accepted", (version) => {
     const report = openingReport({ claude_code_version: version, something_new: { a: 1 } });
     const session = [report, messageStart(), { type: "brand_new" }, rateLimit, piece("Hi")];
     expect(readSession([...session, resultLine()])).toMatchObject({ text: "Hi", end: complete });
@@ -170,6 +176,36 @@ describe("B13: how the program reports the end", () => {
       end: failed("session-lost"),
     },
     {
+      name: "a refusal seen only in a line of the program",
+      lines: [{ type: "system", subtype: "model_refusal_no_fallback" }, errorResult()],
+      end: failed("refused"),
+    },
+    {
+      name: "out of room seen only in an error of its own",
+      lines: [ownError("max_output_tokens", "API Error: too long"), errorResult()],
+      end: failed("cut-short"),
+    },
+    {
+      name: "a conversation that is too long for Claude",
+      lines: [errorResult("model_context_window_exceeded")],
+      end: failed("cut-short"),
+    },
+    {
+      name: "an event without its content",
+      lines: [{ type: "stream_event" }],
+      end: failed("session-lost"),
+    },
+    {
+      name: "a message that starts without saying whose it is",
+      lines: [{ type: "stream_event", event: { type: "message_start" } }],
+      end: failed("session-lost"),
+    },
+    {
+      name: "a whole message without its content",
+      lines: [{ type: "assistant" }],
+      end: failed("session-lost"),
+    },
+    {
       name: "a result without its facts",
       lines: [{ type: "result" }],
       end: failed("session-lost"),
@@ -224,6 +260,10 @@ it("B26: the facts hold the version, the model, the usage and the kinds of added
       (kind) => ({ kind, tokens: null }),
     ),
   });
+});
+
+it("B26: a blank version is not kept as one", () => {
+  expect(readSession([openingReport({ claude_code_version: "  " })]).facts.cliVersion).toBeNull();
 });
 
 it("B26: a session that never reported itself has no facts", () => {

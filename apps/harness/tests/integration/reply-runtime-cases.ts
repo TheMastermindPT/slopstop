@@ -50,6 +50,12 @@ export function loseStartConfirmation(stage: "commit" | "committed", unseen = tr
   conversationWorkHolds.push(pass, pass, async () => loseConfirmation(stage, unseen));
 }
 
+/** The next commit does not happen and its transaction cannot be closed: the writer gives up. */
+export function loseWriter(): void {
+  for (const stage of ["commit", "close"])
+    writerClientFaults.push({ match: new RegExp(`^${stage}$`), error: new Error("Injected.") });
+}
+
 /** A Project with one message and its running reply that already said "Hel". */
 export async function running(runtime: ReplyRuntime, projectId: string = projectA) {
   const target = await runtime.open(projectId);

@@ -19,6 +19,8 @@ const jsonLine = (line: object) => Buffer.from(`${JSON.stringify(line)}\n`, "utf
 function underSession<A>(
   body: (bench: {
     say(...lines: readonly object[]): Effect.Effect<void>;
+    /** Output as it comes, which may be only a part of a line. */
+    write(output: string): Effect.Effect<void>;
     close: Effect.Effect<void>;
     stop: Effect.Effect<void>;
     sent: string[];
@@ -57,6 +59,10 @@ function underSession<A>(
           Effect.sync(() => {
             for (const line of lines) listener({ kind: "output", chunk: jsonLine(line) });
           }).pipe(Effect.andThen(settle)),
+        write: (output) =>
+          Effect.sync(() => listener({ kind: "output", chunk: Buffer.from(output, "utf8") })).pipe(
+            Effect.andThen(settle),
+          ),
         close: Effect.sync(() => listener({ kind: "closed" })).pipe(Effect.andThen(settle)),
         stop: Deferred.succeed(stop, undefined).pipe(Effect.andThen(settle)),
         sent,
@@ -148,6 +154,29 @@ it("B13: another model after the stop is still a failure, and a lost program is 
   );
 });
 
+it.for([
+  {
+    code: "cli-too-old",
+    before: [],
+    after: [openingReport({ claude_code_version: "2.1.355" })],
+  },
+  { code: "session-mismatch", before: [], after: [openingReport({ tools: ["Read"] })] },
+  {
+    code: "reply-too-large",
+    before: upToHel,
+    after: [piece("a".repeat(4 * 1024 * 1024))],
+  },
+])("B13: $code after the stop is still that failure", ({ code, before, after }) =>
+  underSession((bench) =>
+    Effect.gen(function* () {
+      yield* bench.say(...before);
+      yield* bench.stop;
+      yield* bench.say(...after);
+      expect(yield* bench.end).toEqual({ state: "failed", code });
+    }),
+  ),
+);
+
 it("B13: every line is a sign of life; 5 minutes without one end the reply", () =>
   underSession((bench) =>
     Effect.gen(function* () {
@@ -163,6 +192,31 @@ it("B13: every line is a sign of life; 5 minutes without one end the reply", () 
         "Hello",
         { state: "failed", code: "no-answer" },
       ]);
+    }),
+  ));
+
+it("B13: a part of a line is no sign of life", () =>
+  underSession((bench) =>
+    Effect.gen(function* () {
+      yield* bench.say(...upToHel);
+      yield* TestClock.adjust("299 seconds");
+      yield* bench.write('{"type":');
+      expect(bench.isOver()).toBe(false);
+      yield* TestClock.adjust("1 second");
+      expect(bench.isOver()).toBe(true);
+      expect(yield* bench.end).toEqual({ state: "failed", code: "no-answer" });
+    }),
+  ));
+
+it("B13: a line that never ends is given up after 32 MiB", () =>
+  underSession((bench) =>
+    Effect.gen(function* () {
+      yield* bench.say(...upToHel);
+      yield* bench.write("x".repeat(33_554_432));
+      expect(bench.isOver()).toBe(false);
+      yield* bench.write("x");
+      expect(bench.isOver()).toBe(true);
+      expect(yield* bench.end).toEqual({ state: "failed", code: "session-lost" });
     }),
   ));
 

@@ -80,3 +80,12 @@ onWindows("B13: a program that cannot be looked at is not called missing", async
   // A NUL character is refused by the file system call itself, never as "not there".
   expect(await search({ PATH: "C:\\bad\0entry" })).toEqual({ status: "unreadable" });
 });
+
+onWindows(
+  "B13: a place that depends on the current folder or drive is never looked at",
+  async () => {
+    // Looking at any of these would answer "unreadable", as above.
+    const PATH = ["bad\0entry", ".\\bad\0entry", "\\bad\0entry", "C:bad\0entry"].join(";");
+    expect(await search({ PATH })).toEqual({ status: "not-found" });
+  },
+);

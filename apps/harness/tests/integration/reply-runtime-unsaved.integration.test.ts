@@ -11,6 +11,7 @@ import {
   endWrites,
   failWrites,
   loseConfirmation,
+  loseWriter,
   running,
   saved,
   timeout,
@@ -55,6 +56,8 @@ it("B17: an end that is not stored after 3 tries stays, and can be saved again",
     expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "saved" });
     expect(await runtime.replies(target)).toEqual([{ text: "Hello", state: "complete", ...saved }]);
     expect(attemptRows(root)).toMatchObject([{ state: "complete", body: "Hello" }]);
+    // Asked once more, it is still saved.
+    expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "saved" });
   }),
 );
 
@@ -88,6 +91,22 @@ it("B17: an end kept during a switch is stored when its Project opens again", { 
     clearFaults();
     const { target: back } = await runtime.switchProject(other, projectA);
     expect(await runtime.replies(back)).toEqual([{ text: "Hel", state: "stopped", ...saved }]);
+  }),
+);
+
+it("B17: an end kept for one Project is left alone by another one", { timeout }, () =>
+  inReplyRuntime(async (runtime) => {
+    const { target, attempt } = await running(runtime);
+    failWrites(endWrites, 1);
+    const { target: other } = await runtime.switchProject(target, projectB);
+    const kept = { text: "Hel", end: { state: "stopped", unsaved: busy } };
+    expect(await runtime.ending(target, attempt)).toEqual(kept);
+    expect(await runtime.saveReply(other, attempt)).toMatchObject({ status: "unknown-reply" });
+    expect(await runtime.saveReply(other, randomUUID())).toMatchObject({ status: "unknown-reply" });
+    // The other Project can get its replies, and its start does not touch the kept end either.
+    const message = await runtime.say(other, "Hello");
+    expect(await runtime.start(other, message, randomUUID())).toMatchObject({ status: "started" });
+    expect(await runtime.ending(target, attempt)).toEqual(kept);
   }),
 );
 
@@ -143,15 +162,28 @@ it("B17: when another end is stored, the window is sent to that one", { timeout 
     expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "replaced" });
     expect(await runtime.replies(target)).toEqual([{ text: "other", state: "stopped", ...saved }]);
     expect(await runtime.text(target, attempt)).toMatchObject({ end: { state: "replaced" } });
+    expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "replaced" });
+  }),
+);
+
+it("B17: an end that the storage cannot take is called broken, and can be saved", { timeout }, () =>
+  inReplyRuntime(async (runtime) => {
+    const { target, attempt, session } = await running(runtime);
+    for (let tries = 0; tries < 3; tries += 1)
+      writerClientFaults.push({ match: endWrites, error: new Error("Injected.") });
+    session.say(resultLine());
+    expect(await runtime.ending(target, attempt)).toEqual({
+      text: "Hel",
+      end: { state: "complete", unsaved: { code: rows.storageBroken.code, retryable: true } },
+    });
+    expect(await runtime.saveReply(target, attempt)).toMatchObject({ status: "saved" });
   }),
 );
 
 it("B17: a writer that is closed cannot save the end in this opening", { timeout }, () =>
   inReplyRuntime(async (runtime) => {
     const { target, attempt, session } = await running(runtime);
-    // The commit does not happen and its transaction cannot be closed: the writer gives up.
-    for (const stage of ["commit", "close"])
-      writerClientFaults.push({ match: new RegExp(`^${stage}$`), error: new Error("Injected.") });
+    loseWriter();
     session.say(resultLine());
     expect(await runtime.ending(target, attempt)).toMatchObject({
       text: "Hel",

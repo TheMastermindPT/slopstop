@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { type EarlierText, recentTexts, replyInput, systemPrompt } from "./reply-prompt.js";
+import {
+  attemptToSend,
+  type EarlierText,
+  recentTexts,
+  replyInput,
+  systemPrompt,
+} from "./reply-prompt.js";
 
 /** The texts inside what the program receives, read back the way Claude reads them: as JSON. */
 function received(input: string) {
@@ -44,6 +50,11 @@ it("B10: each text keeps its author, its order and its mark, whatever it holds",
     { author: "claude", text: "Yes, b", cutOff: "stopped" },
   ] as const;
   expect(received(replyInput(earlier, marks)).data).toEqual({ earlier, message: marks });
+});
+
+it("B10: the complete attempt goes, even when a later one has text", () => {
+  const complete = { id: "first", bytes: 5, state: "complete" } as const;
+  expect(attemptToSend([complete, { id: "second", bytes: 9, state: "stopped" }])).toBe(complete);
 });
 
 const limit = 131_072;

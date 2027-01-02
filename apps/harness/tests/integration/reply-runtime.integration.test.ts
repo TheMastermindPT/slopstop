@@ -11,6 +11,7 @@ import {
   clearFaults,
   failWrites,
   loseStartConfirmation,
+  loseWriter,
   running,
   saved,
   startWrites,
@@ -32,8 +33,10 @@ it("B2: the text arrives before the end and is the same after a restart", { time
   inReplyRuntime(async (runtime, root) => {
     const { target, message, attempt, session } = await running(runtime);
     const more = runtime.text(target, attempt, 3);
+    // The list's answer gives the read the time to be really waiting when its text comes.
+    await runtime.projects();
     session.say(piece("lo"));
-    expect(await more).toMatchObject({ position: 3, text: "lo", end: null });
+    expect(await soon(more)).toMatchObject({ position: 3, text: "lo", end: null });
     session.say(resultLine());
     expect(await runtime.text(target, attempt, 5)).toEqual({
       status: "text",
@@ -127,6 +130,70 @@ it("B6: the same start twice, at once and later, starts Claude once", { timeout 
   }),
 );
 
+it("B6: an attempt belongs to one message, while it runs and after a restart", { timeout }, () =>
+  inReplyRuntime(async (runtime, root) => {
+    const { target, message, attempt, session } = await running(runtime);
+    const reused = { status: "refused", reason: "attempt-reused" };
+    expect(await runtime.start(target, randomUUID(), attempt)).toMatchObject(reused);
+    session.say(resultLine());
+    await runtime.ending(target, attempt);
+    await runtime.stop();
+    await inNextRuntime(root, async (next) => {
+      const again = await next.open(projectA);
+      // The same start once more: it ended already, so nobody is asked.
+      expect(await next.start(again, message, attempt)).toMatchObject({ status: "started" });
+      const second = await next.say(again, "And now?", 1);
+      expect(await next.start(again, second, attempt)).toMatchObject(reused);
+      expect(next.claude.sessions).toEqual([]);
+      expect(await next.replies(again)).toEqual([{ text: "Hel", state: "complete", ...saved }]);
+    });
+  }),
+);
+
+it("B6: a writer that is closed starts nothing, and the answer says so", { timeout }, () =>
+  inReplyRuntime(async (runtime, root) => {
+    const target = await runtime.open(projectA);
+    const message = await runtime.say(target, "Hello");
+    loseWriter();
+    expect(await runtime.start(target, message, randomUUID())).not.toMatchObject({
+      status: "started",
+    });
+    expect(await runtime.start(target, message, randomUUID())).toMatchObject({
+      status: "writer-unavailable",
+      diagnostic: rows.writerUnavailable,
+    });
+    expect([runtime.claude.sessions, attemptRows(root)]).toEqual([[], []]);
+  }),
+);
+
+it(
+  "B23: replies that cannot be read are never an empty list or an unknown reply",
+  { timeout },
+  () =>
+    inReplyRuntime(async (runtime) => {
+      const target = await runtime.open(projectA);
+      const unread = { status: "unavailable", diagnostic: rows.storageUnavailable };
+      failWrites(/conversation_reply_attempts/, 2);
+      expect(await runtime.list(target)).toMatchObject(unread);
+      expect(await runtime.text(target, randomUUID())).toMatchObject(unread);
+      expect(await runtime.list(target)).toMatchObject({ status: "replies", replies: [] });
+      expect(await runtime.text(target, randomUUID())).toMatchObject({ status: "unknown-reply" });
+    }),
+);
+
+it("B18: requests of a Project that was left are refused with the reason", { timeout }, () =>
+  inReplyRuntime(async (runtime) => {
+    const { target, message, attempt } = await running(runtime);
+    await runtime.switchProject(target, projectB);
+    const left = { status: "project-mismatch", diagnostic: rows.projectMismatch };
+    expect(await runtime.list(target)).toMatchObject(left);
+    expect(await runtime.saveReply(target, attempt)).toMatchObject(left);
+    expect(await runtime.start(target, message, randomUUID())).toMatchObject(left);
+    // A stop is never refused, not even for a reply that nobody knows.
+    expect(await runtime.stopReply(target, randomUUID())).toMatchObject({ status: "accepted" });
+  }),
+);
+
 it.for([
   { name: "the database refuses it", fail: () => failWrites(startWrites, 1) },
   { name: "a check does not find it", fail: () => loseStartConfirmation("commit", false) },
@@ -170,6 +237,11 @@ it.for([
       loseStartConfirmation(stage);
       expect(await runtime.start(target, message, attempt)).toMatchObject({ status: "uncertain" });
       expect([runtime.claude.sessions.length, attemptRows(root).length]).toEqual([0, stored]);
+      // Nothing runs for it, so nobody may be told that it runs or wait for its text.
+      expect(await runtime.replies(target)).toEqual(
+        stored === 1 ? [{ text: "", state: "unfinished" }] : [],
+      );
+      expect(await soon(runtime.text(target, attempt))).toMatchObject({ status: "unknown-reply" });
       expect(await runtime.start(target, message, attempt)).toMatchObject({ status: "started" });
       const session = await runtime.claude.session(0);
       session.begin("Hello");
@@ -207,6 +279,10 @@ it("B7: only the last message, one reply at a time", { timeout }, () =>
       status: "refused",
       reason: "not-last-message",
     });
+    expect(await runtime.start(target, randomUUID(), randomUUID())).toMatchObject({
+      status: "refused",
+      reason: "unknown-message",
+    });
     expect(attemptRows(root)).toEqual([]);
     await runtime.start(target, third, randomUUID());
     expect(await runtime.start(target, third, randomUUID())).toMatchObject({
@@ -233,6 +309,7 @@ onWindows("B7, B20: read-only, no reply starts and an unfinished one is left", {
         status: "read-only",
       });
       expect(await reader.replies(target)).toEqual([{ text: "", state: "unfinished" }]);
+      expect(await reader.saveReply(target, attempt)).toMatchObject({ status: "read-only" });
       expect(await reader.text(target, attempt)).toMatchObject({ status: "unknown-reply" });
     });
     expect(attemptRows(root)).toMatchObject([{ state: "started" }]);

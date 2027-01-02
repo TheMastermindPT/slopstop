@@ -277,6 +277,17 @@ it("B22: 301 attempts, three of them with 4 MiB, in answers of limited size", { 
   }),
 );
 
+it("B22: a page that is exactly full is the last one", { timeout }, () =>
+  withReplyBench(async (bench) => {
+    fillConversation(
+      bench,
+      Array.from({ length: 100 }, (_, index) => `reply ${index}`),
+    );
+    const page = await succeeded(bench, (tx) => readReplyPage(tx, { projectId, after: null }));
+    expect([page.replies.length, page.more]).toEqual([100, false]);
+  }),
+);
+
 it("B22: a page says how each reply ended, in the order of the conversation", { timeout }, () =>
   withReplyBench(async (bench) => {
     const second = await ended(bench, 3, "failed", "Hel", "session-lost");
